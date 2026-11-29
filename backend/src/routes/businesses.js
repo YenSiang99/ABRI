@@ -24,6 +24,7 @@ import { loadAccountView } from "../lib/accountView.js";
 import { UNCLAIMED, CLAIMED, SSM_VERIFIED, verificationLevelsAtOrAbove } from "../lib/verificationLevels.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { resolveCard } from "../lib/cards.js";
+import { buildLiveFeed } from "../lib/liveFeed.js";
 import { endorsersInNetworkFor } from "../lib/networkOverlap.js";
 import { recordChecks } from "../lib/businessCheck.js";
 import { recordProfileView } from "../lib/profileView.js";
@@ -487,13 +488,29 @@ router.get(
 // doesn't reshuffle as numbers move.
 //
 // Declared before /:id for the same reason as the catalogue below.
-// The two live numbers on the homepage's trust strip: businesses at SSM-Verified
-// or above, and endorsements that reached "published". Public and unpersonalised,
+// The live numbers on the homepage: businesses at SSM-Verified or above,
+// endorsements that reached "published", and every listing in the directory. Public and unpersonalised,
 // so one answer serves every visitor; cached for five minutes because the
 // verified count scans Business (no index on verificationLevel) and the strip
 // does not need to-the-second accuracy.
 //
 // Declared before /:id for the same reason as the catalogue below.
+// The homepage's "Live" panel: real network activity, padded with real
+// directory listings (lib/liveFeed.js). Public and the same for everyone, so
+// cached like /stats; the listing sample is redrawn when the cache turns.
+const LIVE_FEED_TTL_MS = 5 * 60 * 1000;
+let liveFeedCache = { at: 0, body: null };
+
+router.get(
+  "/live-feed",
+  asyncHandler(async (req, res) => {
+    if (!liveFeedCache.body || Date.now() - liveFeedCache.at > LIVE_FEED_TTL_MS) {
+      liveFeedCache = { at: Date.now(), body: { items: await buildLiveFeed() } };
+    }
+    res.json(liveFeedCache.body);
+  }),
+);
+
 const STATS_TTL_MS = 5 * 60 * 1000;
 let statsCache = { at: 0, body: null };
 
@@ -501,13 +518,16 @@ router.get(
   "/stats",
   asyncHandler(async (req, res) => {
     if (!statsCache.body || Date.now() - statsCache.at > STATS_TTL_MS) {
-      const [verifiedBusinesses, publishedEndorsements] = await Promise.all([
+      const [verifiedBusinesses, publishedEndorsements, listedBusinesses] = await Promise.all([
         prisma.business.count({
           where: { verificationLevel: { in: verificationLevelsAtOrAbove(SSM_VERIFIED) } },
         }),
         prisma.endorsement.count({ where: { status: "published" } }),
+        // Every listing in the directory, claimed or not: the hero's
+        // "businesses listed" fact.
+        prisma.business.count(),
       ]);
-      statsCache = { at: Date.now(), body: { verifiedBusinesses, publishedEndorsements } };
+      statsCache = { at: Date.now(), body: { verifiedBusinesses, publishedEndorsements, listedBusinesses } };
     }
     res.json(statsCache.body);
   }),

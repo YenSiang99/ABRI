@@ -5,7 +5,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { ArrowLeft, MapPin, Building2, Clock } from "lucide-react";
+import { ArrowLeft, Clock } from "lucide-react";
 
 import { isEndorsable, ENDORSABLE_VERIFICATION_LEVELS } from "@/lib/endorsementRules";
 import { fetchBusiness } from "@/lib/api/businesses";
@@ -13,14 +13,12 @@ import { useConnections } from "@/context/ConnectionsContext";
 import { useFollows } from "@/context/FollowsContext";
 import { SOURCE_DIRECTORY } from "@/lib/connectionSources";
 import { Button } from "@/components/ui/button";
-import { VerificationBadge } from "@/components/badge/VerificationBadge";
-import { ExplainBadge } from "@/components/badge/BadgeExplainer";
+import { ProfileCardHeader } from "@/components/business/ProfileCardHeader";
 import {
   AboutSection,
   CardSection,
   ClaimStrip,
   ContactSection,
-  KeyFacts,
   PortfolioSection,
   VerificationSection,
   EndorsementsSection,
@@ -72,8 +70,19 @@ function useBackLink(inApp) {
   };
 }
 
-function BusinessProfile({ inApp = false }) {
-  const { id } = useParams();
+// `business` is for the card tap page (pages/CardTap.jsx), which shows this
+// same profile under its own header.
+// It has already loaded the business to resolve the card, so it hands it
+// over: fetching again would also record the visit twice in the business's
+// viewer count.
+// `footer` is the card tap page's action bar, pinned to the bottom of the
+// screen; the page leaves room under the last section so it never covers it.
+// `header` replaces the standard header card (the tap page's card-style
+// header, ProfileCardHeader with `tapped`); the sections then always
+// render as separate cards, since there is no header card to hold them.
+function BusinessProfile({ inApp = false, business: preloaded = null, footer = null, header = null }) {
+  const params = useParams();
+  const id = preloaded?.id ?? params.id;
   const backLink = useBackLink(inApp);
   const { business: actingBusiness } = useAuth();
   const { connectionStateWith, connect, disconnect } = useConnections();
@@ -83,20 +92,21 @@ function BusinessProfile({ inApp = false }) {
   // "cards" (each section its own card) and "single" (one card). ?layout=single
   // picks the second; the switch that sets it only renders in development.
   const [layoutParams, setLayoutParams] = useSearchParams();
-  const layout = layoutParams.get("layout") === "single" ? "single" : "cards";
+  const layout = !header && layoutParams.get("layout") === "single" ? "single" : "cards";
   const setLayout = (value) => {
     const next = new URLSearchParams(layoutParams);
     if (value === "cards") next.delete("layout");
     else next.set("layout", value);
     setLayoutParams(next, { replace: true });
   };
-  const [business, setBusiness] = useState(null);
+  const [business, setBusiness] = useState(preloaded);
   const [error, setError] = useState(null);
-  const [loadedId, setLoadedId] = useState(null);
+  const [loadedId, setLoadedId] = useState(preloaded ? preloaded.id : null);
   const [connecting, setConnecting] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
 
   useEffect(() => {
+    if (preloaded) return undefined;
     let cancelled = false;
     fetchBusiness(id)
       .then((result) => {
@@ -113,7 +123,7 @@ function BusinessProfile({ inApp = false }) {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, preloaded]);
 
   const status = loadedId !== id ? "loading" : (error ?? "ready");
 
@@ -240,6 +250,72 @@ function BusinessProfile({ inApp = false }) {
 
   const isUnclaimed = business.verificationLevel === UNCLAIMED;
 
+  // Connect / Follow / Endorse, shown in the header card beside the
+  // verification badge.
+  const actions = (
+    <>
+      {canRelate &&
+        (connectState === "connected" ? (
+          <Button size="sm" variant="secondary" disabled>
+            Connected
+          </Button>
+        ) : connectState === "requested" ? (
+          // Live, not disabled: "Requested" with no way out strands
+          // the member on a request they can't take back. This is
+          // the withdraw affordance, and the only place one exists
+          // outside the Requests tab.
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleWithdraw}
+            disabled={connecting}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {connecting ? "Withdrawing…" : "Requested · Withdraw"}
+          </Button>
+        ) : connectState === "incoming" ? (
+          <Button
+            size="sm"
+            onClick={handleConnect}
+            disabled={connecting}
+          >
+            {connecting ? "Accepting…" : "Accept request"}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            onClick={handleConnect}
+            disabled={connecting}
+          >
+            {connecting ? "Sending…" : "Connect"}
+          </Button>
+        ))}
+      {/* Always offered alongside Connect, never instead of it, and
+          never gated by plan. Following is the thing a member can
+          always do about a business they aren't going to connect
+          with — no approval, nobody told. */}
+      {canRelate && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleFollowToggle}
+          disabled={followBusy}
+        >
+          {isFollowing(business.id) ? "Following" : "Follow"}
+        </Button>
+      )}
+      {canEndorse && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={endorsementGate.guard(() => setEndorsementOpen(true))}
+        >
+          Endorse
+        </Button>
+      )}
+    </>
+  );
+
   // The standard sections, in order — see components/business/ProfileSections.jsx.
   const sections = (
     <>
@@ -256,7 +332,7 @@ function BusinessProfile({ inApp = false }) {
   );
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10">
+    <div className={`mx-auto max-w-5xl px-6 py-10 ${footer ? "pb-44 sm:pb-36" : ""}`}>
       <Link
         to={backLink.to}
         className="inline-flex items-center gap-1.5 text-sm font-bold text-grey-600 hover:text-ink dark:text-muted-foreground dark:hover:text-foreground"
@@ -265,7 +341,8 @@ function BusinessProfile({ inApp = false }) {
         {backLink.label}
       </Link>
 
-      {import.meta.env.DEV && (
+
+      {import.meta.env.DEV && !header && (
         <div className="float-right inline-flex rounded-full border border-grey-300 p-0.5 text-xs dark:border-border">
           {[["cards", "Cards"], ["single", "One card"]].map(([value, label]) => (
             <button
@@ -280,113 +357,12 @@ function BusinessProfile({ inApp = false }) {
         </div>
       )}
 
-      <div className="mt-6 rounded-3xl border border-grey-200 bg-white p-6 dark:border-border dark:bg-card md:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-ink text-2xl font-semibold text-yellow dark:bg-foreground dark:text-background">
-              {business.name.charAt(0)}
-            </div>
-            <div>
-              <div className="text-xs font-medium uppercase tracking-wider text-grey-500 dark:text-muted-foreground">
-                Business profile
-              </div>
-              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink dark:text-foreground md:text-4xl">
-                {business.name}
-              </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-grey-600 dark:text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <Building2 className="h-4 w-4" /> {business.category}
-                </span>
-                {business.location && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="h-4 w-4" /> {business.location}
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {/* Tappable, and this is THE surface the explainer exists
-                    for: a visitor meeting "L2" on a business they don't know
-                    has no other way to find out what it means, and won't
-                    leave this page to go looking. `business` is the company
-                    being LOOKED AT, so the dialog marks their rung, never
-                    the viewer's. */}
-                <ExplainBadge axis="verification" business={business}>
-                  <VerificationBadge
-                    verificationLevel={business.verificationLevel}
-                    size="inline"
-                    chip
-                  />
-                </ExplainBadge>
-                {canRelate &&
-                  (connectState === "connected" ? (
-                    <Button size="sm" variant="secondary" disabled>
-                      Connected
-                    </Button>
-                  ) : connectState === "requested" ? (
-                    // Live, not disabled: "Requested" with no way out strands
-                    // the member on a request they can't take back. This is
-                    // the withdraw affordance, and the only place one exists
-                    // outside the Requests tab.
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={handleWithdraw}
-                      disabled={connecting}
-                    >
-                      <Clock className="h-3.5 w-3.5" />
-                      {connecting ? "Withdrawing…" : "Requested · Withdraw"}
-                    </Button>
-                  ) : connectState === "incoming" ? (
-                    <Button
-                      size="sm"
-                      onClick={handleConnect}
-                      disabled={connecting}
-                    >
-                      {connecting ? "Accepting…" : "Accept request"}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onClick={handleConnect}
-                      disabled={connecting}
-                    >
-                      {connecting ? "Sending…" : "Connect"}
-                    </Button>
-                  ))}
-                {/* Always offered alongside Connect, never instead of it, and
-                    never gated by plan. Following is the thing a member can
-                    always do about a business they aren't going to connect
-                    with — no approval, nobody told. */}
-                {canRelate && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleFollowToggle}
-                    disabled={followBusy}
-                  >
-                    {isFollowing(business.id) ? "Following" : "Follow"}
-                  </Button>
-                )}
-                {canEndorse && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={endorsementGate.guard(() => setEndorsementOpen(true))}
-                  >
-                    Endorse
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        <KeyFacts business={business} />
-        {isUnclaimed && <ClaimStrip business={business} />}
-
-        {layout === "single" && sections}
-      </div>
+      {header ?? (
+        <ProfileCardHeader business={business} actions={actions}>
+          {isUnclaimed && <ClaimStrip business={business} />}
+          {layout === "single" && sections}
+        </ProfileCardHeader>
+      )}
 
       {layout === "cards" && <div className="mt-6 space-y-6">{sections}</div>}
 
@@ -401,6 +377,8 @@ function BusinessProfile({ inApp = false }) {
           <UpgradePrompt gate={endorsementGate} />
         </>
       )}
+
+      {footer}
     </div>
   );
 }

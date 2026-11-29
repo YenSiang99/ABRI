@@ -332,8 +332,36 @@
     opacity: 0;
   }
 }
-@keyframes abri-marquee {
+/* The card tap page's green wash spreading across the profile card from the
+   "Card tapped" pill, like a ripple from the tap (ProfileCardHeader.jsx). */
+@keyframes abri-tap-engulf {
+  from {
+    clip-path: circle(0% at 9% 8%);
+  }
   to {
-    transform: translateX(-50%);
+    clip-path: circle(150% at 9% 8%);
+  }
+}
+/* The tapped card's green halo: a wide pulse that settles into the steady
+   glow its class sets. */
+@keyframes abri-tap-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 0), 0 0 0 rgb(16 185 129 / 0);
+  }
+  35% {
+    box-shadow: 0 0 0 6px rgb(16 185 129 / 0.25), 0 0 70px rgb(16 185 129 / 0.45);
+  }
+}
+@keyframes abri-tap-pill {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+/* A new card arriving at the top of the hero's Live panel (LiveActivity.jsx). */
+@keyframes abri-activity-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
   }
 }

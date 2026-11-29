@@ -214,5 +214,18 @@ r = await dir(null, "?category=Not%20A%20Category");
 assert.equal(r.status, 400, "an unknown category is refused, not ignored");
 ok(`${facets.categories.length} categories and ${facets.locations.length} areas offered; "${cat.value}" filters to ${cat.count}`);
 
+
+// The homepage Live panel: public, real records only, never a test business.
+const live = await fetch(`${API}/businesses/live-feed`);
+assert.equal(live.status, 200, "the live feed is public");
+const { items } = await live.json();
+assert.ok(Array.isArray(items), "it answers a list");
+for (const item of items) {
+  assert.ok(!/^(e2e-|localtest-)/.test(item.businessId), `no test business in the public feed (${item.businessId})`);
+  assert.ok(item.title && item.detail && item.initials, "every card has its text");
+  if (item.mark === "listing") assert.match(item.detail, /^In the directory/, "a listing claims nothing beyond being listed");
+}
+ok(`the live feed is public and shows no test businesses (${items.length} items)`);
+
 console.log(`\n${pass} checks passed.`);
 await db.$disconnect();

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, BadgeCheck, CircleCheck, Search } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { BadgeCheck, Search } from "lucide-react";
 
 import heroImage from "@/assets/home/hero.jpg";
-import { IndustryTicker } from "@/components/sections/IndustryTicker";
+import { HeroFacts } from "@/components/sections/HeroFacts";
+import { LiveActivity } from "@/components/sections/LiveActivity";
 import { NetworkBackground } from "@/components/sections/NetworkBackground";
 import { hasSignedInBefore } from "@/lib/returningVisitor";
-import { SAMPLE_TAG } from "@/components/sections/marketing";
 import { cn } from "@/lib/utils";
 
 // The hero follows Homepage v6 in the Oct 2026 draft (itself modelled on
@@ -18,36 +18,15 @@ import { cn } from "@/lib/utils";
 // Drop an mp4 in src/assets/home/ and import it here to switch it on.
 const HERO_VIDEO = null;
 
-// Illustrative entries for the "Just claimed" card, labelled "Sample". The
-// names are made up on purpose and meant to read that way ("contoh" is Malay
-// for "example") — none of them is a business in the directory.
-const SAMPLE_CLAIMS = [
-  {
-    initials: "CA",
-    name: "Contoh Accounting Sdn Bhd",
-    area: "Accounting · Kuala Lumpur",
-  },
-  {
-    initials: "SL",
-    name: "Sampel Logistik Sdn Bhd",
-    area: "Logistics · Penang",
-  },
-  {
-    initials: "ET",
-    name: "Example Tech Solutions",
-    area: "IT services · Johor Bahru",
-  },
-  {
-    initials: "CL",
-    name: "Contoh Legal & Associates",
-    area: "Legal · Petaling Jaya",
-  },
-  {
-    initials: "DM",
-    name: "Demo Marketing Studio",
-    area: "Marketing · Kota Kinabalu",
-  },
-];
+// Two hero layouts, both kept:
+//  - true:  from 1200px, headline and search on the left and the Live
+//           activity panel on the right (the Nov 2026 landing draft), with
+//           the panel floating over the photo from 1024 to 1199px;
+//  - false: centred like blinq.me at every width, with the panel floating
+//           over the photo's top-right corner from 1024px.
+// Flip this to switch; nothing else needs to change.
+const LIVE_FEED_BESIDE_HEADLINE = true;
+const split = LIVE_FEED_BESIDE_HEADLINE;
 
 // A floating card. The three of them bob out of step with each other.
 const BUBBLE =
@@ -112,105 +91,6 @@ function ProfileBubble() {
 }
 
 // Top right: the rotating "Just claimed" card that used to sit under the old hero copy.
-function ClaimBubble() {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), 3500);
-    return () => clearInterval(timer);
-  }, []);
-
-  const claim = SAMPLE_CLAIMS[tick % SAMPLE_CLAIMS.length];
-
-  return (
-    <div
-      className={cn(
-        BUBBLE,
-        "top-16 -right-9 hidden w-[310px] [animation-delay:-2.3s] lg:block",
-      )}
-      aria-live="polite"
-    >
-      <div className="flex items-center gap-2">
-        <span className="relative size-2 rounded-full bg-yellow-hi" aria-hidden>
-          <span className="absolute -inset-1 animate-ping rounded-full border-2 border-yellow" />
-        </span>
-        <span className="text-[13px] font-bold sm:text-[14px]">
-          Just claimed on ABRI
-        </span>
-        <span className={cn("ml-auto hidden sm:inline", SAMPLE_TAG)}>
-          Sample
-        </span>
-      </div>
-      <div
-        key={tick}
-        className="mt-2.5 flex animate-in items-center gap-2.5 duration-500 fade-in slide-in-from-top-1"
-      >
-        <span
-          className={cn(
-            AVATAR,
-            "size-9 rounded-full bg-ink text-[12px] text-yellow",
-          )}
-          aria-hidden
-        >
-          {claim.initials}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-semibold">{claim.name}</p>
-          <p className="truncate text-[12px] text-grey-600 dark:text-muted-foreground">
-            {claim.area} · Just now
-          </p>
-        </div>
-        <CircleCheck
-          className="hidden size-4 flex-none text-yellow-hi sm:block"
-          aria-hidden
-        />
-      </div>
-    </div>
-  );
-}
-
-// Bottom right, just above the industry ribbon: an introduction landing.
-function IntroBubble() {
-  return (
-    <div
-      className={cn(
-        BUBBLE,
-        "right-14 bottom-32 hidden w-[330px] [animation-delay:-4.6s] lg:block",
-      )}
-      aria-hidden
-    >
-      <div className="flex items-center gap-3">
-        <div className="flex">
-          <span
-            className={cn(
-              AVATAR,
-              "size-9 rounded-full border-[3px] border-white bg-ink text-[13px] text-yellow dark:border-card",
-            )}
-          >
-            CT
-          </span>
-          <span
-            className={cn(
-              AVATAR,
-              "-ml-3 size-9 rounded-full border-[3px] border-white bg-yellow text-[13px] text-ink dark:border-card",
-            )}
-          >
-            SL
-          </span>
-        </div>
-        <div>
-          <p className="font-display text-[15px] leading-tight font-bold">
-            Introduction accepted
-          </p>
-          <p className="text-[13px] leading-snug text-grey-600 dark:text-muted-foreground">
-            Contoh Trading introduced you to Sampel Logistik
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // The search from Homepage v3, in the place blinq.me keeps its two buttons:
 // one field and a gold button in a white box (white in both themes, as V3
 // sets it on a dark hero). No "Try" chips: the moving row of industries under
@@ -222,7 +102,7 @@ function HeroSearch() {
 
 
   return (
-    <div className="mx-auto grid w-full max-w-[42rem] justify-items-center gap-4">
+    <div className={cn("mx-auto grid w-full max-w-[calc(var(--hr)*46)] justify-items-center gap-4", split && "min-[1200px]:mx-0")}>
       <form
         role="search"
         onSubmit={(e) => {
@@ -230,7 +110,7 @@ function HeroSearch() {
           const q = query.trim();
           navigate(q ? `/directory?q=${encodeURIComponent(q)}` : "/directory");
         }}
-        className="flex w-full gap-1.5 rounded-xl border border-grey-200 bg-white p-1 min-[480px]:gap-2 min-[480px]:p-2 shadow-[0_12px_40px_rgba(17,24,39,0.08)] dark:border-transparent dark:shadow-none"
+        className="flex w-full gap-1.5 rounded-xl border border-grey-200 bg-white p-1 min-[480px]:gap-2 min-[480px]:p-[calc(var(--hr)*0.4)] shadow-[0_12px_40px_rgba(17,24,39,0.08)] dark:border-transparent dark:shadow-none"
       >
         <label className="flex min-w-0 flex-1 items-center gap-2 pl-2 text-grey-600 min-[480px]:gap-2.5 min-[480px]:pl-3">
           <Search className="size-[18px] flex-none" aria-hidden />
@@ -240,28 +120,18 @@ function HeroSearch() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Company or industry"
             autoComplete="off"
-            className="h-10 w-full min-w-0 border-0 bg-transparent text-[15px] text-ink min-[480px]:h-[52px] min-[480px]:text-[1.0625rem] outline-none placeholder:text-grey-500"
+            className="h-10 w-full min-w-0 border-0 bg-transparent text-[15px] text-ink min-[480px]:h-[calc(var(--hr)*3.2)] min-[480px]:text-[length:calc(var(--hr)*1.2)] outline-none placeholder:text-grey-500"
           />
         </label>
         <button
           type="submit"
-          className="inline-flex h-10 items-center justify-center rounded-lg bg-yellow px-4 text-[14px] min-[480px]:h-[52px] min-[480px]:text-[15px] font-bold whitespace-nowrap text-ink transition-all duration-150 hover:-translate-y-px hover:bg-yellow-hi min-[480px]:px-[22px]"
+          className="inline-flex h-10 items-center justify-center rounded-lg bg-yellow px-4 text-[14px] min-[480px]:h-[calc(var(--hr)*3.2)] min-[480px]:text-[15px] font-bold whitespace-nowrap text-ink transition-all duration-150 hover:-translate-y-px hover:bg-yellow-hi min-[480px]:px-[22px]"
         >
           Search
         </button>
       </form>
 
 
-      <p className="text-[13px] text-grey-600 min-[480px]:text-[14px] dark:text-muted-foreground">
-        Run a business?{" "}
-        <Link
-          to="/register"
-          className="inline-flex items-center gap-1 font-semibold text-ink underline decoration-yellow decoration-2 underline-offset-4 hover:decoration-yellow-hi dark:text-foreground"
-        >
-          Claim your business
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
-      </p>
     </div>
   );
 }
@@ -350,6 +220,7 @@ function Hero() {
   const subCopy = firstVisit ? enter(LINE_IN, LINE_STEP * 3) : still;
   const search = firstVisit ? enter(LINE_IN, LINE_STEP * 4) : still;
   const row = firstVisit ? enter(LINE_IN, LINE_STEP * 5) : still;
+  const activity = enter(LINE_IN, LINE_STEP * 4);
   const network = enter(MEDIA_IN, MEDIA_DELAY);
   // The photo waits for both the fonts and its own file. If the file came
   // late, it uses only what is left of the usual delay, so it fades in as
@@ -363,19 +234,33 @@ function Hero() {
       : { className: "motion-safe:opacity-0", style: undefined };
 
   return (
-    // Spacing, type and video sizes are blinq.me's hero, in rem as theirs
-    // are so the two scale alike: 5rem above (4.5rem on a phone), side
-    // padding 8rem from 992px, 2rem below that, 1.5rem on a phone, and 3rem
-    // between each block.
-    <header className="relative isolate overflow-x-clip px-[17px] pt-[50px] text-center min-[480px]:px-8 min-[480px]:pt-20 min-[992px]:px-32">
+    // blinq.me's hero proportions. Blinq sets its root font size fluidly,
+    // clamp(0.7rem, 0.45rem + 0.46vw, 0.9rem) (about 13px on a 1280px
+    // laptop, 14.4px from ~1560px up), and lays the hero out in rem, so the
+    // whole block shrinks with the window and the photo always shows on the
+    // first screen. Our root stays 16px for the rest of the app, so the hero
+    // carries that size as --hr and every size from 480px up is a multiple of
+    // it: 5 above, 8 at the sides from 992px (2 below), 3 between blocks, a
+    // 4.5 headline. Below 480px, Blinq's phone layout measured in px.
+    <header
+      style={{ "--hr": "clamp(11.2px, calc(7.2px + 0.46vw), 14.4px)" }}
+      className="relative isolate overflow-x-clip px-[17px] pt-[50px] text-center min-[480px]:px-[calc(var(--hr)*2)] min-[480px]:pt-[calc(var(--hr)*5)] min-[992px]:px-[calc(var(--hr)*8)]"
+    >
       <NetworkBackground className={network.className} style={network.style} />
-      {/* Blinq's 3rem gaps from 480px up. Below 480px, Blinq's phone layout
-          as measured at 390px: 17px sides, 50px above, a 42px headline, 14px
-          sub-copy, 28px between blocks, a 45px-tall action row, 21px video
-          corners, so the whole video sits on the first screen. */}
-      <div className="mx-auto grid max-w-[120rem] grid-cols-[minmax(0,1fr)] gap-7 min-[480px]:gap-12">
-        <div className="grid gap-7 min-[480px]:gap-12">
-          <div className="grid justify-items-center gap-4 min-[480px]:gap-5">
+      {/* Below 480px, Blinq's phone layout as measured at 390px: 17px sides,
+          50px above, a 42px headline, 14px sub-copy, 28px between blocks,
+          21px video corners, so the whole video sits on the first screen. */}
+      <div className="mx-auto grid max-w-[calc(var(--hr)*120)] grid-cols-[minmax(0,1fr)] gap-7 min-[480px]:gap-[calc(var(--hr)*3)]">
+        <div className="grid gap-7 min-[480px]:gap-[calc(var(--hr)*3)]">
+          {/* From 1200px, two columns across the photo's width: headline and
+              search on the left, Live activity on the right (the Nov 2026
+              landing draft). The headline drops to 4.2 so it still sets on
+              two lines, and the left column comes out about as tall as the
+              panel, so the photo starts where it does in the centred layout.
+              Below 1200px the hero is centred as on blinq.me. */}
+          <div className={cn("grid gap-7 min-[480px]:gap-[calc(var(--hr)*3)]", split && "min-[1200px]:mx-auto min-[1200px]:w-full min-[1200px]:max-w-[calc(var(--hr)*90)] min-[1200px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] min-[1200px]:items-center min-[1200px]:gap-x-[calc(var(--hr)*4)]")}>
+          <div className={cn("grid gap-7 min-[480px]:gap-[calc(var(--hr)*3)]", split && "min-[1200px]:gap-[calc(var(--hr)*2)] min-[1200px]:text-left")}>
+          <div className={cn("grid justify-items-center gap-4 min-[480px]:gap-[calc(var(--hr)*1.25)]", split && "min-[1200px]:justify-items-start")}>
             <span
               style={label.style}
               className={cn(
@@ -389,7 +274,12 @@ function Hero() {
               </span>
               Malaysia’s verified business network
             </span>
-            <h1 className="mx-auto w-[80%] font-display text-[42px] leading-none font-semibold tracking-[-0.03em] text-ink min-[480px]:w-3/4 min-[480px]:text-[4.5rem] min-[768px]:w-[65%] min-[992px]:w-auto min-[992px]:max-w-[52rem] dark:text-foreground">
+            <h1
+              className={cn(
+                "mx-auto w-[80%] font-display text-[42px] leading-none font-semibold tracking-[-0.03em] text-ink min-[480px]:w-3/4 min-[480px]:text-[length:calc(var(--hr)*4.5)] min-[768px]:w-[65%] min-[992px]:w-auto min-[992px]:max-w-[calc(var(--hr)*52)] dark:text-foreground",
+                split && "min-[1200px]:mx-0 min-[1200px]:text-[length:calc(var(--hr)*4.2)]",
+              )}
+            >
               <span className={cn("block", line1.className)} style={line1.style}>
                 Do business with people
               </span>
@@ -399,9 +289,9 @@ function Hero() {
             </h1>
           </div>
 
-          <div className="mx-auto grid w-full max-w-[50rem] gap-7 min-[480px]:gap-8">
+          <div className={cn("mx-auto grid w-full max-w-[calc(var(--hr)*50)] gap-7 min-[480px]:gap-[calc(var(--hr)*2)]", split && "min-[1200px]:mx-0")}>
             <p
-              className={cn("mx-auto w-[85%] text-[14px] leading-[1.35] text-grey-600 min-[480px]:w-auto min-[480px]:text-[1.25rem] dark:text-muted-foreground", subCopy.className)}
+              className={cn("mx-auto w-[85%] text-[14px] leading-[1.35] text-grey-600 min-[480px]:w-auto min-[480px]:text-[length:calc(var(--hr)*1.25)] dark:text-muted-foreground", split && "min-[1200px]:mx-0", subCopy.className)}
               style={subCopy.style}
             >
               Find partners, build trust and discover opportunities.
@@ -410,21 +300,29 @@ function Hero() {
               <HeroSearch />
             </div>
           </div>
+          </div>
+          {split && (
+            <div className={cn("hidden min-[1200px]:block", activity.className)} style={activity.style}>
+              <LiveActivity visible={4} />
+            </div>
+          )}
+          </div>
 
-          {/* 2rem above the row rather than the hero's usual 3rem. */}
-          <div className={cn("min-w-0 min-[480px]:-mt-4", row.className)} style={row.style}>
-            <IndustryTicker />
+          {/* Closer to the search than the usual block gap, as Blinq's trust
+              row sits under its buttons. */}
+          <div className={cn("min-w-0 min-[480px]:-mt-[calc(var(--hr)*2)]", row.className)} style={row.style}>
+            <HeroFacts />
           </div>
         </div>
 
-        {/* blinq.me's hero video box: always 16:9; full width up to 90rem
-            from 992px, three quarters and centred from 768px to 991px, full
-            width below 768px; corners 50px, 30px on a phone. */}
+        {/* blinq.me's video box: always 16:9; full width up to 90 from 992px,
+            three quarters and centred from 768px to 991px, full width below
+            768px; corners 3.125, 21px on a phone. */}
         <div
-          className={cn("relative mx-auto w-full max-w-[90rem] min-[768px]:max-[991px]:w-3/4", photo.className)}
+          className={cn("relative mx-auto w-full max-w-[calc(var(--hr)*90)] min-[768px]:max-[991px]:w-3/4", photo.className)}
           style={photo.style}
         >
-          <div className="aspect-video overflow-hidden rounded-[21px] bg-surface-2 min-[480px]:rounded-[3.125rem] dark:bg-muted">
+          <div className="aspect-video overflow-hidden rounded-[21px] bg-surface-2 min-[480px]:rounded-[calc(var(--hr)*3.125)] dark:bg-muted">
             {HERO_VIDEO ? (
               <video
                 ref={mediaRef}
@@ -448,8 +346,20 @@ function Hero() {
             )}
           </div>
           <ProfileBubble />
-          <ClaimBubble />
-          <IntroBubble />
+          {/* Between 1024 and 1199px, where the hero is centred, the Live
+              activity panel floats over the photo's top-right corner instead,
+              like Blinq's cards over its video. It replaced the "Just
+              claimed" and "Introduction accepted" cards, which showed the
+              same kind of event. */}
+          <div
+            className={cn(
+              BUBBLE,
+              "top-12 -right-9 hidden w-[350px] p-4 [animation-delay:-2.3s]",
+              split ? "lg:max-[1199px]:block" : "lg:block",
+            )}
+          >
+            <LiveActivity visible={3} />
+          </div>
         </div>
       </div>
     </header>

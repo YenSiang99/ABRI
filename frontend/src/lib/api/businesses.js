@@ -79,6 +79,12 @@ function fetchDirectoryFacets({ category, location } = {}) {
 
 // The homepage trust strip's live numbers:
 // `{ verifiedBusinesses, publishedEndorsements }`.
+// The homepage's Live panel: real network activity and real directory
+// listings, as { items: [{ id, businessId, initials, title, detail, mark }] }.
+function fetchLiveFeed() {
+  return apiFetch("/businesses/live-feed").then((data) => data.items);
+}
+
 function fetchPublicStats() {
   return apiFetch("/businesses/stats");
 }
@@ -143,6 +149,7 @@ export {
   fetchBusinessPage,
   fetchDirectoryFacets,
   fetchPublicStats,
+  fetchLiveFeed,
   submitSsm,
   fetchBusiness,
   submitBusinessClaim,

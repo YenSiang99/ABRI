@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Radio, ArrowUpRight } from "lucide-react";
+import { Radio, ArrowUpRight, Copy, Check } from "lucide-react";
 import { fetchMyCard, reissueMyCard } from "@/lib/api/cards";
 import { toast } from "@/lib/toast";
 import { LockedFeature } from "@/components/app/LockedFeature";
@@ -9,15 +9,6 @@ import { membershipTierAllows } from "@/lib/membershipTiers";
 import { CLAIMED } from "@/lib/verificationLevels";
 import { verificationLevelLabel } from "@/lib/trustLabels";
 import { AbriMark } from "@/components/layout/AbriMark";
-
-function Row({ label, value, mono }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={`text-foreground ${mono ? "font-mono text-xs" : ""}`}>{value}</span>
-    </div>
-  );
-}
 
 // Uses whatever host the app is actually running on (Vercel preview/prod
 // domain today, abri.my once that's live) rather than a hardcoded domain,
@@ -34,6 +25,7 @@ function CardLink() {
   const [card, setCard] = useState(null);
   const [failed, setFailed] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,14 +51,37 @@ function CardLink() {
     }
   }
 
+  async function copy(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast("Couldn't copy the link. Select it and copy it by hand.");
+    }
+  }
+
   if (failed) return <p className="text-sm text-muted-foreground">Couldn't load your card link.</p>;
   if (!card) return <p className="text-sm text-muted-foreground">Loading your card link…</p>;
 
   const path = `/c/${card.token}`;
+  const fullUrl = `${window.location.origin}${path}`;
   return (
     <>
-      <div className="space-y-3 text-sm">
-        <Row label="Opens" value={`${landingHost()}${path}`} mono />
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="text-muted-foreground">Opens</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-mono text-xs text-foreground">{`${landingHost()}${path}`}</span>
+          <button
+            type="button"
+            onClick={() => copy(fullUrl)}
+            aria-label={copied ? "Link copied" : "Copy card link"}
+            title={copied ? "Copied" : "Copy link"}
+            className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          </button>
+        </span>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
         Anyone with this link can connect with you instantly, as if they'd tapped your card. Keep it on
