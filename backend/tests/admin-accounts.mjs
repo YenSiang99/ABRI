@@ -124,7 +124,7 @@ assert.equal(r.status, 201);
 const match = r.data.business;
 const ownerEmail = `${P}adminacct@${MATCH_DOMAIN}`;
 r = await claim(ownerEmail, match.id);
-assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await anon(`/auth/verify-claim/${r.data.token}`, { method: "POST" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 const owner = await byEmail(ownerEmail);
@@ -146,7 +146,7 @@ assert.equal((await db.business.findUnique({ where: { id: match.id } })).verific
 r = await admin(`/admin/businesses?id=${match.id}`);
 assert.deepEqual(r.data.businesses[0].claimants, [], "the Businesses page shows it unclaimed");
 r = await claim(ownerEmail, match.id);
-assert.equal(r.status, 200, "and it can be claimed again");
+assert.equal(r.status, 201, "and it can be claimed again");
 ok("released: account gone, business at L0, claimable again");
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -23,7 +23,6 @@ import { serviceCatalogueFor, canonicalService } from "../lib/serviceVocab.js";
 import { loadAccountView } from "../lib/accountView.js";
 import { UNCLAIMED, CLAIMED, SSM_VERIFIED, verificationLevelsAtOrAbove } from "../lib/verificationLevels.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { CLAIM_TOKEN_TTL_MS } from "../lib/tokens.js";
 import { endorsersInNetworkFor } from "../lib/networkOverlap.js";
 import { recordChecks } from "../lib/businessCheck.js";
 import { recordProfileView } from "../lib/profileView.js";
@@ -1157,59 +1156,20 @@ router.post(
     const connectTarget = await resolveConnectTarget(connectTargetId, businessId);
 
     const passwordHash = await hashPassword(password);
-    const claimPayload = {
-      businessId,
-      businessName,
-      category,
-      location,
-      ssm,
-      repName,
-      repEmail,
-      repPhone,
-      repRole,
-      passwordHash,
-      // Carried through the token rather than a DeferredConnection row: on
-      // this path there is no account to hang one off yet. verify-claim
-      // turns it into a row moments before startSession consumes it.
-      connectTargetId: connectTarget,
-    };
 
     // Either proves the claimant reads an inbox the business already had: a
     // company domain, or the listing's own email (lib/claimCode.js). Each is
-    // the whole proof, so the confirm click approves the claim.
-    const verificationMethod = matchesBusinessDomain(repEmail, knownDomain)
-      ? "domain-auto"
+    // the whole proof, so confirming the email approves the claim (auth.js
+    // verify-claim). It is a shortcut, not a gate: the account and its
+    // pending claim are created now either way, so a claim whose confirmation
+    // email never arrives (a company filter bouncing it) still reaches Claims
+    // review, where an admin can approve it.
+    const claimMatch = matchesBusinessDomain(repEmail, knownDomain)
+      ? "domain"
       : (await matchesListingEmail(repEmail, existingBusiness))
-        ? "email-match"
+        ? "listing-email"
         : null;
-
-    if (verificationMethod) {
-      // Nothing is created yet — consuming the link (POST
-      // /auth/verify-claim/:token) is what creates the account/business
-      // and auto-approves + logs in. Also returned directly below (handy
-      // for local dev when no mail is set up — see lib/mailer.js devOnlyToken).
-      const record = await prisma.emailVerificationToken.create({
-        data: {
-          email: repEmail,
-          businessId: businessId ?? null,
-          claimPayload: { ...claimPayload, verificationMethod },
-          expiresAt: new Date(Date.now() + CLAIM_TOKEN_TTL_MS),
-        },
-      });
-
-      await sendVerificationEmail({
-        to: repEmail,
-        subject: `Confirm your claim on ${businessName}`,
-        heading: "Confirm your claim",
-        message:
-          verificationMethod === "email-match"
-            ? `Your email is the one listed for ${businessName}, so your claim is approved as soon as you confirm it. Click below to verify your email and log in.`
-            : `Your email matches ${businessName}'s domain, so your claim is auto-approved. Click below to verify your email and log in.`,
-        link: `${process.env.FRONTEND_URL}/verify-claim/${record.token}`,
-      });
-
-      return res.json({ requiresEmailVerification: true, verificationMethod, token: devOnlyToken(record.token) });
-    }
+    const verificationMethod = { domain: "domain-auto", "listing-email": "email-match" }[claimMatch] ?? null;
 
     const business = await findOrCreateClaimTarget({ businessId, businessName, category, location, ssm });
     const account = await prisma.account.create({
@@ -1223,6 +1183,7 @@ router.post(
         claimStatus: "pending",
         claimSsm: ssm.trim(),
         verificationMethod: null,
+        claimMatch,
         emailVerified: false,
         // No SMS/OTP provider wired up yet — this stays false until that's
         // built (the frontend mock faked it by accepting any 4+ digit code).
@@ -1231,8 +1192,8 @@ router.post(
     });
 
     // The account exists from here on, so the connect intent gets a real
-    // row to hang off — unlike the domain-match branch above, this claim
-    // can sit in an admin queue for days before its first session.
+    // row to hang off — the claim can sit in the admin queue for days before
+    // its first session.
     // Guarded: a queued nicety must never sink the claim it rode in on.
     if (connectTarget) {
       await prisma.deferredConnection
@@ -1240,10 +1201,11 @@ router.post(
         .catch((err) => console.error("Failed to queue connect intent", err));
     }
 
-    // Confirms the claimant's OWN email, and nothing about the business: the
-    // admin review is still the proof of that. Opening it logs them in to the
-    // limited, business-less app (POST /auth/verify-claim/:token, accountId
-    // branch), so a claim no longer means days locked out.
+    // Confirms the claimant's OWN email. On a matching claim that is also the
+    // proof of the business, so opening it approves the claim; otherwise the
+    // admin review is, and opening it logs them in to the limited,
+    // business-less app while they wait (POST /auth/verify-claim/:token,
+    // accountId branch).
     const confirm = await prisma.emailVerificationToken.create({
       data: {
         email: account.email,
@@ -1253,9 +1215,20 @@ router.post(
     });
     await sendVerificationEmail({
       to: account.email,
-      subject: "Confirm your ABRI account",
-      heading: "Confirm your email",
-      message: `Your claim on ${businessName} is with an ABRI admin. Confirm your email to log in while you wait — you can browse the directory now, and we'll email you when the claim is decided.`,
+      ...(claimMatch
+        ? {
+            subject: `Confirm your claim on ${businessName}`,
+            heading: "Confirm your claim",
+            message:
+              claimMatch === "listing-email"
+                ? `Your email is the one listed for ${businessName}, so your claim is approved as soon as you confirm it. Click below to verify your email and log in.`
+                : `Your email matches ${businessName}'s domain, so your claim is approved as soon as you confirm it. Click below to verify your email and log in.`,
+          }
+        : {
+            subject: "Confirm your ABRI account",
+            heading: "Confirm your email",
+            message: `Your claim on ${businessName} is with an ABRI admin. Confirm your email to log in while you wait — you can browse the directory now, and we'll email you when the claim is decided.`,
+          }),
       link: `${process.env.FRONTEND_URL}/verify-claim/${confirm.token}`,
     });
 
@@ -1273,10 +1246,14 @@ router.post(
     // after they log in: codeEmail says whether there's an inbox to send it
     // to (masked, as ClaimHome shows it), claimHandle lets this browser ask
     // for it before any session exists (POST /claim/email-code below).
-    const codeEmail = maskEmail(await claimCodeTarget(business));
+    //
+    // A matching claim has no use for the code (confirming approves it), and
+    // answers with verificationMethod instead of requiresAdminApproval, which
+    // is what tells Register's "check your email" screen to say so.
+    const codeEmail = claimMatch ? null : maskEmail(await claimCodeTarget(business));
 
     res.status(201).json({
-      requiresAdminApproval: true,
+      ...(claimMatch ? { verificationMethod } : { requiresAdminApproval: true }),
       requiresEmailVerification: true,
       token: devOnlyToken(confirm.token),
       codeEmail,
@@ -1333,7 +1310,7 @@ router.post(
 
     await prisma.account.update({
       where: { id: req.account.id },
-      data: { businessId: business.id, claimStatus: "pending", verificationMethod: null, claimSsm: ssm.trim() },
+      data: { businessId: business.id, claimStatus: "pending", verificationMethod: null, claimMatch: null, claimSsm: ssm.trim() },
     });
 
     res.status(201).json(await loadAccountView(req.account.id));

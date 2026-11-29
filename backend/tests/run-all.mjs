@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { TEST_DATABASE_URL } from "./env.mjs";
+import { TEST_DATABASE_URL, TEST_WEBHOOK_SECRET } from "./env.mjs";
 
 // Runs every suite in this directory, in order, against a backend IT STARTS
 // ITSELF on TEST_PORT, pointed at TEST_DATABASE_URL.
@@ -70,6 +70,9 @@ const SUITES = [
   "founding.mjs",
   // Stateless; stubs fetch to test the model call in-process.
   "ask.mjs",
+  // Signed Resend webhooks → the admin Users "Last email" column. Its own
+  // e2e-mail* account and MailEvent rows; clears last run's at its start.
+  "mail-events.mjs",
 ];
 
 function run(file) {
@@ -134,6 +137,8 @@ async function startApi() {
       // answer, and a run never spends real quota. Blank for the same dotenv
       // reason as SMTP_HOST.
       GEMINI_API_KEY: "",
+      // mail-events.mjs signs its webhook deliveries with this.
+      RESEND_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

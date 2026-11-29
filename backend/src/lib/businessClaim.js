@@ -72,13 +72,13 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   if (rivals.length) {
     await prisma.account.updateMany({
       where: { id: { in: rivals.map((r) => r.id) } },
-      data: { claimStatus: "rejected", businessId: null, verificationMethod: null },
+      data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
     });
   }
 
   const account = await prisma.account.update({
     where: { id: accountId },
-    data: { claimStatus: "approved", verificationMethod },
+    data: { claimStatus: "approved", verificationMethod, claimMatch: null },
   });
 
   // The Founding programme (lib/founding.js): while it is open, every approval

@@ -38,4 +38,9 @@ if (!TEST_DATABASE_URL) {
 // server you are running in another terminal.
 const API = process.env.TEST_API_URL ?? "http://localhost:4000";
 
-export { TEST_DATABASE_URL, API };
+// The Resend webhook signing secret the test API is started with
+// (run-all.mjs), so mail-events.mjs can sign its own deliveries. Not a real
+// secret: it only ever signs requests to the test API.
+const TEST_WEBHOOK_SECRET = "whsec_" + Buffer.from("abri-e2e-webhook-secret-not-real").toString("base64");
+
+export { TEST_DATABASE_URL, API, TEST_WEBHOOK_SECRET };

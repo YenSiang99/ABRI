@@ -4,6 +4,7 @@ import { ArrowLeft, Search } from "lucide-react";
 
 import { fetchBusinesses, fetchBusiness, sendSignupClaimCode, verifySignupClaimCode } from "@/lib/api/businesses";
 import { CodeClaim } from "@/components/app/CodeClaim";
+import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
 import { matchesBusinessDomain } from "@/lib/domainVerification";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -586,6 +587,12 @@ function SubmittedStep({ businessName, email, connectBusinessName, confirmToken,
         your email and log in — you can browse the directory and see every listing's
         details straight away.
       </p>
+      <MissingEmailHelp className="mt-3">
+        <p className="mt-2">
+          To send a new link, <Link to="/login" className="font-bold text-ink hover:underline dark:text-foreground">log in</Link> with
+          this email and your password.
+        </p>
+      </MissingEmailHelp>
       {instant ? (
         <p className="mt-2 text-[14px] text-grey-600 dark:text-muted-foreground">
           {instant === "email-match"

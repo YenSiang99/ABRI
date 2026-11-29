@@ -59,13 +59,33 @@ const METHOD_LABELS = {
   "email-code": "Email code",
 };
 
+// A pending claim that matched the listing at submit (Account.claimMatch). It
+// approves itself when the claimant confirms their email; until then it waits
+// here like any claim, and the tag says it only needs a quick check.
+const MATCH_LABELS = {
+  domain: "Domain matches",
+  "listing-email": "Listing email matches",
+};
+
+const TAG_CLASS = "ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-bold text-muted-foreground";
+
 function ClaimantLine({ account }) {
+  const pending = account.claimStatus === "pending";
   return (
     <div className="mt-2 text-[13px] text-muted-foreground">
       Claimed by <strong>{account.name}</strong> ({account.role}) · {account.email}
       {METHOD_LABELS[account.verificationMethod] && (
-        <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
-          {METHOD_LABELS[account.verificationMethod]}
+        <span className={TAG_CLASS}>{METHOD_LABELS[account.verificationMethod]}</span>
+      )}
+      {pending && MATCH_LABELS[account.claimMatch] && (
+        <span className={TAG_CLASS}>{MATCH_LABELS[account.claimMatch]}</span>
+      )}
+      {pending && !account.emailVerified && (
+        <span
+          className="ml-2 rounded-full border border-amber-500/50 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400"
+          title="They haven't opened the confirmation link. If our email can't reach them, check who they are another way and use Approve + let them log in."
+        >
+          Email not confirmed
         </span>
       )}
     </div>
@@ -263,6 +283,26 @@ function ReviewTimeline({
             <Button size="sm" onClick={() => onApprove(account.id)}>
               {account.claimSsm ? "Approve claim + SSM" : "Approve claim"}
             </Button>
+            {/* For a claimant our email can't reach (a company filter
+                bouncing it): approve and confirm their email in one go, so
+                they can log in without the link. Check who they are first. */}
+            {!account.emailVerified && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Approve this claim on "${business.name}" and confirm ${account.email} without the email link? Only do this once you've confirmed who they are another way (phone, WhatsApp). They can then log in with their password.`,
+                    )
+                  ) {
+                    onApprove(account.id, { confirmEmail: true });
+                  }
+                }}
+              >
+                Approve + let them log in
+              </Button>
+            )}
             <Button
               size="sm"
               variant="destructive"
@@ -547,7 +587,7 @@ function AdminReview() {
     await loadData().catch(() => {});
   }
 
-  const onApprove = (accountId) => withRefresh(() => approveAdminClaim(accountId));
+  const onApprove = (accountId, options) => withRefresh(() => approveAdminClaim(accountId, options));
   const onRemove = (account) =>
     withRefresh(() =>
       account.claimStatus === "pending" ? rejectAdminClaim(account.id) : revokeAdminClaim(account.id),
@@ -588,7 +628,9 @@ function AdminReview() {
         Claimants can log in while they wait, but own nothing until approved. One review covers
         the claim and its SSM number: approving lands the business on SSM-Verified, and a number
         that doesn't check out is a reason to deny. Claims approved by an email code arrive in the
-        SSM queue instead. Removing an approved claim reverts the listing to unclaimed.
+        SSM queue instead. Removing an approved claim reverts the listing to unclaimed. A claim
+        tagged &ldquo;Domain matches&rdquo; approves itself once the claimant confirms their email;
+        if our email can&rsquo;t reach them, approve it here with &ldquo;Approve + let them log in&rdquo;.
       </p>
       <FoundingSettings />
       {allClaims.length === 0 ? (

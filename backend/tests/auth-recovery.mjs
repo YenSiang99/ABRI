@@ -106,7 +106,7 @@ assert.equal((await resend({ token: usedToken })).status, 400, "a used link offe
 ok("used link is refused");
 
 // ─────────────────────────────────────────────────────────────────────────
-console.log("\n3. Resend from an expired auto-approve claim link");
+console.log("\n3. Resend from an expired link on a domain-matched claim");
 r = await admin("/admin/businesses", { method: "POST", body: { name: "E2E Recovery Match", category: "Law", location: "Petaling Jaya", domain: MATCH_DOMAIN } });
 assert.equal(r.status, 201);
 const match = r.data.business;
@@ -115,11 +115,14 @@ const claim = () => anon("/businesses/claim", { method: "POST", body: {
   businessId: match.id, businessName: match.name, category: "Law", location: "Petaling Jaya", ssm: "202401000555",
   repName: "Claimant", repEmail: claimEmail, repPhone: "60120000000", repRole: "Director", password: PASSWORD } });
 r = await claim();
-assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.verificationMethod, "domain-auto");
 const claimToken = r.data.token;
 await expire(claimToken);
 assert.equal((await verify(claimToken)).data.expired, true);
-assert.equal(await byEmail(claimEmail), null, "nothing was created by the expired link");
+const waiting = await byEmail(claimEmail);
+assert.equal(waiting.claimStatus, "pending", "the claim waits, unapproved, behind the expired link");
+assert.equal(waiting.claimMatch, "domain");
 
 await skipCooldown(claimEmail);
 r = await resend({ token: claimToken });
@@ -133,15 +136,20 @@ assert.equal(owner.claimStatus, "approved", "the same claim, approved on the fre
 assert.equal(owner.businessId, match.id);
 ok("expired claim link re-sent as the same claim; it approves");
 
-// An account appeared for the address since: a re-sent claim would collide.
+// A link minted before claims created their account at submit carries the
+// whole claim in claimPayload. One still in an inbox at deploy must work.
 await admin(`/admin/accounts/${owner.id}`, { method: "DELETE", body: { releaseBusiness: true } });
-r = await claim();
-const raceToken = r.data.token;
-await expire(raceToken);
-assert.equal((await register(claimEmail)).status, 201);
-await skipCooldown(claimEmail);
-assert.equal((await resend({ token: raceToken })).status, 409, "an account now exists: log in instead");
-ok("refused once an account exists for the address");
+const legacy = await db.emailVerificationToken.create({ data: {
+  email: claimEmail, businessId: match.id, expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+  claimPayload: { businessId: match.id, businessName: match.name, category: "Law", location: "Petaling Jaya",
+    ssm: "202401000555", repName: "Claimant", repEmail: claimEmail, repPhone: "60120000000", repRole: "Director",
+    passwordHash: await hashPassword(PASSWORD), verificationMethod: "domain-auto" } } });
+r = await verify(legacy.token);
+assert.equal(r.status, 200, JSON.stringify(r.data));
+const legacyOwner = await byEmail(claimEmail);
+assert.equal(legacyOwner.claimStatus, "approved", "an old-style link still creates and approves the claim");
+assert.equal(legacyOwner.verificationMethod, "domain-auto");
+ok("a claim link minted before the change still approves");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n4. Forgot password");

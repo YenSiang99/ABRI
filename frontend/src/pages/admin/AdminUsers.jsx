@@ -20,6 +20,33 @@ import { toast } from "@/lib/toast";
 // claimant releases their business back to unclaimed, and the dialog says
 // so before it happens.
 
+// The newest delivery event for the address (backend MailEvent): "sent" when
+// we handed it to Resend, then whatever Resend reported back. A bounce or
+// block here is why a signup never confirmed; the reason is on hover.
+const MAIL_STATUS = {
+  delivered: { label: "Delivered", tone: "text-emerald-700 dark:text-emerald-400" },
+  sent: { label: "Sent", tone: "text-muted-foreground" },
+  delayed: { label: "Delayed", tone: "text-amber-700 dark:text-amber-400" },
+  bounced: { label: "Bounced", tone: "text-red-600 dark:text-red-400" },
+  failed: { label: "Failed", tone: "text-red-600 dark:text-red-400" },
+  send_failed: { label: "Not sent", tone: "text-red-600 dark:text-red-400" },
+  suppressed: { label: "Blocked", tone: "text-red-600 dark:text-red-400" },
+  complained: { label: "Marked spam", tone: "text-red-600 dark:text-red-400" },
+};
+
+function LastMail({ mail }) {
+  if (!mail) return <span className="text-muted-foreground">—</span>;
+  const s = MAIL_STATUS[mail.status] ?? { label: mail.status, tone: "text-muted-foreground" };
+  const when = new Date(mail.createdAt).toLocaleString();
+  const title = [mail.subject, mail.detail, when].filter(Boolean).join("\n");
+  return (
+    <span title={title} className="cursor-help">
+      <span className={`font-medium ${s.tone}`}>{s.label}</span>
+      <span className="block text-xs text-muted-foreground">{new Date(mail.createdAt).toLocaleDateString()}</span>
+    </span>
+  );
+}
+
 const PAGE_SIZES = [25, 50, 100];
 const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring";
@@ -245,6 +272,7 @@ function AdminUsers() {
         </select>
       ),
     },
+    { label: "Last email", filter: null },
     { label: "Created", filter: null },
     { label: "", filter: null },
   ];
@@ -256,10 +284,11 @@ function AdminUsers() {
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
         Every account. Edit details or mark an email verified, or delete an account so the
         email can sign up again. Deleting a business owner makes their business claimable again.
+        &ldquo;Last email&rdquo; shows what happened to the newest email we sent them; hover for the reason.
       </p>
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-card">
-        <table className="w-full min-w-[900px] text-left text-sm">
+        <table className="w-full min-w-[1000px] text-left text-sm">
           <thead className="border-b border-border bg-muted/40 align-top">
             <tr>
               {columns.map((c, i) => (
@@ -289,6 +318,9 @@ function AdminUsers() {
                     ) : (
                       "—"
                     )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <LastMail mail={a.lastMail} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
                     {new Date(a.createdAt).toLocaleDateString()}

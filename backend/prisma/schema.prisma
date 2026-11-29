@@ -302,6 +302,14 @@ model Account {
   // step 3: one review covers the claim and the SSM number), and approval is
   // what copies it onto Business.ssm.
   claimSsm           String?
+  // A PENDING claim that matched at submit time: null | "domain" (the email's
+  // domain is the listing's Domain) | "listing-email" (it is the listing's own
+  // Email). Confirming the email then approves the claim on its own (auth.js
+  // verify-claim), after checking the match still holds. Until then it sits
+  // in Claims review like any claim, so an admin can approve it when the
+  // confirmation email can't get through. Cleared on approval; how a claim WAS
+  // approved is verificationMethod.
+  claimMatch         String?
 
   deferredConnections DeferredConnection[]
   // Admin-only back-relations: the endorsement interventions this account made and
@@ -1239,4 +1247,22 @@ model PasswordResetToken {
   expiresAt DateTime
 
   @@index([accountId, createdAt])
+}
+
+// What happened to each email the app sent, newest last. One row per event:
+// "sent" or "send_failed" when lib/mailer.js hands it to the provider, then
+// whatever Resend reports back to POST /webhooks/resend (delivered, bounced,
+// complained, failed, delayed, suppressed). Keyed by the lower-cased
+// recipient rather than an account, so a claim-code email to a listing's own
+// inbox is logged too, and the admin Users page joins on the address.
+model MailEvent {
+  id        String   @id @default(cuid())
+  email     String
+  subject   String?
+  status    String
+  // The provider's reason for a bounce or failure, or the SMTP error.
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
 }

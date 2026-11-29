@@ -6,8 +6,13 @@ function fetchAdminClaims() {
   return apiFetch("/admin/claims").then((data) => data.claims);
 }
 
-function approveAdminClaim(accountId) {
-  return apiFetch(`/admin/claims/${accountId}/approve`, { method: "POST" });
+// confirmEmail: also confirm the claimant's email, so they can log in
+// without the confirmation link (for an inbox our email can't reach).
+function approveAdminClaim(accountId, { confirmEmail = false } = {}) {
+  return apiFetch(`/admin/claims/${accountId}/approve`, {
+    method: "POST",
+    ...(confirmEmail ? { body: { confirmEmail: true } } : {}),
+  });
 }
 
 function rejectAdminClaim(accountId) {

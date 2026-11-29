@@ -11,6 +11,7 @@ import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
 import { findOrCreateClaimTarget, approveClaimAndRejectRivals } from "../lib/businessClaim.js";
 import { matchesListingEmail } from "../lib/claimCode.js";
+import { matchesBusinessDomain } from "../lib/domainVerification.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { CLAIM_TOKEN_TTL_MS } from "../lib/tokens.js";
 
@@ -263,15 +264,17 @@ router.get("/me", requireAuth, asyncHandler(async (req, res) => {
   res.json(await loadAccountView(req.account.id));
 }));
 
-// Consumes a link minted by either claim path (see EmailVerificationToken
-// in schema.prisma for the two shapes):
-//  - claimPayload set: domain-match or listing-email-match path — nothing
-//    exists yet; this is what actually creates the account/business,
-//    auto-approves the claim, and logs in.
-//  - accountId set: manual-review path (token minted by an admin approving
-//    a pending claim, once that endpoint exists) — account/business
-//    already exist and are already approved; this just confirms email
-//    ownership and logs in.
+// Consumes a confirmation link (see EmailVerificationToken in schema.prisma
+// for the two shapes):
+//  - accountId set: every link minted today. The account exists; this
+//    confirms the email and logs in. If its pending claim matched the
+//    listing at submit (Account.claimMatch), confirming is the proof of the
+//    business too, so the claim is approved here.
+//  - claimPayload set: the old domain/listing-email links, minted before a
+//    matching claim created its account at submit. Nothing exists yet; this
+//    creates the account/business, auto-approves and logs in. Kept so links
+//    already in inboxes at deploy still work (they live 15 minutes, and
+//    resend-verification can renew one); safe to remove after that.
 router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
   const record = await prisma.emailVerificationToken.findUnique({
     where: { token: req.params.token },
@@ -369,6 +372,26 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
     where: { id: account.id },
     data: { emailVerified: true },
   });
+
+  // A claim that matched the listing at submit. The listing can change while
+  // the email sits unread (an admin edit, a re-import), and approval rests on
+  // the match, so it is checked again against the business as it is now. If
+  // it no longer holds, the claim stays pending for the admin, the same as
+  // any non-matching claim, and they are logged in to the limited app.
+  if (verified.claimStatus === "pending" && verified.claimMatch && verified.businessId) {
+    const business = await prisma.business.findUnique({ where: { id: verified.businessId } });
+    const stillMatches =
+      verified.claimMatch === "domain"
+        ? matchesBusinessDomain(verified.email, business?.domain)
+        : await matchesListingEmail(verified.email, business);
+    if (stillMatches) {
+      await approveClaimAndRejectRivals({
+        accountId: verified.id,
+        businessId: verified.businessId,
+        verificationMethod: verified.claimMatch === "domain" ? "domain-auto" : "email-match",
+      });
+    }
+  }
 
   res.json(await startSession(res, verified.id));
 }));

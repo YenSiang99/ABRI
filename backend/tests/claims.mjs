@@ -280,17 +280,23 @@ assert.equal((await anon(`/auth/verify-claim/${r.data.token}`, { method: "POST" 
 // Different case in the domain: the same inbox.
 const matchEmail = `${P}claim-match@E2E.test`;
 r = await anon("/businesses/claim", { method: "POST", body: claimBody(matchEmail, { businessId: `${P}claim-match`, businessName: "E2E Claim match" }) });
-assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.requiresAdminApproval, undefined);
 assert.equal(r.data.verificationMethod, "email-match");
-assert.equal(await db.account.count({ where: { email: matchEmail } }), 0, "nothing is created before the click");
-ok("a claim with the listing's email gets one link, and no account yet");
+assert.equal(r.data.codeEmail, null, "a matching claim is offered no code: confirming approves it");
+let matched = await db.account.findUnique({ where: { email: matchEmail } });
+assert.equal(matched.claimStatus, "pending", "the account and its claim exist before the click");
+assert.equal(matched.claimMatch, "listing-email");
+assert.equal(matched.verificationMethod, null, "nothing is approved yet");
+ok("a claim with the listing's email gets one link, and a pending claim that remembers the match");
 
 r = await anon(`/auth/verify-claim/${r.data.token}`, { method: "POST" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.business?.id, `${P}claim-match`, "the click logs them in as the owner");
 assert.equal(r.data.business.verificationLevel, "L1", "an inbox proves the business, not its registration");
-assert.equal((await db.account.findUnique({ where: { email: matchEmail } })).verificationMethod, "email-match");
+matched = await db.account.findUnique({ where: { email: matchEmail } });
+assert.equal(matched.verificationMethod, "email-match");
+assert.equal(matched.claimMatch, null, "the remembered match is spent");
 const rival = await db.account.findUnique({ where: { email: `${P}claim-rival@e2e.test` } });
 assert.equal(rival.claimStatus, "rejected", "the rival's pending claim lost");
 ok("the click approves the claim (L1, email-match) and rejects the rival");
@@ -316,6 +322,48 @@ assert.equal(r.data.claim.codeEmail, null, "and no code is offered to it either"
 r = await s("/businesses/me/claim/email-code", { method: "POST" });
 assert.equal(r.status, 400);
 ok("an email shared across listings goes to the admin: no auto-approval, no code");
+
+// The confirmation email can't get through (a company mail filter bouncing
+// everything from us), so the claimant never clicks. The matching claim is
+// still in the admin's queue, and the admin can approve it and let them in.
+await db.business.create({ data: { id: `${P}claim-bounced`, name: "E2E Claim bounced", category: "Law",
+  location: "Petaling Jaya", domain: "claim-bounced.e2e.test" } });
+const bouncedEmail = `${P}claim-owner@claim-bounced.e2e.test`;
+r = await anon("/businesses/claim", { method: "POST", body: claimBody(bouncedEmail, { businessId: `${P}claim-bounced`, businessName: "E2E Claim bounced" }) });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.verificationMethod, "domain-auto");
+const bounced = await db.account.findUnique({ where: { email: bouncedEmail } });
+assert.equal(bounced.claimMatch, "domain");
+r = await admin("/admin/claims");
+const queued = r.data.claims.find((c) => c.id === bounced.id);
+assert.ok(queued, "the unconfirmed domain-matched claim is in Claims review");
+assert.equal(queued.claimMatch, "domain");
+assert.equal(queued.emailVerified, false);
+assert.equal((await login(bouncedEmail)).status, 403, "and they can't log in before anything happens");
+
+r = await admin(`/admin/claims/${bounced.id}/approve`, { method: "POST", body: { confirmEmail: true } });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+const approvedBounced = await db.account.findUnique({ where: { email: bouncedEmail } });
+assert.equal(approvedBounced.claimStatus, "approved");
+assert.equal(approvedBounced.emailVerified, true, "the admin confirmed the email with the approval");
+assert.equal(approvedBounced.claimMatch, null);
+assert.equal(await db.emailVerificationToken.count({ where: { accountId: bounced.id, consumed: false } }), 0,
+  "the unopened link is cancelled");
+r = await login(bouncedEmail);
+assert.equal(r.status, 200, "they log in with their password, no email needed");
+ok("an unconfirmed domain-matched claim reaches the admin, who can approve it and let them log in");
+
+// Without the flag, approval leaves the email to be confirmed, as before.
+await db.business.create({ data: { id: `${P}claim-bounced2`, name: "E2E Claim bounced2", category: "Law",
+  location: "Petaling Jaya", domain: "claim-bounced2.e2e.test" } });
+const bounced2Email = `${P}claim-owner@claim-bounced2.e2e.test`;
+r = await anon("/businesses/claim", { method: "POST", body: claimBody(bounced2Email, { businessId: `${P}claim-bounced2`, businessName: "E2E Claim bounced2" }) });
+const bounced2 = await db.account.findUnique({ where: { email: bounced2Email } });
+r = await admin(`/admin/claims/${bounced2.id}/approve`, { method: "POST" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal((await db.account.findUnique({ where: { email: bounced2Email } })).emailVerified, false);
+assert.equal((await login(bounced2Email)).status, 403, "login still waits for the confirmation link");
+ok("a plain approval still asks an unconfirmed claimant to confirm their email");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n8. The code from the signup screen, before logging in");

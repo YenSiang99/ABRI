@@ -14,6 +14,7 @@ import { feedRouter } from "./routes/feed.js";
 import { watchRouter } from "./routes/watches.js";
 import { portfolioRouter } from "./routes/portfolio.js";
 import { askRouter } from "./routes/ask.js";
+import { webhookRouter } from "./routes/webhooks.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { startMembershipSweep } from "./lib/membershipExpiry.js";
 
@@ -26,6 +27,8 @@ app.set("trust proxy", 1);
 // credentials: true + an explicit origin (not "*") are both required for
 // the browser to actually send/accept the httpOnly session cookie.
 app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
+// Before express.json(): webhook signatures are checked against the raw body.
+app.use("/webhooks", webhookRouter);
 app.use(express.json());
 app.use(cookieParser());
 

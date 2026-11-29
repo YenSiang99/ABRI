@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { resendVerification } from "@/lib/api/auth";
+import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
 
 // text-base (not text-sm) below md: inputs under 16px make iOS Safari
 // auto-zoom on focus, and the zoom tends to stick around after navigating
@@ -148,6 +149,7 @@ function Login() {
                   )}
                 </>
               )}
+              <MissingEmailHelp className="mt-3" />
             </div>
           )}
 

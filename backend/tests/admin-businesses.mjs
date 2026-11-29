@@ -132,7 +132,7 @@ const claim = (email, id) => anon("/businesses/claim", { method: "POST", body: {
   businessId: id, businessName: "E2E Admin Biz", category: "Law", location: "Petaling Jaya", ssm: "202401000888",
   repName: "Claimant", repEmail: email, repPhone: "60120000000", repRole: "Director", password: PASSWORD } });
 r = await claim(matchEmail, match.id);
-assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.requiresEmailVerification, true);
 assert.ok(!r.data.requiresAdminApproval, "no admin needed");
 r = await anon(`/auth/verify-claim/${r.data.token}`, { method: "POST" });
@@ -180,7 +180,7 @@ ok("delete removes the business, its claimants and the claim's own rows");
 r = await admin("/admin/businesses", { method: "POST", body: { ...base, domain: MATCH_DOMAIN } });
 assert.equal(r.status, 201);
 r = await claim(matchEmail, r.data.business.id);
-assert.equal(r.status, 200, "the same email can claim the recreated listing");
+assert.equal(r.status, 201, "the same email can claim the recreated listing");
 ok("delete then add again: the same email can claim again");
 
 for (const b of (await admin("/admin/businesses?id=e2e-admin-biz&pageSize=100")).data.businesses) {

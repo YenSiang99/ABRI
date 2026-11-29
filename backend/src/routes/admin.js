@@ -106,10 +106,15 @@ router.get(
 // carries an SSM number the admin has checked it too, so the business lands
 // on L2 (SSM-Verified) directly. A wrong number is a reason to reject the
 // claim, not to approve it at L1 — on this path the number is the only proof
-// of ownership there is. Mints a
-// confirmation token, emails the claimant a link to verify their email and
-// log in, and also returns the token directly (handy for local dev when
-// no mail is set up — see lib/mailer.js devOnlyToken).
+// of ownership there is. A claimant whose email isn't confirmed yet is sent a
+// confirm-and-log-in link (also returned directly where lib/mailer.js
+// devOnlyToken allows).
+//
+// { confirmEmail: true } confirms their email as part of the approval
+// instead, so they can log in without that link. It is for a claimant the
+// admin has reached another way (phone, WhatsApp) whose inbox our email can't
+// reach: a company mail filter bouncing everything from us, as happened with
+// a domain-matched claim whose confirmation never arrived.
 router.post(
   "/claims/:accountId/approve",
   asyncHandler(async (req, res) => {
@@ -122,12 +127,20 @@ router.post(
         .json({ error: "No pending claim found for this account." });
     }
 
-    const { account, business } = await approveClaimAndRejectRivals({
+    const approved = await approveClaimAndRejectRivals({
       accountId: pending.id,
       businessId: pending.businessId,
       verificationMethod: "manual",
       verifySsm: true,
     });
+    const { business } = approved;
+    let { account } = approved;
+    if (req.body?.confirmEmail === true && !account.emailVerified) {
+      account = await prisma.account.update({ where: { id: account.id }, data: { emailVerified: true } });
+      // Links already sent for the unconfirmed address would now only log
+      // them in a second way; cancel them so one live path remains.
+      await prisma.emailVerificationToken.deleteMany({ where: { accountId: account.id, consumed: false } });
+    }
 
     // A claimant who already confirmed their email (every claim since they
     // could log in while pending) just needs to hear the news; a link would
@@ -191,7 +204,7 @@ router.post(
     const business = await prisma.business.findUnique({ where: { id: pending.businessId } });
     await prisma.account.update({
       where: { id: pending.id },
-      data: { claimStatus: "rejected", businessId: null, verificationMethod: null },
+      data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
     });
     await emailRejectedClaimant(pending, business?.name);
     res.json({ ok: true });
@@ -1017,7 +1030,28 @@ router.get(
       }),
       prisma.account.count({ where }),
     ]);
-    res.json({ accounts, total, page, pageSize });
+
+    // The newest MailEvent per address on this page: what happened to the
+    // last email we sent them. This is the column that tells you a signup is
+    // stuck because a company filter bounced the confirmation, not because
+    // they never looked.
+    const emails = accounts.map((a) => a.email.toLowerCase());
+    const events = emails.length
+      ? await prisma.mailEvent.findMany({
+          where: { email: { in: emails } },
+          orderBy: [{ email: "asc" }, { createdAt: "desc" }],
+          distinct: ["email"],
+          select: { email: true, status: true, detail: true, subject: true, createdAt: true },
+        })
+      : [];
+    const lastByEmail = new Map(events.map(({ email, ...rest }) => [email, rest]));
+
+    res.json({
+      accounts: accounts.map((a) => ({ ...a, lastMail: lastByEmail.get(a.email.toLowerCase()) ?? null })),
+      total,
+      page,
+      pageSize,
+    });
   }),
 );
 

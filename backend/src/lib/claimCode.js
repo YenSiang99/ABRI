@@ -122,8 +122,10 @@ async function sendClaimCode({ account, business }) {
         <p style="font-size: 28px; letter-spacing: 6px; font-weight: bold;">${code}</p>
         <p>If ${who} works with you, give them this code. It expires in 15 minutes.</p>
         <p style="color: #666; font-size: 13px;">If you don't know them, ignore this email — nothing changes without the code.</p>
+        <p style="color: #8a8984; font-size: 12px;">ABRI (abri.asia) · Questions? Just reply to this email.</p>
       </div>
     `,
+    text: `Claim ${String(business.name).slice(0, 120)} on ABRI\n\n${String(account.name).slice(0, 120)} asked to manage ${String(business.name).slice(0, 120)}'s listing on ABRI, a directory of verified Malaysian businesses. This email address is listed for the business, so we sent the code here.\n\nYour code: ${code}\n\nIf they work with you, give them this code. It expires in 15 minutes.\nIf you don't know them, ignore this email. Nothing changes without the code.\n\n--\nABRI (abri.asia) · Questions? Just reply to this email.\n`,
   });
 
   return { sentTo: maskEmail(sentTo), code };

@@ -1,5 +1,7 @@
 import nodemailer from "nodemailer";
 
+import { prisma } from "../prisma.js";
+
 // Outgoing email goes through plain SMTP, so no mail company is built into
 // the code: Google Workspace, Zoho, Amazon SES or anything else that offers
 // SMTP is a matter of server settings.
@@ -22,6 +24,10 @@ const transport = process.env.SMTP_HOST
   : null;
 
 const FROM = process.env.MAIL_FROM || process.env.SMTP_USER || "ABRI <hello@abri.asia>";
+// Where a reply goes. Company mail filters trust a sender that can be replied
+// to, and the rejected-claim email asks people to reply. Defaults to the
+// address in MAIL_FROM.
+const REPLY_TO = process.env.MAIL_REPLY_TO || FROM;
 
 const isProduction = process.env.NODE_ENV === "production";
 // Links and codes are shown on screen instead of emailed only where nobody
@@ -38,31 +44,76 @@ if (!transport && isProduction) {
   );
 }
 
-async function sendMail({ to, subject, html }) {
+// One row in MailEvent (see the schema). Never throws: losing a log line must
+// not lose the email or the request that sent it.
+async function recordMailEvent({ email, subject, status, detail }) {
+  try {
+    await prisma.mailEvent.create({
+      data: {
+        email: String(email).trim().toLowerCase(),
+        subject: subject ? String(subject).slice(0, 300) : null,
+        status,
+        detail: detail ? String(detail).slice(0, 500) : null,
+      },
+    });
+  } catch (err) {
+    console.error(`[mailer] could not record "${status}" for ${email}:`, err.message);
+  }
+}
+
+// `text` is the plain-text copy. Send one with every email: HTML with no text
+// part is one of the things company spam filters score against, and the
+// filters in front of work inboxes are where our confirmations went missing.
+async function sendMail({ to, subject, html, text }) {
   if (!transport) {
     console.warn(`[mailer] SMTP_HOST not set — skipping email to ${to} ("${subject}")`);
     return;
   }
   try {
-    await transport.sendMail({ from: FROM, to, subject, html });
+    await transport.sendMail({ from: FROM, replyTo: REPLY_TO, to, subject, html, text });
+    await recordMailEvent({ email: to, subject, status: "sent" });
   } catch (err) {
     console.error(`[mailer] failed to send to ${to}:`, err.message);
+    await recordMailEvent({ email: to, subject, status: "send_failed", detail: err.message });
   }
 }
 
-// Every verification-link email in this app (claim approval, domain-match
-// auto-claim, self-register) shares this shape — a heading, a short
-// message, and a single CTA link — just with different copy.
-function sendVerificationEmail({ to, subject, heading, message, link }) {
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// Says what the button does. A lone "Continue" is what phishing looks like,
+// to a filter and to a person.
+function buttonLabelFor(link) {
+  const path = new URL(link, "http://x").pathname;
+  if (path.startsWith("/reset-password")) return "Choose a new password";
+  if (path.startsWith("/verify-claim")) return "Confirm my email";
+  return "Log in to ABRI";
+}
+
+const FOOTER_TEXT =
+  "You're receiving this because this email address was used on ABRI (abri.asia), Malaysia's verified business network. If that wasn't you, you can ignore this email. Questions? Just reply.";
+
+// Every link email in this app (sign-up, claim confirmations, approvals,
+// rejections, password reset) shares this shape: a heading, a short message
+// and one button, with different copy. Heading and message are plain text
+// and escaped here, because they carry names people typed.
+function sendVerificationEmail({ to, subject, heading, message, link, buttonLabel }) {
+  const label = buttonLabel ?? buttonLabelFor(link);
+  const href = escapeHtml(link);
   return sendMail({
     to,
     subject,
+    text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${FOOTER_TEXT}\n`,
     html: `
-      <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
-        <h2>${heading}</h2>
-        <p>${message}</p>
-        <p><a href="${link}" style="display: inline-block; padding: 10px 20px; background: #111; color: #fff; text-decoration: none; border-radius: 6px;">Continue</a></p>
-        <p style="color: #666; font-size: 13px;">If the button doesn't work, copy and paste this link into your browser:<br>${link}</p>
+      <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #141413;">
+        <p style="font-size: 18px; font-weight: bold; margin: 0 0 24px;">ABRI</p>
+        <h2 style="font-size: 20px; margin: 0 0 12px;">${escapeHtml(heading)}</h2>
+        <p style="font-size: 15px; line-height: 1.5;">${escapeHtml(message)}</p>
+        <p style="margin: 24px 0;"><a href="${href}" style="display: inline-block; padding: 12px 22px; background: #141413; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">${escapeHtml(label)}</a></p>
+        <p style="color: #5e5d59; font-size: 13px; line-height: 1.5;">If the button doesn't work, copy this link into your browser:<br><a href="${href}" style="color: #5e5d59; word-break: break-all;">${href}</a></p>
+        <hr style="border: none; border-top: 1px solid #e5e3dc; margin: 28px 0 16px;">
+        <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(FOOTER_TEXT)}</p>
       </div>
     `,
   });
@@ -80,4 +131,4 @@ function devOnlyToken(token) {
   return showLinks ? token : undefined;
 }
 
-export { sendMail, sendVerificationEmail, devOnlyToken };
+export { sendMail, sendVerificationEmail, devOnlyToken, recordMailEvent };
