@@ -73,6 +73,9 @@ const SUITES = [
   // Signed Resend webhooks → the admin Users "Last email" column. Its own
   // e2e-mail* account and MailEvent rows; clears last run's at its start.
   "mail-events.mjs",
+  // Card links and the token a tap needs. Its own e2e-card-* businesses and
+  // claimants; clears last run's at its start.
+  "cards.mjs",
 ];
 
 function run(file) {

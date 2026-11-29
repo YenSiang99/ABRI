@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Link2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import {
   createAdminBusiness,
   updateAdminBusiness,
   deleteAdminBusiness,
+  fetchAdminBusinessCard,
 } from "@/lib/api/admin";
 import { BUSINESS_CATEGORIES, BUSINESS_LOCATIONS } from "@/lib/businessVocab";
 import { toast } from "@/lib/toast";
@@ -232,6 +233,20 @@ function DeleteDialog({ business, onClose, onDeleted }) {
   );
 }
 
+// Copies the business's card link (/c/<secret token>) for programming an NFC
+// tag or making a QR code. Built on this page's own origin, like the owner's
+// Card page, so the copied link works on whichever site you're on.
+async function copyCardLink(business) {
+  try {
+    const card = await fetchAdminBusinessCard(business.id);
+    const url = `${window.location.origin}/c/${card.token}`;
+    await navigator.clipboard.writeText(url);
+    toast(`Copied ${business.name}'s card link`);
+  } catch (err) {
+    toast(err.message ?? "Couldn't get the card link.");
+  }
+}
+
 function AdminBusinesses() {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   // Text filters are applied after a short pause so each keystroke isn't a
@@ -386,6 +401,17 @@ function AdminBusinesses() {
                     {new Date(b.updatedAt).toLocaleDateString()}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">
+                    {b.verificationLevel !== "L0" && (
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Copy ${b.name}'s card link`}
+                        title="Copy card link (for the NFC tag or QR code)"
+                        onClick={() => copyCardLink(b)}
+                      >
+                        <Link2 className="h-4 w-4" />
+                      </Button>
+                    )}
                     <Button size="icon-sm" variant="ghost" aria-label={`Edit ${b.name}`} onClick={() => setFormFor(b)}>
                       <Pencil className="h-4 w-4" />
                     </Button>

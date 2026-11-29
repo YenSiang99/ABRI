@@ -3,6 +3,7 @@ import { Router } from "express";
 import { prisma } from "../prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/requireAdmin.js";
+import { activeCardFor, reissueCard, serializeCard } from "../lib/cards.js";
 import {
   approveClaimAndRejectRivals,
   revokeApprovedClaim,
@@ -975,6 +976,8 @@ router.delete(
       prisma.deferredConnection.deleteMany({
         where: { OR: [{ businessId: id }, { accountId: { in: accountIds } }] },
       }),
+      // After deferredConnection: those rows point at cards too.
+      prisma.card.deleteMany({ where: { businessId: id } }),
       // Views are analytics, not a relationship, so they never block a delete.
       prisma.profileView.deleteMany({ where: either("viewerId", "viewedId") }),
       prisma.networkEvent.deleteMany({ where: { subjectBusinessId: id } }),
@@ -1144,6 +1147,28 @@ router.delete(
       await prisma.$transaction([tokens, prisma.account.delete({ where: { id: account.id } })]);
     }
     res.json({ deleted: account.id, releasedBusiness: approved ? account.businessId : null });
+  }),
+);
+
+// The business's card link, for whoever programs the NFC tag or prints the
+// QR code. Minted on first ask, like the owner's own GET /cards/me. Any
+// claimed business, whatever its plan: an admin issuing a card is the
+// decision, and the plan gate is for the owner's self-serve page.
+router.get(
+  "/businesses/:id/card",
+  asyncHandler(async (req, res) => {
+    const business = await prisma.business.findUnique({ where: { id: req.params.id } });
+    if (!business) return res.status(404).json({ error: "Business not found." });
+    res.json({ card: serializeCard(await activeCardFor(business.id)) });
+  }),
+);
+
+router.post(
+  "/businesses/:id/card/reissue",
+  asyncHandler(async (req, res) => {
+    const business = await prisma.business.findUnique({ where: { id: req.params.id } });
+    if (!business) return res.status(404).json({ error: "Business not found." });
+    res.json({ card: serializeCard(await reissueCard(business.id)) });
   }),
 );
 

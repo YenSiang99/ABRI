@@ -146,7 +146,14 @@ function deleteAdminAccount(id, { releaseBusiness = false } = {}) {
   });
 }
 
+// A business's card link, minted on first ask: { token, url, createdAt }.
+// For whoever programs the NFC tag or prints the QR code.
+function fetchAdminBusinessCard(id) {
+  return apiFetch(`/admin/businesses/${id}/card`).then((data) => data.card);
+}
+
 export {
+  fetchAdminBusinessCard,
   fetchAdminAccounts,
   updateAdminAccount,
   deleteAdminAccount,

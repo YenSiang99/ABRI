@@ -136,10 +136,11 @@ function AuthProvider({ children }) {
     repPhone,
     repRole,
     password,
-    // Set when the claim started from a card tap while logged out
-    // (/register?connect=<id>). The backend parks it and connects the two
-    // once this account's first session begins, which may be days later.
-    connectTarget,
+    // The tapped card's token, when the claim started from a card tap while
+    // logged out (/register?card=<token>). The backend parks it and connects
+    // the two once this account's first session begins, which may be days
+    // later.
+    connectCard,
   }) {
     try {
       const result = await submitBusinessClaim({
@@ -153,7 +154,7 @@ function AuthProvider({ children }) {
         repPhone,
         repRole,
         password,
-        connectTargetId: connectTarget,
+        connectCardToken: connectCard,
       });
       // The admin path also asks for email confirmation now (the link logs
       // them in while the claim waits), so requiresAdminApproval is checked

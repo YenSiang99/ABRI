@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Radio, ArrowUpRight } from "lucide-react";
+import { fetchMyCard, reissueMyCard } from "@/lib/api/cards";
+import { toast } from "@/lib/toast";
 import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { membershipTierAllows } from "@/lib/membershipTiers";
@@ -21,6 +24,72 @@ function Row({ label, value, mono }) {
 // so the displayed landing URL always matches a link that really works.
 function landingHost() {
   return typeof window !== "undefined" ? window.location.host : "abri.my";
+}
+
+// The card's link, /c/<secret token>. Whoever holds it can make an instant
+// "card tap" connection, so it is fetched from the server rather than built
+// from the business id, and it can be replaced if it ends up somewhere it
+// shouldn't (a screenshot, a shared chat).
+function CardLink() {
+  const [card, setCard] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyCard()
+      .then((c) => !cancelled && setCard(c))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function replace() {
+    // window.confirm is fine here: a deliberate, rare, destructive action.
+    if (!window.confirm("Replace your card link? Your current card and any QR code with the old link stop working straight away.")) return;
+    setReplacing(true);
+    try {
+      setCard(await reissueMyCard());
+      toast("Card link replaced. The old one no longer works.");
+    } catch (err) {
+      toast(err.message ?? "Couldn't replace the link. Try again.");
+    } finally {
+      setReplacing(false);
+    }
+  }
+
+  if (failed) return <p className="text-sm text-muted-foreground">Couldn't load your card link.</p>;
+  if (!card) return <p className="text-sm text-muted-foreground">Loading your card link…</p>;
+
+  const path = `/c/${card.token}`;
+  return (
+    <>
+      <div className="space-y-3 text-sm">
+        <Row label="Opens" value={`${landingHost()}${path}`} mono />
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Anyone with this link can connect with you instantly, as if they'd tapped your card. Keep it on
+        the card, not in posts or chats.
+      </p>
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <Link
+          to={path}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground underline underline-offset-4"
+        >
+          See what a tap shows <ArrowUpRight className="h-4 w-4" />
+        </Link>
+        <button
+          type="button"
+          onClick={replace}
+          disabled={replacing}
+          className="text-sm font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+        >
+          {replacing ? "Replacing…" : "Replace card link"}
+        </button>
+      </div>
+    </>
+  );
 }
 
 // The card artwork, shared by the Plus page and the Free preview so the two
@@ -183,16 +252,9 @@ function Card() {
             printed and posted.
           </p>
 
-          <div className="mt-6 space-y-3 border-t border-border pt-6 text-sm">
-            <Row label="Opens" value={`${landingHost()}/m/${business.id}`} mono />
+          <div className="mt-6 border-t border-border pt-6">
+            <CardLink />
           </div>
-
-          <Link
-            to={`/m/${business.id}`}
-            className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-foreground underline underline-offset-4"
-          >
-            See what a tap shows <ArrowUpRight className="h-4 w-4" />
-          </Link>
         </div>
       </div>
 

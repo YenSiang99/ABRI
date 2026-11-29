@@ -15,6 +15,7 @@ import { watchRouter } from "./routes/watches.js";
 import { portfolioRouter } from "./routes/portfolio.js";
 import { askRouter } from "./routes/ask.js";
 import { webhookRouter } from "./routes/webhooks.js";
+import { cardRouter } from "./routes/cards.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { startMembershipSweep } from "./lib/membershipExpiry.js";
 
@@ -37,6 +38,7 @@ app.use("/businesses", businessRouter);
 app.use("/admin", adminRouter);
 app.use("/endorsements", endorsementRouter);
 app.use("/connections", connectionRouter);
+app.use("/cards", cardRouter);
 app.use("/follows", followRouter);
 app.use("/feed", feedRouter);
 app.use("/watches", watchRouter);

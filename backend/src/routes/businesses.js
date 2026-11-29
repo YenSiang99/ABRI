@@ -23,6 +23,7 @@ import { serviceCatalogueFor, canonicalService } from "../lib/serviceVocab.js";
 import { loadAccountView } from "../lib/accountView.js";
 import { UNCLAIMED, CLAIMED, SSM_VERIFIED, verificationLevelsAtOrAbove } from "../lib/verificationLevels.js";
 import { rateLimit } from "../middleware/rateLimit.js";
+import { resolveCard } from "../lib/cards.js";
 import { endorsersInNetworkFor } from "../lib/networkOverlap.js";
 import { recordChecks } from "../lib/businessCheck.js";
 import { recordProfileView } from "../lib/profileView.js";
@@ -59,16 +60,20 @@ function claimSsmError(ssm) {
 const CONFIRM_EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 // Validates the "connect me to this business once I'm in" hint that rides
-// along with a claim submitted off a card tap. Returns the id if it's still
-// worth acting on, or null — never throws, because every way this can fail
-// is somebody else's stale link, not a problem with the claim being made.
-async function resolveConnectTarget(connectTargetId, claimedBusinessId) {
-  if (!connectTargetId || connectTargetId === claimedBusinessId) return null;
-  const target = await prisma.business.findUnique({ where: { id: connectTargetId } });
+// along with a claim submitted off a card tap. Returns the active card if
+// it's still worth acting on, or null — never throws, because every way this
+// can fail is somebody else's stale link, not a problem with the claim being
+// made. Takes the card's TOKEN, never a business id: the id is public, and
+// a queued tap connects without an approval step (see the Card model).
+async function resolveConnectCard(connectCardToken, claimedBusinessId) {
+  if (!connectCardToken) return null;
+  const card = await resolveCard(connectCardToken);
+  if (!card || card.businessId === claimedBusinessId) return null;
+  const target = await prisma.business.findUnique({ where: { id: card.businessId } });
   // T0 means unclaimed, and POST /connections refuses those too — no point
   // queueing an intent that would be dropped on the way out.
   if (!target || target.verificationLevel === UNCLAIMED) return null;
-  return target.id;
+  return card;
 }
 
 // The VIEWER's own business row, or null.
@@ -1086,7 +1091,7 @@ router.post(
       repPhone,
       repRole,
       password,
-      connectTargetId,
+      connectCardToken,
     } = req.body ?? {};
 
     if (!businessName?.trim() || !category?.trim() || !location?.trim()) {
@@ -1145,7 +1150,7 @@ router.post(
     }
 
     // Someone who tapped a card while logged out arrives here with the
-    // tapped business in tow (/register?connect=<id>), and expects to be
+    // tapped card in tow (/register?card=<token>), and expects to be
     // connected to it once they're in. That can't happen now — neither the
     // account nor the approval exists yet — so the intent is parked and
     // consumed at their first session (see lib/session.js).
@@ -1153,7 +1158,7 @@ router.post(
     // Resolved best-effort and dropped silently if it doesn't hold up: a
     // stale or hand-edited query param is not a reason to block somebody
     // from registering their business.
-    const connectTarget = await resolveConnectTarget(connectTargetId, businessId);
+    const connectCard = await resolveConnectCard(connectCardToken, businessId);
 
     const passwordHash = await hashPassword(password);
 
@@ -1195,9 +1200,9 @@ router.post(
     // row to hang off — the claim can sit in the admin queue for days before
     // its first session.
     // Guarded: a queued nicety must never sink the claim it rode in on.
-    if (connectTarget) {
+    if (connectCard) {
       await prisma.deferredConnection
-        .create({ data: { accountId: account.id, businessId: connectTarget } })
+        .create({ data: { accountId: account.id, businessId: connectCard.businessId, cardId: connectCard.id } })
         .catch((err) => console.error("Failed to queue connect intent", err));
     }
 

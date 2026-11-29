@@ -244,6 +244,7 @@ model Business {
   // SourceRecord. Never the owner's own word: that lives on this row.
   sourceRecords SourceRecord[]
   claimCodes    ClaimCode[]
+  cards         Card[]
 
   // The first indexes this model has ever carried, added with the
   // check-a-business lookup (GET /businesses/lookup) that queries both.
@@ -1109,7 +1110,42 @@ model DeferredConnection {
   businessId String
   business   Business @relation(fields: [businessId], references: [id])
 
+  // The card that was tapped, and the only thing that makes this row a tap.
+  // businessId alone was a free-text hint (/register?connect=<id>) that
+  // anyone could type for any business; the card's secret token is the
+  // proof. Re-checked at consume time, so revoking a card also cancels the
+  // connects queued off it. Cascades for the same reason accountId does.
+  cardId String
+  card   Card   @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
   @@unique([accountId, businessId])
+}
+
+// A business's NFC card / QR link: abri.asia/c/<token>. Holding the token is
+// the evidence of a tap — the thing AUTO_ACCEPT_SOURCES in lib/connections.js
+// trusts to connect two businesses without an approval step. The business id
+// is public (every profile URL has it), so it can never be that evidence.
+//
+// The token is 128 random bits (lib/cards.js), never derived from anything.
+// It is static: someone who tapped once keeps the link and could share it.
+// Reissuing (owner or admin) revokes the old card and mints a new token,
+// which is the answer to a leaked link. Revoked rows are kept, not deleted,
+// as the record of which cards existed.
+//
+// At most one ACTIVE card per business, enforced in lib/cards.js (reissue
+// revokes and creates in one transaction) rather than by a partial unique
+// index Prisma can't express.
+model Card {
+  id         String    @id @default(cuid())
+  token      String    @unique
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id])
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+
+  deferredConnections DeferredConnection[]
+
+  @@index([businessId])
 }
 
 // Stands in for "an email was sent." Two shapes depending on where in the

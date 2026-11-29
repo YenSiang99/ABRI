@@ -45,6 +45,7 @@ const made = await db.business.findMany({ where: { id: { startsWith: `${P}claim-
 const madeIds = made.map((b) => b.id);
 await db.connection.deleteMany({ where: { OR: [{ businessAId: { in: madeIds } }, { businessBId: { in: madeIds } }] } });
 await db.deferredConnection.deleteMany({ where: { businessId: { in: madeIds } } });
+await db.card.deleteMany({ where: { businessId: { in: madeIds } } });
 await db.networkEvent.deleteMany({ where: { subjectBusinessId: { in: madeIds } } });
 await db.activityEvent.deleteMany({ where: { OR: [{ businessId: { in: madeIds } }, { actorBusinessId: { in: madeIds } }] } });
 await db.sourceRecord.deleteMany({ where: { sourceId: { startsWith: `${P}claim` } } });
@@ -69,8 +70,12 @@ const claimBody = (email, extra = {}) => ({
 console.log("\n1. A claim with no domain match goes to the admin, with a confirm link");
 let r = await anon("/businesses/claim", { method: "POST", body: claimBody(`${P}claim-a@e2e.test`, { ssm: "" }) });
 assert.equal(r.status, 400, "a claim without an SSM number is refused");
+// The claimant tapped a2's card while logged out; the card's token rides
+// along (cards.mjs covers what a business id in its place gets).
+await db.card.deleteMany({ where: { businessId: `${P}a2` } });
+const a2Card = await db.card.create({ data: { businessId: `${P}a2`, token: "e2eClaimsA2CardToken00" } });
 r = await anon("/businesses/claim", { method: "POST",
-  body: claimBody(`${P}claim-a@e2e.test`, { connectTargetId: `${P}a2` }) });
+  body: claimBody(`${P}claim-a@e2e.test`, { connectCardToken: a2Card.token }) });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.requiresAdminApproval, true);
 assert.ok(r.data.token, "no mail provider in tests, so the confirm token comes back");

@@ -71,7 +71,11 @@ function App() {
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/directory" element={<Directory />} />
           <Route path="/business/:id" element={<BusinessProfile />} />
-          <Route path="/m/:businessId" element={<CardTap />} />
+          {/* A card link carries the card's secret token, not the business
+              id: the id is public, and a tap connects without an approval
+              step. The old /m/:businessId route is gone on purpose — no
+              cards had been printed with it. */}
+          <Route path="/c/:token" element={<CardTap />} />
           {/* "Check a business" was taken off the site on 27 Sep 2026: with
               no SSM-verified members yet, every check came back "unverified"
               and read as a warning about perfectly real businesses. The

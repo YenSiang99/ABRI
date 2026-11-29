@@ -166,14 +166,23 @@ async function consumeDeferredConnections(accountId) {
 
   const queued = await prisma.deferredConnection.findMany({
     where: { accountId },
-    include: { business: { select: { id: true, verificationLevel: true } } },
+    include: {
+      business: { select: { id: true, verificationLevel: true } },
+      card: { select: { businessId: true, revokedAt: true } },
+    },
   });
   if (queued.length === 0) return;
 
   // Filtered out here rather than inside the transaction so the write stays
-  // as short as possible.
+  // as short as possible. The card is re-checked, not just the business: a
+  // card revoked while the claim sat in review (a leaked link, reissued) must
+  // not still connect whoever queued off it.
   const targets = queued.filter(
-    (row) => row.businessId !== account.businessId && row.business.verificationLevel !== UNCLAIMED,
+    (row) =>
+      row.businessId !== account.businessId &&
+      row.business.verificationLevel !== UNCLAIMED &&
+      !row.card.revokedAt &&
+      row.card.businessId === row.businessId,
   );
 
   await prisma.$transaction(async (tx) => {

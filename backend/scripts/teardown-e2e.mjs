@@ -64,6 +64,8 @@ const steps = [
   // relation here, so this has to run before the business delete.
   ["portfolioEntry",    { OR: [{ businessAId: biz }, { businessBId: biz }, { proposedById: biz }, { serviceProvidedById: biz }] }],
   ["deferredConnection", { OR: [{ accountId: { in: accIds } }, { businessId: biz }] }],
+  // After deferredConnection, whose rows point at cards.
+  ["card",          { businessId: biz }],
   ["emailVerificationToken", { OR: [{ accountId: { in: accIds } }, { businessId: biz }] }],
   ["account",       { id: { in: accIds } }],
   ["business",      { id: { in: bizIds } }],

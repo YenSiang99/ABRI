@@ -29,8 +29,13 @@ function fetchConnections() {
 // `created` is false when the pair was already connected, which is the only
 // way a caller can tell the two apart without the full list to compare
 // against.
-function createConnection({ businessId, source }) {
-  return apiFetch("/connections", { method: "POST", body: { businessId, source } });
+//
+// A card tap sends `{ cardToken }` and nothing else: the server resolves the
+// card to its business and labels it a tap. `source: "nfc_scan"` with a
+// business id is refused — the id is public, the token is the proof.
+function createConnection({ businessId, source, cardToken }) {
+  const body = cardToken ? { cardToken } : { businessId, source };
+  return apiFetch("/connections", { method: "POST", body });
 }
 
 // Accepts a request someone sent you. Only the recipient may call it — the

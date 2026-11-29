@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
 
 import { fetchBusinesses, fetchBusiness, sendSignupClaimCode, verifySignupClaimCode } from "@/lib/api/businesses";
+import { resolveCard } from "@/lib/api/cards";
 import { CodeClaim } from "@/components/app/CodeClaim";
 import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
 import { matchesBusinessDomain } from "@/lib/domainVerification";
@@ -26,7 +27,7 @@ const EMPTY_FORM = {
   repRole: "",
   password: "",
   confirmPassword: "",
-  connectTarget: null,
+  connectCard: null,
 };
 
 // text-base (not text-sm) below md: inputs under 16px make iOS Safari
@@ -41,11 +42,12 @@ function Register() {
   const { claimOrRegister, isAuthenticated, business: ownBusiness, isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
   const preselectedId = searchParams.get("business");
-  // The business this claimant scanned a card for and wants to connect
-  // with once registration completes — carried as a query param (not
-  // router state) because the manual-review path can finish days later, in
-  // a different tab, after clicking the emailed confirmation link.
-  const connectTarget = searchParams.get("connect");
+  // The card this claimant tapped and wants to connect with once
+  // registration completes — its secret token, never the business id, which
+  // is public and proves no tap. Carried as a query param (not router state)
+  // because the manual-review path can finish days later, in a different
+  // tab, after clicking the emailed confirmation link.
+  const connectCard = searchParams.get("card");
   // A name carried from an invite. The check-a-business screen produces a
   // link for a business ABRI has NO row for, so unlike ?business= there is
   // nothing to look up — the name is all anybody has, and without this the
@@ -53,7 +55,7 @@ function Register() {
   // told, correctly, that no unclaimed listing matches it.
   const invitedName = searchParams.get("name");
   const [connectBusinessInfo, setConnectBusinessInfo] = useState(null);
-  const baseForm = { ...EMPTY_FORM, connectTarget, businessName: invitedName ?? "" };
+  const baseForm = { ...EMPTY_FORM, connectCard, businessName: invitedName ?? "" };
 
   const [step, setStep] = useState("search");
   const [submittedName, setSubmittedName] = useState("");
@@ -108,9 +110,10 @@ function Register() {
   }, [invitedName, preselectedId]);
 
   useEffect(() => {
-    if (!connectTarget) return;
+    if (!connectCard) return;
     let cancelled = false;
-    fetchBusiness(connectTarget)
+    resolveCard(connectCard)
+      .then((businessId) => fetchBusiness(businessId))
       .then((business) => {
         if (!cancelled) setConnectBusinessInfo(business);
       })
@@ -118,7 +121,7 @@ function Register() {
     return () => {
       cancelled = true;
     };
-  }, [connectTarget]);
+  }, [connectCard]);
 
   const domainMatch = matchesBusinessDomain(form.repEmail, { domain: form.domain });
 

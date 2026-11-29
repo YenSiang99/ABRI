@@ -306,7 +306,6 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
       repPhone,
       repRole,
       passwordHash,
-      connectTargetId,
       // Tokens minted before email-match existed carry none: domain-match.
       verificationMethod = "domain-auto",
     } = record.claimPayload;
@@ -349,16 +348,10 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
         ).account
       : pendingAccount;
 
-    // Queued rather than connected directly, even though the session starts
-    // three lines below and could just as well do it here: this way the
-    // domain-match path and the days-later manual-review path both connect
-    // through the same code in consumeDeferredConnections, instead of one
-    // rehearsed constantly and the other only in production.
-    if (connectTargetId) {
-      await prisma.deferredConnection
-        .create({ data: { accountId: account.id, businessId: connectTargetId } })
-        .catch((err) => console.error("Failed to queue connect intent", err));
-    }
+    // A connectTargetId in an old payload is NOT queued. It is a typed
+    // business id, not a card token, and a queued tap connects without an
+    // approval step (see the Card model). These links predate cards and
+    // expire within a day, so the hint is simply dropped.
 
     return res.json(await startSession(res, account.id));
   }

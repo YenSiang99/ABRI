@@ -3,8 +3,8 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Radio, Users } from "lucide-react";
 
 import { fetchBusiness } from "@/lib/api/businesses";
+import { resolveCard } from "@/lib/api/cards";
 import { useConnections } from "@/context/ConnectionsContext";
-import { SOURCE_NFC_SCAN } from "@/lib/connectionSources";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { BusinessPanel } from "@/components/business/BusinessPanel";
@@ -28,11 +28,13 @@ function BackLink() {
 const TAP_EYEBROW = { label: "Tapped a card", icon: Radio, backLabel: "Back to tapped card" };
 
 function CardTap() {
-  const { businessId } = useParams();
+  // The card's secret token. The business id is only learned from the
+  // server, after the token resolves.
+  const { token } = useParams();
   const location = useLocation();
   const { isAuthenticated, business: myBusiness, loading: authLoading } = useAuth();
   const { isConnected, connect } = useConnections();
-  // Holds the businessId this page has already fired a POST for, so a
+  // Holds the token this page has already fired a POST for, so a
   // re-render doesn't fire a second one but navigating to a different card
   // does. A boolean would stick across that navigation.
   const attemptedRef = useRef(null);
@@ -54,30 +56,31 @@ function CardTap() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchBusiness(businessId)
+    resolveCard(token)
+      .then((businessId) => fetchBusiness(businessId))
       .then((result) => {
         if (cancelled) return;
         setBusiness(result);
         setError(null);
-        setLoadedId(businessId);
+        setLoadedId(token);
       })
       .catch((err) => {
         if (cancelled) return;
         setError(err.status === 404 ? "notfound" : "error");
-        setLoadedId(businessId);
+        setLoadedId(token);
       });
     return () => {
       cancelled = true;
     };
-  }, [businessId]);
+  }, [token]);
 
-  const status = loadedId !== businessId || authLoading ? "loading" : (error ?? "ready");
-  const isThisCard = connectState.id === businessId;
+  const status = loadedId !== token || authLoading ? "loading" : (error ?? "ready");
+  const isThisCard = connectState.id === token;
   const connectPhase = isThisCard ? connectState.phase : "idle";
   const connectError = isThisCard ? connectState.error : null;
 
-  const isSelf = isAuthenticated && myBusiness?.id === businessId;
-  const alreadyConnected = Boolean(myBusiness && isConnected(businessId));
+  const isSelf = isAuthenticated && Boolean(business) && myBusiness?.id === business.id;
+  const alreadyConnected = Boolean(myBusiness && business && isConnected(business.id));
   // Deliberately does NOT wait on the connections list to load. The POST is
   // idempotent and tells us in its response whether it created the edge, so
   // it's the authority on both questions this page asks — am I connected,
@@ -96,9 +99,11 @@ function CardTap() {
     business.verificationLevel !== UNCLAIMED &&
     !alreadyConnected;
 
+  // Sends the token, never the business id: the server only treats it as a
+  // tap when it can resolve the card itself.
   async function attemptConnect(target) {
     setConnectState({ id: target, phase: "connecting", error: null });
-    const result = await connect(target, SOURCE_NFC_SCAN);
+    const result = await connect({ cardToken: target });
     setConnectState(
       result.ok
         ? { id: target, phase: result.created ? "connected" : "already", error: null }
@@ -107,15 +112,15 @@ function CardTap() {
   }
 
   useEffect(() => {
-    if (!canConnect || attemptedRef.current === businessId) return;
+    if (!canConnect || attemptedRef.current === token) return;
     // Set before the await, not after: past the first suspension point a
     // second invocation has already read the old value. The real guarantee
     // against a double POST is that the endpoint is idempotent; this just
     // keeps the common case to one request.
-    attemptedRef.current = businessId;
-    attemptConnect(businessId);
+    attemptedRef.current = token;
+    attemptConnect(token);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canConnect, businessId]);
+  }, [canConnect, token]);
 
   if (status === "loading") {
     return (
@@ -138,7 +143,7 @@ function CardTap() {
         <div className="mt-6 rounded-lg border border-grey-200 bg-white p-8 text-center dark:border-border dark:bg-card">
           <p className="text-sm text-grey-600 dark:text-muted-foreground">
             {error === "notfound"
-              ? "This card doesn't match a business on ABRI."
+              ? "This card isn't active. It may have been replaced with a new one."
               : "Couldn't reach ABRI to read this card. Check your connection and try again."}
           </p>
         </div>
@@ -221,7 +226,7 @@ function CardTap() {
             </p>
             {/* The tap itself can't be repeated — they've already put the
                 card down — so the retry has to live on the page. */}
-            <Button className="mt-4" onClick={() => attemptConnect(businessId)}>
+            <Button className="mt-4" onClick={() => attemptConnect(token)}>
               Try again
             </Button>
           </div>
@@ -305,7 +310,7 @@ function CardTap() {
           </Button>
           <Button
             variant="outline"
-            render={<Link to={`/register?connect=${business.id}`} />}
+            render={<Link to={`/register?card=${encodeURIComponent(token)}`} />}
             nativeButton={false}
           >
             Register to connect

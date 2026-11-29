@@ -158,9 +158,14 @@ function ConnectionsProvider({ children }) {
 
   // Returns rather than throws, matching AuthContext's login/claimOrRegister
   // — callers toast the message and carry on.
-  async function connect(targetId, source) {
+  //
+  // `target` is a business id for a directory connect, or `{ cardToken }`
+  // for a card tap — the only form of tap the server accepts.
+  async function connect(target, source) {
     try {
-      const { connection, created } = await createConnection({ businessId: targetId, source });
+      const { connection, created } = await createConnection(
+        typeof target === "object" ? { cardToken: target.cardToken } : { businessId: target, source },
+      );
       // Deduped by id because the server answers an already-connected pair
       // with 200 and the existing row, so this can legitimately be called
       // for a connection already in the list.

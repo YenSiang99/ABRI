@@ -13,6 +13,7 @@ import {
   AUTO_ACCEPT_SOURCES,
 } from "../lib/connections.js";
 import { UNCLAIMED } from "../lib/verificationLevels.js";
+import { resolveCard } from "../lib/cards.js";
 
 const router = Router();
 
@@ -114,7 +115,23 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
-    const { businessId, source } = req.body ?? {};
+    const { cardToken } = req.body ?? {};
+    let { businessId, source } = req.body ?? {};
+
+    // A TAP IS PROVEN BY THE CARD, NEVER CLAIMED BY THE CLIENT. A tap skips
+    // the approval step (AUTO_ACCEPT_SOURCES), so `source: "nfc_scan"` with a
+    // business id — public, in every profile URL — would let anyone connect
+    // to anyone instantly. The card's secret token is the only way in: the
+    // server resolves it to the business itself, and any businessId sent
+    // alongside is ignored.
+    if (cardToken !== undefined) {
+      const card = await resolveCard(cardToken);
+      if (!card) fail(404, "This card isn't active.");
+      businessId = card.businessId;
+      source = "nfc_scan";
+    } else if (source === "nfc_scan") {
+      fail(400, "A card tap needs the card's link.");
+    }
 
     // No default source: both callers know which one they are, and a wrong
     // guess here doesn't fail loudly, it mislabels the row and renders under
