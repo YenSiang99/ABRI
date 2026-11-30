@@ -517,12 +517,12 @@ function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
         </div>
 
         <div>
-          <label className={labelClass}>Your role at the business</label>
+          <label className={labelClass}>Your role (job title)</label>
           <input
             type="text"
             value={form.repRole}
             onChange={(e) => onChange("repRole", e.target.value)}
-            placeholder="e.g. Director, Owner"
+            placeholder="e.g. Director, Founder, Sales Manager"
             className={cn(fieldClass, "mt-1.5")}
           />
           {errors.repRole && <p className={errorClass}>{errors.repRole}</p>}

@@ -35,6 +35,10 @@ const EDITABLE_FIELDS = [
   "whatsapp",
   "email",
   "website",
+  "linkedin",
+  "facebook",
+  "instagram",
+  "tiktok",
   "address",
   "openingHours",
 ];
@@ -81,6 +85,7 @@ const MAX = {
   whatsapp: 32,
   email: 254,
   website: 300,
+  social: 300,
   address: 300,
   openingHours: 400,
   service: 60,
@@ -163,6 +168,54 @@ function normalizeWebsite(raw) {
   return { value: url.toString() };
 }
 
+// Social profiles. Each is stored as a full https URL on that platform's own
+// domain, so the card can link it and nobody can dress another site up as
+// "Instagram". An owner may type the URL or just the handle ("@meridian.my");
+// a handle becomes the platform's profile URL. LinkedIn takes a URL only: a
+// bare handle can't say whether it is a person (/in/) or a company
+// (/company/).
+const SOCIALS = {
+  linkedin: { label: "LinkedIn", hosts: ["linkedin.com"], fromHandle: null },
+  facebook: { label: "Facebook", hosts: ["facebook.com", "fb.com"], fromHandle: (h) => `https://www.facebook.com/${h}` },
+  instagram: { label: "Instagram", hosts: ["instagram.com"], fromHandle: (h) => `https://www.instagram.com/${h}` },
+  tiktok: { label: "TikTok", hosts: ["tiktok.com"], fromHandle: (h) => `https://www.tiktok.com/@${h}` },
+};
+const HANDLE_RE = /^@?([A-Za-z0-9._-]{1,64})$/;
+
+function normalizeSocial(platform) {
+  const { label, hosts, fromHandle } = SOCIALS[platform];
+  return (raw) => {
+    const value = blankToNull(raw);
+    if (value === null) return { value: null };
+    if (value.length > MAX.social) return { error: `${label} link is too long (max ${MAX.social}).` };
+
+    const handle = value.match(HANDLE_RE);
+    // "meridian.my" is a handle on Instagram but looks like a domain; it is a
+    // handle unless it names the platform's own host.
+    const looksLikeUrl = /^[a-z][a-z0-9+.-]*:/i.test(value) || hosts.some((h) => value.toLowerCase().includes(h));
+    if (handle && !looksLikeUrl) {
+      if (!fromHandle) return { error: `Paste your full ${label} link, e.g. linkedin.com/company/your-company.` };
+      return { value: fromHandle(handle[1]) };
+    }
+
+    let url;
+    try {
+      url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value.replace(/^\/+/, "")}`);
+    } catch {
+      return { error: `${label} link doesn't look like a valid address.` };
+    }
+    const host = url.hostname.toLowerCase();
+    if (!["http:", "https:"].includes(url.protocol) || !hosts.some((h) => host === h || host.endsWith(`.${h}`))) {
+      return { error: `${label} link must be on ${hosts[0]}.` };
+    }
+    if (url.pathname.replace(/\/+$/, "") === "") {
+      return { error: `${label} link needs your page, not just ${hosts[0]}.` };
+    }
+    url.protocol = "https:";
+    return { value: url.toString() };
+  };
+}
+
 // No parsing whatsoever — this is free text by design (see schema.prisma).
 // Newlines are preserved because members write one line per day; runs of blank
 // lines are collapsed so a stray paste can't stretch the profile card.
@@ -229,6 +282,10 @@ const NORMALIZERS = {
   whatsapp: normalizeWhatsapp,
   email: normalizeEmail,
   website: normalizeWebsite,
+  linkedin: normalizeSocial("linkedin"),
+  facebook: normalizeSocial("facebook"),
+  instagram: normalizeSocial("instagram"),
+  tiktok: normalizeSocial("tiktok"),
   address: (raw) => {
     const value = blankToNull(raw);
     if (value !== null && value.length > MAX.address) {

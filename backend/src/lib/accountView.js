@@ -121,6 +121,10 @@ const PUBLIC_BUSINESS_FIELDS = [
   // door of doesn't upgrade, it leaves.
   "domain",
   "website",
+  "linkedin",
+  "facebook",
+  "instagram",
+  "tiktok",
   "address",
   // The map pin. Where the door is, like address — and no more precise than
   // the address already printed next to it.

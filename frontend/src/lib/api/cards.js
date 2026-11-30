@@ -1,12 +1,20 @@
-import { apiFetch } from "./client";
+import { apiFetch, API_URL } from "./client";
 
 // Mirrors backend/src/routes/cards.js. A card link is /c/<token>; the token
 // is the proof of a tap, the business id it resolves to is not.
 
-// The business a card belongs to. Rejects with status 404 when the token is
-// unknown or the card was replaced.
+// What a tap opens: { businessId, person: { name, role } | null, contact:
+// { phone, whatsapp, email, website } }. `person` is null when nobody owns
+// the business on ABRI. Rejects with status 404 when the token is unknown or
+// the card was replaced.
 function resolveCard(token) {
-  return apiFetch(`/cards/${encodeURIComponent(token)}`).then((data) => data.businessId);
+  return apiFetch(`/cards/${encodeURIComponent(token)}`);
+}
+
+// The card as a vCard (.vcf). A plain link, not a fetch: a phone's browser
+// only offers "Add to Contacts" for a file it navigated to itself.
+function cardContactUrl(token) {
+  return `${API_URL}/cards/${encodeURIComponent(token)}/contact.vcf`;
 }
 
 // The signed-in owner's card: { token, url, createdAt }.
@@ -19,4 +27,4 @@ function reissueMyCard() {
   return apiFetch("/cards/me/reissue", { method: "POST" }).then((data) => data.card);
 }
 
-export { resolveCard, fetchMyCard, reissueMyCard };
+export { resolveCard, cardContactUrl, fetchMyCard, reissueMyCard };

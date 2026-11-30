@@ -5,7 +5,17 @@ import { asyncHandler } from "../lib/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { can } from "../lib/entitlements.js";
-import { activeCardFor, reissueCard, resolveCard, serializeCard } from "../lib/cards.js";
+import {
+  activeCardFor,
+  buildVCard,
+  cardHolder,
+  cardUrl,
+  cardWhatsapp,
+  reissueCard,
+  resolveCard,
+  serializeCard,
+  vCardFilename,
+} from "../lib/cards.js";
 
 // NFC card / QR links, abri.asia/c/<token>. See the Card model in
 // schema.prisma for why the token, not the business id, is the evidence of a
@@ -40,7 +50,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const business = await loadOwnCardBusiness(req, res);
     if (!business) return;
-    res.json({ card: serializeCard(await activeCardFor(business.id)) });
+    res.json({ card: serializeCard(await activeCardFor(business.id, req.account.id)) });
   }),
 );
 
@@ -51,25 +61,82 @@ router.post(
   asyncHandler(async (req, res) => {
     const business = await loadOwnCardBusiness(req, res);
     if (!business) return;
-    res.json({ card: serializeCard(await reissueCard(business.id)) });
+    res.json({ card: serializeCard(await reissueCard(business.id, req.account.id)) });
   }),
 );
 
-// Public: what a tap opens. Answers only the business id, which is public
-// anyway; the page then loads the profile through GET /businesses/:id like
-// any other visit, so a card shows exactly what the profile shows. Unknown
-// and revoked tokens are one 404.
+// Public: what a tap opens. Answers the business id (public anyway; the page
+// loads the profile through GET /businesses/:id like any other visit, which
+// brings the public links: website, socials, address), the person whose card
+// it is, and the business's members-only contact details.
+//
+// The contacts are here, to anyone holding the token, although the profile
+// shows them only to logged-in members: a business card exists to hand them
+// over, and holding the token means the owner handed you the card. Unknown
+// and revoked tokens are one 404, so nothing leaks without a live card.
 //
 // Rate-limited because it is public and the one place tokens are tested.
 // 128 random bits can't be enumerated at any rate; this is friction against
 // trying, not the protection itself.
+const lookupLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: "Too many card lookups. Wait a minute and try again.",
+});
+
+async function loadTappedCard(req, res) {
+  const card = await resolveCard(req.params.token);
+  if (!card) {
+    res.status(404).json({ error: "This card isn't active." });
+    return null;
+  }
+  const business = await prisma.business.findUnique({ where: { id: card.businessId } });
+  return { card, business, person: await cardHolder(card) };
+}
+
 router.get(
   "/:token",
-  rateLimit({ windowMs: 60 * 1000, max: 30, message: "Too many card lookups. Wait a minute and try again." }),
+  lookupLimit,
   asyncHandler(async (req, res) => {
-    const card = await resolveCard(req.params.token);
-    if (!card) return res.status(404).json({ error: "This card isn't active." });
-    res.json({ businessId: card.businessId });
+    const tapped = await loadTappedCard(req, res);
+    if (!tapped) return;
+    const { card, business, person } = tapped;
+    res.json({
+      businessId: card.businessId,
+      person,
+      contact: {
+        phone: business.phone ?? null,
+        // The business's WhatsApp, or its mobile number (cardWhatsapp).
+        whatsapp: cardWhatsapp(business),
+        email: business.email ?? null,
+        website: business.website ?? null,
+      },
+    });
+  }),
+);
+
+// "Save contact": the card as a vCard. A plain GET on a real URL so a phone's
+// browser hands it straight to Contacts (see buildVCard in lib/cards.js).
+router.get(
+  "/:token/contact.vcf",
+  lookupLimit,
+  asyncHandler(async (req, res) => {
+    const tapped = await loadTappedCard(req, res);
+    if (!tapped) return;
+    const { card, business, person } = tapped;
+    const filename = vCardFilename({ person, business });
+    // iPhone Safari opens its "Create New Contact" sheet for a vCard shown
+    // inline; as an attachment it asks to download it to Files first.
+    // Android and desktop browsers want the attachment: Android hands the
+    // download to Contacts, a computer saves the .vcf.
+    const inline = /iPhone|iPad|iPod/.test(req.get("user-agent") ?? "");
+    res.set({
+      "Content-Type": "text/vcard; charset=utf-8",
+      // ASCII fallback plus the UTF-8 name, for names that aren't ASCII.
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${filename.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      "Cache-Control": "no-store",
+    });
+    res.send(buildVCard({ person, business, url: cardUrl(card) }));
   }),
 );
 

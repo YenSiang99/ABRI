@@ -32,8 +32,9 @@ import { EndorsementListItem } from "@/components/app/EndorsementListItem";
 import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { updateMyBusiness, fetchBusinesses } from "@/lib/api/businesses";
+import { updateMe } from "@/lib/api/auth";
 import { proposePortfolioEntry } from "@/lib/api/portfolio";
-import { ContactDetails } from "@/components/business/ContactDetails";
+import { linkClass } from "@/lib/contactDisplay";
 import { membershipTierAllows } from "@/lib/membershipTiers";
 import { toast } from "@/lib/toast";
 import { fetchServiceCatalogue } from "@/lib/api/serviceCatalogue";
@@ -57,18 +58,30 @@ function formatMemberSince(iso) {
   }).format(new Date(iso));
 }
 
-// Every field this dialog edits, and the empty-string default each one resets
-// to. All six contact columns are nullable, so "" is what an unset field looks
+// The fields the Contact card's editor edits, and the empty-string default
+// each one resets to. All are nullable, so "" is what an unset field looks
 // like in an input — and "" is also what the server reads as "clear it", which
 // makes the round trip symmetrical.
-const FIELDS = [
-  "description",
+const CONTACT_FIELDS = [
   "phone",
   "whatsapp",
   "email",
   "website",
+  "linkedin",
+  "facebook",
+  "instagram",
+  "tiktok",
   "address",
   "openingHours",
+];
+
+// The social links, in the order the card shows them. A handle is enough
+// except on LinkedIn (the server says why: backend lib/contactFields.js).
+const SOCIAL_INPUTS = [
+  ["linkedin", "LinkedIn", "linkedin.com/company/your-company"],
+  ["facebook", "Facebook", "facebook.com/yourpage or @yourpage"],
+  ["instagram", "Instagram", "@yourcompany"],
+  ["tiktok", "TikTok", "@yourcompany"],
 ];
 
 // The services picker — the half of this page the directory and the portfolio
@@ -605,55 +618,74 @@ function ServicePicker({ category, selected, onChange }) {
   );
 }
 
-function EditProfileDialog({ business, onSaved }) {
+const LABEL = "text-xs font-medium uppercase tracking-wider text-muted-foreground";
+
+function Field({ label, hint, children }) {
+  return (
+    <div>
+      <label className={LABEL}>{label}</label>
+      <div className="mt-2">{children}</div>
+      {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+// An empty field, shown rather than hidden on the owner's own profile: the
+// owner is the one person who can fill it, so they should see the gap.
+function NotAdded({ children = "Not added" }) {
+  return <span className="text-sm text-muted-foreground/70 italic">{children}</span>;
+}
+
+// One labelled value in an owner's card: the label above, the value or
+// NotAdded below.
+function Detail({ label, children, empty, emptyText, className = "" }) {
+  return (
+    <div className={className}>
+      <div className={LABEL}>{label}</div>
+      <div className="mt-1 text-sm break-words text-foreground">{empty ? <NotAdded>{emptyText}</NotAdded> : children}</div>
+    </div>
+  );
+}
+
+// EDIT WHERE YOU READ IT (30 Nov 2026). There used to be one "Edit profile"
+// dialog holding every field on the page, and owners couldn't tell which
+// card a field belonged to. Now each card has its own Edit button opening an
+// editor for just that card's fields, saved on its own.
+//
+// `load()` gives the form's starting values when it opens; `save(form)` does
+// the write. Async on purpose: it awaits the PATCH and then onSaved (the
+// account refresh), so the page shows what the server actually stored (it
+// normalises: a WhatsApp number comes back as bare digits, a website gains
+// its scheme) before the dialog closes. On failure the dialog STAYS OPEN
+// with the server's message; never toast success on a rejected write.
+// `title` is the dialog's heading ("Edit your name card"), `label` what the
+// Edit button is for, for screen readers.
+function SectionEditDialog({ title, label, description, load, save, onSaved, children }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
-  function seed() {
-    const next = Object.fromEntries(FIELDS.map((f) => [f, business[f] ?? ""]));
-    // An ARRAY now, not a joined string — the picker below owns the list and
-    // the comma was only ever a way to fake multi-select in a text input.
-    next.services = business.services ?? [];
-    return next;
-  }
-
   function onOpenChange(next) {
     setOpen(next);
     if (next) {
-      setForm(seed());
+      setForm(load());
       setError(null);
     }
   }
 
-  function set(field, value) {
-    setForm((f) => ({ ...f, [field]: value }));
-  }
+  const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
 
-  // Async, and that is the fix rather than a detail. This used to be a
-  // synchronous call into a localStorage store that no screen read back — it
-  // toasted "Profile updated" and changed nothing, on every device. Now it
-  // awaits the PATCH, awaits refreshAccount() so the page reflects what the
-  // server actually stored (the server normalises: a WhatsApp number comes
-  // back as bare digits, a website gains its scheme), and only then closes.
-  //
-  // On failure the dialog STAYS OPEN with the server's message. Never toast
-  // success on a write that was rejected — that is the exact bug this
-  // replaces.
-  async function save() {
+  async function submit() {
     setSaving(true);
     setError(null);
     try {
-      await updateMyBusiness({
-        ...Object.fromEntries(FIELDS.map((f) => [f, form[f] ?? ""])),
-        services: form.services ?? [],
-      });
+      await save(form);
       await onSaved();
-      toast.success("Profile updated");
+      toast.success("Saved");
       setOpen(false);
     } catch (err) {
-      setError(err.message ?? "Couldn't save your profile.");
+      setError(err.message ?? "Couldn't save your changes.");
     } finally {
       setSaving(false);
     }
@@ -663,137 +695,230 @@ function EditProfileDialog({ business, onSaved }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger
         render={
-          <Button variant="secondary">
-            <Pencil className="mr-1.5 h-4 w-4" /> Edit profile
+          <Button variant="outline" size="sm" aria-label={`Edit ${label}`}>
+            <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
           </Button>
         }
       />
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edit profile</DialogTitle>
-          <DialogDescription>
-            This is what other members see on your public profile.
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-
         <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
-          <div>
-            <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              About
-            </label>
-            <Textarea
-              className="mt-2"
-              rows={4}
-              value={form.description ?? ""}
-              onChange={(e) => set("description", e.target.value)}
-            />
-          </div>
-          <ServicePicker
-            category={business.category}
-            selected={form.services ?? []}
-            onChange={(next) => set("services", next)}
-          />
-
-          <div className="border-t border-border pt-4">
-            <div className="text-sm font-semibold text-foreground">
-              Contact details
-            </div>
-            {/* The honest statement of the gate, next to the inputs it
-                governs — not only in the pricing table. An owner filling
-                these in deserves to know who will actually see them. */}
-            <p className="mt-1 text-xs text-muted-foreground">
-              Phone, WhatsApp and email are shown to logged-in members, on Plus
-              and above. Website, address and opening hours are public on every
-              tier.
-            </p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Phone
-              </label>
-              <Input
-                className="mt-2"
-                placeholder="03-7955 1234"
-                value={form.phone ?? ""}
-                onChange={(e) => set("phone", e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                WhatsApp
-              </label>
-              <Input
-                className="mt-2"
-                placeholder="012-345 6789"
-                value={form.whatsapp ?? ""}
-                onChange={(e) => set("whatsapp", e.target.value)}
-              />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Contact email
-            </label>
-            <Input
-              className="mt-2"
-              placeholder="hello@yourcompany.my"
-              value={form.email ?? ""}
-              onChange={(e) => set("email", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Website
-            </label>
-            <Input
-              className="mt-2"
-              placeholder="yourcompany.my"
-              value={form.website ?? ""}
-              onChange={(e) => set("website", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Address
-            </label>
-            <Input
-              className="mt-2"
-              value={form.address ?? ""}
-              onChange={(e) => set("address", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Opening hours
-            </label>
-            <Textarea
-              className="mt-2"
-              rows={3}
-              placeholder={"Mon–Fri 9am–6pm\nSat 9am–1pm"}
-              value={form.openingHours ?? ""}
-              onChange={(e) => set("openingHours", e.target.value)}
-            />
-          </div>
-
+          {children(form, set)}
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
-
         <DialogFooter>
-          <Button
-            variant="ghost"
-            onClick={() => setOpen(false)}
-            disabled={saving}
-          >
+          <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={submit} disabled={saving}>
             {saving ? "Saving…" : "Save changes"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SectionCard({ title, subtitle, action, children }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      <div className="mt-3">{children}</div>
+    </div>
+  );
+}
+
+// You, as your ABRI card shows you: the headline of every tap.
+// "instagram.com/meridian" from "https://www.instagram.com/meridian/".
+function shortUrl(url) {
+  return url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "");
+}
+
+// The owner's own contact card. Every field, always, in two groups by who can
+// see them, with empty ones marked "Not added" — unlike the public block
+// (components/business/ContactDetails.jsx), which shows only what is there.
+function OwnContactCard({ business, onSaved }) {
+  const { phone, whatsapp, email, website, address, openingHours } = business;
+  // The card offers a mobile phone number as WhatsApp when none is set
+  // (backend lib/cards.js cardWhatsapp); say so rather than "Not added".
+  const mobile = /^(\+?60|0)1\d/.test((phone ?? "").replace(/[\s-]/g, ""));
+  return (
+    <SectionCard
+      title="Contact details"
+      subtitle="How people reach you, from your profile and your ABRI card."
+      action={<ContactEditor business={business} onSaved={onSaved} />}
+    >
+      <p className="mt-1 text-sm font-medium text-foreground">Seen by members and anyone you give your card</p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <Detail label="Phone" empty={!phone}>
+          <a href={`tel:${(phone ?? "").replace(/\s+/g, "")}`} className={linkClass}>{phone}</a>
+        </Detail>
+        <Detail
+          label="WhatsApp"
+          empty={!whatsapp}
+          emptyText={mobile ? "Not added (your phone number is used)" : "Not added"}
+        >
+          <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer noopener" className={linkClass}>
+            +{whatsapp}
+          </a>
+        </Detail>
+        <Detail label="Contact email" empty={!email}>
+          <a href={`mailto:${email}`} className={linkClass}>{email}</a>
+        </Detail>
+      </div>
+
+      <p className="mt-6 border-t border-border pt-5 text-sm font-medium text-foreground">Seen by everyone</p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <Detail label="Website" empty={!website}>
+          <a href={website} target="_blank" rel="noreferrer noopener" className={linkClass}>{website && shortUrl(website)}</a>
+        </Detail>
+        {SOCIAL_INPUTS.map(([key, label]) => (
+          <Detail key={key} label={label} empty={!business[key]}>
+            <a href={business[key]} target="_blank" rel="noreferrer noopener" className={linkClass}>
+              {business[key] && shortUrl(business[key])}
+            </a>
+          </Detail>
+        ))}
+        <Detail label="Address" empty={!address} className="sm:col-span-2">{address}</Detail>
+        <Detail label="Opening hours" empty={!openingHours} className="sm:col-span-3">
+          <span className="whitespace-pre-line">{openingHours}</span>
+        </Detail>
+      </div>
+    </SectionCard>
+  );
+}
+
+function YouSection({ account, onSaved }) {
+  return (
+    <SectionCard
+      title="Your name card"
+      subtitle="The name and role people see first when they tap your ABRI card."
+      action={
+        <SectionEditDialog
+          title="Edit your name card"
+          label="your name card"
+          description="The name and role people see first when they tap your ABRI card."
+          load={() => ({ name: account.name ?? "", role: account.role ?? "" })}
+          save={(form) => updateMe({ name: form.name, role: form.role })}
+          onSaved={onSaved}
+        >
+          {(form, set) => (
+            <>
+              <Field label="Name">
+                <Input value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} />
+              </Field>
+              <Field label="Role">
+                <Input
+                  placeholder="e.g. Director, Founder, Sales Manager"
+                  value={form.role ?? ""}
+                  onChange={(e) => set("role", e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+        </SectionEditDialog>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Detail label="Name" empty={!account.name}>{account.name}</Detail>
+        <Detail label="Role" empty={!account.role}>{account.role}</Detail>
+      </div>
+    </SectionCard>
+  );
+}
+
+function AboutEditor({ business, onSaved }) {
+  return (
+    <SectionEditDialog
+      title="Edit about your business"
+      label="about your business"
+      description="What your business does, in your own words. Shown on your public profile and your card."
+      load={() => ({ description: business.description ?? "" })}
+      save={(form) => updateMyBusiness({ description: form.description ?? "" })}
+      onSaved={onSaved}
+    >
+      {(form, set) => (
+        <Textarea rows={6} value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} />
+      )}
+    </SectionEditDialog>
+  );
+}
+
+function ServicesEditor({ business, onSaved }) {
+  return (
+    <SectionEditDialog
+      title="Edit services you offer"
+      label="services you offer"
+      description="What you offer. Members search the directory by these."
+      load={() => ({ services: business.services ?? [] })}
+      save={(form) => updateMyBusiness({ services: form.services ?? [] })}
+      onSaved={onSaved}
+    >
+      {(form, set) => (
+        <ServicePicker
+          category={business.category}
+          selected={form.services ?? []}
+          onChange={(next) => set("services", next)}
+        />
+      )}
+    </SectionEditDialog>
+  );
+}
+
+function ContactEditor({ business, onSaved }) {
+  return (
+    <SectionEditDialog
+      title="Edit contact details"
+      label="contact details"
+      // The honest statement of who sees what, next to the inputs it governs.
+      description="Phone, WhatsApp and email are shown to logged-in members and to anyone you hand your ABRI card. Website, social links, address and opening hours are public."
+      load={() => Object.fromEntries(CONTACT_FIELDS.map((f) => [f, business[f] ?? ""]))}
+      save={(form) => updateMyBusiness(Object.fromEntries(CONTACT_FIELDS.map((f) => [f, form[f] ?? ""])))}
+      onSaved={onSaved}
+    >
+      {(form, set) => {
+        const input = (key, props = {}) => (
+          <Input value={form[key] ?? ""} onChange={(e) => set(key, e.target.value)} {...props} />
+        );
+        return (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Phone">{input("phone", { placeholder: "03-7955 1234" })}</Field>
+              <Field label="WhatsApp" hint="Left empty, a mobile phone number is used.">
+                {input("whatsapp", { placeholder: "012-345 6789" })}
+              </Field>
+            </div>
+            <Field label="Contact email">{input("email", { placeholder: "hello@yourcompany.my" })}</Field>
+            <Field label="Website">{input("website", { placeholder: "yourcompany.my" })}</Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {SOCIAL_INPUTS.map(([key, label, placeholder]) => (
+                <Field key={key} label={label}>
+                  {input(key, { placeholder })}
+                </Field>
+              ))}
+            </div>
+            <Field label="Address">{input("address")}</Field>
+            <Field label="Opening hours">
+              <Textarea
+                rows={3}
+                placeholder={"Mon–Fri 9am–6pm\nSat 9am–1pm"}
+                value={form.openingHours ?? ""}
+                onChange={(e) => set("openingHours", e.target.value)}
+              />
+            </Field>
+          </>
+        );
+      }}
+    </SectionEditDialog>
   );
 }
 
@@ -805,16 +930,6 @@ function Profile() {
   const testimonialsHidden =
     business.endorsementCount > 0 &&
     !membershipTierAllows(business.membershipTier, "testimonials");
-  // Same shape as the line above, and the same reason: /auth/me is ungated, so
-  // the owner always sees their own contact details here. These two flags are
-  // only about what VISITORS get on the public profile.
-  const hasAnyContact = Boolean(
-    business.phone || business.whatsapp || business.email,
-  );
-  // Every plan publishes contact details to logged-in members (backend
-  // lib/contactVisibility.js), so the only thing worth saying is when there
-  // are none to publish.
-  const contactEmpty = !hasAnyContact;
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
@@ -868,7 +983,6 @@ function Profile() {
               </div>
             </div>
           </div>
-          <EditProfileDialog business={business} onSaved={refreshAccount} />
         </div>
 
         <div className="mt-6 grid gap-4 border-t border-border pt-6 sm:grid-cols-3">
@@ -911,14 +1025,19 @@ function Profile() {
         </TabsList>
 
         <TabsContent value="overview" className="mt-6 space-y-6">
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              About
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              {business.description}
-            </p>
-          </div>
+          <YouSection account={account} onSaved={refreshAccount} />
+
+          <SectionCard
+            title="About your business"
+            subtitle="What your business does, on your profile and your card."
+            action={<AboutEditor business={business} onSaved={refreshAccount} />}
+          >
+            {business.description ? (
+              <p className="text-sm leading-relaxed text-foreground">{business.description}</p>
+            ) : (
+              <NotAdded>Not added. Tell members what your business does.</NotAdded>
+            )}
+          </SectionCard>
 
           {/* Directly under About, above contact. It is the factual record of
               what this business has actually done, and the only place the
@@ -936,37 +1055,28 @@ function Profile() {
           {/* contactLocked false: this is the owner's own view, which is
               never gated. The upsell below is what tells them the public
               profile looks different. */}
-          <ContactDetails business={business} contactLocked={false} ownerView />
+          <OwnContactCard business={business} onSaved={refreshAccount} />
 
-          {/* The owner's side of the gate, and the one place selling it is
-              right — they're looking at the exact details visitors can't
-              see, so the gap is concrete rather than abstract. */}
-          {/* The inverse nudge. On a paid plan an empty contact block is the
-              feature being wasted, and this is the only screen that can say
-              so — a visitor would just see a profile with no phone number. */}
-          {contactEmpty && (
-            <p className="text-sm text-muted-foreground">
-              Members can see your contact details — but you haven't added any
-              yet. Use Edit profile to add a phone number, WhatsApp or
-              email.
-            </p>
-          )}
-
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              Services
-            </h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {business.services.map((s) => (
-                <span
-                  key={s}
-                  className="rounded-full border border-border bg-secondary px-3 py-1 text-sm text-secondary-foreground"
-                >
-                  {s}
-                </span>
-              ))}
-            </div>
-          </div>
+          <SectionCard
+            title="Services you offer"
+            subtitle="Members find you in the directory by these."
+            action={<ServicesEditor business={business} onSaved={refreshAccount} />}
+          >
+            {business.services.length ? (
+              <div className="flex flex-wrap gap-2">
+                {business.services.map((s) => (
+                  <span
+                    key={s}
+                    className="rounded-full border border-border bg-secondary px-3 py-1 text-sm text-secondary-foreground"
+                  >
+                    {s}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <NotAdded>Not added. Add what you offer so members can find you.</NotAdded>
+            )}
+          </SectionCard>
         </TabsContent>
 
         <TabsContent value="endorsements" className="mt-6 grid gap-4 md:grid-cols-2">

@@ -264,6 +264,32 @@ router.get("/me", requireAuth, asyncHandler(async (req, res) => {
   res.json(await loadAccountView(req.account.id));
 }));
 
+// The member's own name and job title: the person on their ABRI card
+// (lib/cards.js cardHolder). Both were set once at sign-up and had no way to
+// change after. Only these two: email and phone are the login identity and
+// change through their own flows, not a profile edit. PATCH semantics: a key
+// left out is left alone; neither may be blanked, since a card needs a name.
+const ACCOUNT_MAX = { name: 80, role: 80 };
+router.patch("/me", requireAuth, asyncHandler(async (req, res) => {
+  const body = req.body ?? {};
+  const unknown = Object.keys(body).filter((k) => !(k in ACCOUNT_MAX));
+  if (unknown.length) {
+    return res.status(400).json({ error: `Only your name and job title can be changed here (not ${unknown.join(", ")}).` });
+  }
+  const data = {};
+  for (const [key, label] of [["name", "Name"], ["role", "Job title"]]) {
+    if (!(key in body)) continue;
+    const value = typeof body[key] === "string" ? body[key].trim().replace(/\s+/g, " ") : "";
+    if (!value) return res.status(400).json({ error: `${label} can't be empty.` });
+    if (value.length > ACCOUNT_MAX[key]) {
+      return res.status(400).json({ error: `${label} is too long (max ${ACCOUNT_MAX[key]}).` });
+    }
+    data[key] = value;
+  }
+  if (Object.keys(data).length) await prisma.account.update({ where: { id: req.account.id }, data });
+  res.json(await loadAccountView(req.account.id));
+}));
+
 // Consumes a confirmation link (see EmailVerificationToken in schema.prisma
 // for the two shapes):
 //  - accountId set: every link minted today. The account exists; this

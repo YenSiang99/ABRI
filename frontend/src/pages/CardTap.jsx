@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, Check, Radio, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Radio, Users } from "lucide-react";
 
 import { fetchBusiness } from "@/lib/api/businesses";
-import { resolveCard } from "@/lib/api/cards";
+import { cardContactUrl, resolveCard } from "@/lib/api/cards";
 import { useConnections } from "@/context/ConnectionsContext";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
-import { BusinessProfile } from "@/pages/BusinessProfile";
-import { ProfileCardHeader } from "@/components/business/ProfileCardHeader";
+import { NameCard } from "@/components/business/NameCard";
 import { UNCLAIMED } from "@/lib/verificationLevels";
 
 function BackLink() {
@@ -23,9 +22,14 @@ function BackLink() {
   );
 }
 
-// Green is the tap page's one signal that something just HAPPENED: the tap
-// registered, and later that you're connected. Everything else on the page
-// is the business's ordinary profile.
+// A tap opens a NAME card: the person whose card it is as the headline, their
+// business as the company line, Save contact and quick actions, then a short
+// word about the business and the way to its full profile. Since 30 Nov 2026;
+// before that a tap opened the whole business profile, which read as the
+// company's page rather than the person who handed you the card.
+//
+// Green is the page's one signal that something just HAPPENED: the tap
+// registered, and later that you're connected.
 
 // Bottom: what the tap does, pinned where a thumb is, since a card is tapped
 // with a phone. Green once the connection has been made.
@@ -72,6 +76,8 @@ function CardTap() {
   // doesn't fire a second one but navigating to a different card does.
   const attemptedRef = useRef(null);
   const [business, setBusiness] = useState(null);
+  // The card's own answer: { person, contact } (lib/api/cards.js).
+  const [card, setCard] = useState(null);
   const [error, setError] = useState(null);
   const [loadedId, setLoadedId] = useState(null);
   // The connect attempt: idle → connecting → connected | already | error.
@@ -82,9 +88,10 @@ function CardTap() {
   useEffect(() => {
     let cancelled = false;
     resolveCard(token)
-      .then((businessId) => fetchBusiness(businessId))
-      .then((result) => {
+      .then((resolved) => fetchBusiness(resolved.businessId).then((result) => [resolved, result]))
+      .then(([resolved, result]) => {
         if (cancelled) return;
+        setCard(resolved);
         setBusiness(result);
         setError(null);
         setLoadedId(token);
@@ -155,16 +162,50 @@ function CardTap() {
     );
   }
 
-  // The page IS the business's profile (pages/BusinessProfile.jsx), the same
-  // sections /business/:id shows. Its header card is the same one too, with a
-  // green "Card tapped" pill the yellow wash ripples out from as it opens.
-  // The action bar is pinned at the bottom.
+  const services = business.services ?? [];
   return (
-    <BusinessProfile
-      business={business}
-      header={<ProfileCardHeader business={business} tapped />}
-      footer={renderBar()}
-    />
+    <div className="mx-auto max-w-[480px] px-4 pt-6 pb-48 sm:px-6 sm:pt-10">
+      <NameCard
+        business={business}
+        person={card?.person ?? null}
+        contact={card?.contact}
+        saveContactHref={cardContactUrl(token)}
+        ownCard={isSelf}
+      />
+
+      {/* The business behind the card, briefly. The whole profile is one tap
+          away; this page is about the person. */}
+      <section className="mt-4 rounded-3xl border border-grey-200 bg-white p-5 md:p-6 dark:border-border dark:bg-card">
+        <h2 className="text-xs font-semibold tracking-wider text-grey-500 uppercase dark:text-muted-foreground">
+          About {business.name}
+        </h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-grey-700 dark:text-foreground/80">
+          {business.description || `${business.category} in ${business.location}.`}
+        </p>
+        {services.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {services.slice(0, 6).map((service) => (
+              <span
+                key={service}
+                className="rounded-full border border-grey-200 bg-surface px-3 py-1 text-[13px] text-grey-700 dark:border-border dark:bg-secondary dark:text-secondary-foreground"
+              >
+                {service}
+              </span>
+            ))}
+          </div>
+        )}
+        <Link
+          to={`/business/${business.id}`}
+          state={{ from: location.pathname, label: "Back to card" }}
+          className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-ink hover:underline hover:underline-offset-4 dark:text-foreground"
+        >
+          View full business profile
+          <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </section>
+
+      {renderBar()}
+    </div>
   );
 
   // Which bar, from who is looking and what the tap did. Called, not

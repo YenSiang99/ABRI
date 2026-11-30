@@ -14,6 +14,11 @@ function getMe() {
   return apiFetch("/auth/me");
 }
 
+// Your own name and job title: the person printed on your ABRI card.
+function updateMe(payload) {
+  return apiFetch("/auth/me", { method: "PATCH", body: payload });
+}
+
 function verifyClaimToken(token) {
   return apiFetch(`/auth/verify-claim/${token}`, { method: "POST" });
 }
@@ -33,4 +38,4 @@ function resetPassword(token, password) {
   return apiFetch(`/auth/reset-password/${token}`, { method: "POST", body: { password } });
 }
 
-export { login, logout, getMe, verifyClaimToken, resendVerification, forgotPassword, resetPassword };
+export { login, logout, getMe, updateMe, verifyClaimToken, resendVerification, forgotPassword, resetPassword };

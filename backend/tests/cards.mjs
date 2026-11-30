@@ -49,8 +49,8 @@ await db.business.deleteMany({ where: { id: { in: madeIds.filter((id) => id.star
 const hash = await hashPassword(PASSWORD);
 for (const [key, tier] of [["owner", "plus"], ["free", "free"], ["tapper", "free"]]) {
   const id = ids[key];
-  await db.business.create({ data: { id, name: `E2E Card ${key}`, category: "Law", location: "Petaling Jaya", verificationLevel: "L2", membershipTier: tier } });
-  await db.account.create({ data: { email: `${id}@e2e.test`, phone: "60100000000", name: `Card ${key}`, role: "Owner", passwordHash: hash, emailVerified: true, businessId: id, claimStatus: "approved", verificationMethod: "manual" } });
+  await db.business.create({ data: { id, name: `E2E Card ${key}`, category: "Law", location: "Petaling Jaya", verificationLevel: "L2", membershipTier: tier, phone: "03-7956 1234", email: `${key}@card.e2e.test`, instagram: "https://www.instagram.com/e2ecard" } });
+  await db.account.create({ data: { email: `${id}@e2e.test`, phone: "60100000000", name: `Card ${key}`, role: "Managing Director", passwordHash: hash, emailVerified: true, businessId: id, claimStatus: "approved", verificationMethod: "manual" } });
 }
 const owner = await login(`${ids.owner}@e2e.test`);
 const free = await login(`${ids.free}@e2e.test`);
@@ -75,6 +75,68 @@ assert.equal(r.data.businessId, ids.owner, "resolves without a session");
 assert.equal((await anon(`/cards/${ids.owner}`)).status, 404, "a business id is not a card");
 assert.equal((await anon("/cards/AAAAAAAAAAAAAAAAAAAAAA")).status, 404, "nor is a made-up token");
 ok("public resolve: the token works, a business id or guess doesn't");
+
+r = await anon(`/cards/${token}`);
+assert.deepEqual(r.data.person, { name: "Card owner", role: "Managing Director" }, "the card carries the owner's name and role");
+assert.equal(r.data.contact.phone, "03-7956 1234", "and the business's contacts, to whoever holds the card");
+assert.equal(r.data.contact.email, "owner@card.e2e.test");
+assert.equal(r.data.contact.whatsapp, null, "a landline is not offered as WhatsApp");
+assert.ok(!JSON.stringify(r.data).includes("60100000000"), "never the account's own login phone");
+assert.ok(!JSON.stringify(r.data).includes(`${ids.owner}@e2e.test`), "nor its login email");
+assert.equal((await db.card.findUnique({ where: { token } })).accountId, (await db.account.findUnique({ where: { email: `${ids.owner}@e2e.test` } })).id);
+ok("a tap shows the person on the card and the business's contacts");
+
+{
+  const res = await fetch(`${API}/cards/${token}/contact.vcf`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /^text\/vcard/);
+  assert.match(res.headers.get("content-disposition"), /attachment; filename="Card owner\.vcf"/);
+  const raw = await res.text();
+  assert.ok(raw.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "lines folded at 75 octets");
+  const vcf = raw.replace(/\r\n /g, ""); // unfolded
+  assert.ok(vcf.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\n") && vcf.endsWith("END:VCARD\r\n"), "a well-formed vCard 3.0");
+  assert.match(vcf, /\r\nFN:Card owner\r\n/);
+  assert.match(vcf, /\r\nTITLE:Managing Director\r\n/);
+  assert.match(vcf, /\r\nORG:E2E Card owner\r\n/);
+  assert.match(vcf, /\r\nTEL;TYPE=WORK,VOICE:\+60379561234\r\n/, "the number in +60 form, dialable anywhere");
+  assert.match(vcf, /\r\nEMAIL;TYPE=WORK,INTERNET:owner@card\.e2e\.test\r\n/);
+  assert.ok(vcf.includes(`/c/${token}`), "and the card link, back to ABRI");
+  assert.match(vcf, /\r\nX-SOCIALPROFILE;TYPE=instagram:https:\/\/www\.instagram\.com\/e2ecard\r\n/, "and its socials");
+  assert.equal((await fetch(`${API}/cards/AAAAAAAAAAAAAAAAAAAAAA/contact.vcf`)).status, 404, "no card, no contact");
+  const iphone = await fetch(`${API}/cards/${token}/contact.vcf`, {
+    headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1" },
+  });
+  assert.match(iphone.headers.get("content-disposition"), /^inline;/, "inline on an iPhone, so Safari opens the contact sheet");
+}
+ok("Save contact: the card downloads as a .vcf");
+
+await db.business.update({ where: { id: ids.owner }, data: { phone: "012-345 6789" } });
+assert.equal((await anon(`/cards/${token}`)).data.contact.whatsapp, "60123456789", "a mobile number doubles as WhatsApp");
+await db.business.update({ where: { id: ids.owner }, data: { whatsapp: "60198765432" } });
+assert.equal((await anon(`/cards/${token}`)).data.contact.whatsapp, "60198765432", "but the business's own WhatsApp wins");
+await db.business.update({ where: { id: ids.owner }, data: { phone: "03-7956 1234", whatsapp: null } });
+ok("WhatsApp: the business's own number, else its mobile");
+
+r = await owner("/businesses/me", { method: "PATCH", body: { instagram: "@e2e.card", tiktok: "e2ecard", linkedin: "linkedin.com/company/e2e-card" } });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+let row = await db.business.findUnique({ where: { id: ids.owner } });
+assert.equal(row.instagram, "https://www.instagram.com/e2e.card", "a handle becomes the profile URL");
+assert.equal(row.tiktok, "https://www.tiktok.com/@e2ecard");
+assert.equal(row.linkedin, "https://linkedin.com/company/e2e-card");
+assert.equal((await owner("/businesses/me", { method: "PATCH", body: { facebook: "https://evil.example/facebook.com" } })).status, 400, "another site can't pose as Facebook");
+assert.equal((await owner("/businesses/me", { method: "PATCH", body: { linkedin: "e2e-card" } })).status, 400, "LinkedIn needs the full link");
+assert.equal((await anon(`/businesses/${ids.owner}`)).data.business?.instagram ?? (await anon(`/businesses/${ids.owner}`)).data.instagram, "https://www.instagram.com/e2e.card", "socials are public, like the website");
+ok("owners add social links; handles become links, other sites are refused");
+
+r = await owner("/auth/me", { method: "PATCH", body: { name: "  Card   Owner Tan ", role: "Founder" } });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.data.account.name, "Card Owner Tan", "trimmed, spaces collapsed");
+assert.deepEqual((await anon(`/cards/${token}`)).data.person, { name: "Card Owner Tan", role: "Founder" }, "the card shows the new name and title");
+assert.equal((await owner("/auth/me", { method: "PATCH", body: { role: "  " } })).status, 400, "a title can't be blanked");
+assert.equal((await owner("/auth/me", { method: "PATCH", body: { email: "x@y.z" } })).status, 400, "email isn't edited here");
+assert.equal((await anon("/auth/me", { method: "PATCH", body: { name: "X" } })).status, 401, "needs a session");
+await owner("/auth/me", { method: "PATCH", body: { name: "Card owner", role: "Managing Director" } });
+ok("a member edits their own name and job title, and their card follows");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n2. A tap needs the token");
@@ -106,6 +168,7 @@ const token2 = r.data.card.token;
 assert.notEqual(token2, token);
 assert.equal((await anon(`/cards/${token}`)).status, 404, "the old link stops working");
 assert.equal((await anon(`/cards/${token2}`)).status, 200, "the new one works");
+assert.equal((await anon(`/cards/${token2}`)).data.person?.name, "Card owner", "and still carries the owner");
 assert.equal(await db.card.count({ where: { businessId: ids.owner, revokedAt: null } }), 1, "exactly one active card");
 r = await tapper("/connections", { method: "POST", body: { cardToken: token } });
 assert.equal(r.status, 404, "an old card can't be used to connect");

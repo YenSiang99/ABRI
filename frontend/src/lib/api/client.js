@@ -49,4 +49,4 @@ async function apiFetch(path, { method = "GET", body } = {}) {
   return data;
 }
 
-export { apiFetch };
+export { apiFetch, API_URL };

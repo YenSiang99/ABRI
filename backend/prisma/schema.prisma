@@ -113,6 +113,14 @@ model Business {
   // day-map can't hold without a free-text escape hatch anyway.
   openingHours String?
 
+  // Social profiles, as full https URLs on the platform's own domain
+  // (lib/contactFields.js normalises a bare handle into one). Public, like
+  // website: they are where the business already shows itself.
+  linkedin  String?
+  facebook  String?
+  instagram String?
+  tiktok    String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -319,6 +327,7 @@ model Account {
   endorsementFlagsResolved  EndorsementFlag[]          @relation("EndorsementFlagResolver")
   claimCodes          ClaimCode[]
   passwordResetTokens PasswordResetToken[]
+  cards               Card[]
 }
 
 // The endorsement feature is three tables, and which one a piece of text lives in
@@ -1143,9 +1152,18 @@ model Card {
   createdAt  DateTime  @default(now())
   revokedAt  DateTime?
 
+  // The person whose name the card carries: a business card is a person's
+  // card, with the business as its company line. Set to the owner who asked
+  // for the card. Null on cards minted before this existed, or when the
+  // account is gone; lib/cards.js falls back to the business's approved
+  // owner, and with nobody at all the tap page shows the business alone.
+  accountId String?
+  account   Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
   deferredConnections DeferredConnection[]
 
   @@index([businessId])
+  @@index([accountId])
 }
 
 // Stands in for "an email was sent." Two shapes depending on where in the

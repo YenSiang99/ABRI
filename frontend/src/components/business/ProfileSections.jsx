@@ -9,6 +9,14 @@ import { hostOf, linkClass } from "@/lib/contactDisplay";
 import { verificationLevelLabel } from "@/lib/trustLabels";
 import { formatDate, profileStage } from "@/lib/profileStage";
 import { AbriMark } from "@/components/layout/AbriMark";
+import { FacebookIcon, InstagramIcon, LinkedinIcon, TiktokIcon } from "@/components/icons/BrandIcons";
+
+const SOCIALS = [
+  ["linkedin", "LinkedIn", LinkedinIcon],
+  ["facebook", "Facebook", FacebookIcon],
+  ["instagram", "Instagram", InstagramIcon],
+  ["tiktok", "TikTok", TiktokIcon],
+];
 
 // THE STANDARD BUSINESS PROFILE, decided 28 Sep 2026: every business — an
 // unclaimed seed listing, a claimed one waiting on SSM, a verified member —
@@ -178,6 +186,24 @@ export function ContactSection({ layout, business, first }) {
             <Missing />
           )}
         </ContactRow>
+        {SOCIALS.some(([key]) => business[key]) && (
+          <ContactRow icon={Globe} label="Social">
+            <span className="mt-1 flex flex-wrap gap-2">
+              {SOCIALS.filter(([key]) => business[key]).map(([key, label, Icon]) => (
+                <a
+                  key={key}
+                  href={business[key]}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-grey-200 px-3 py-1 text-sm hover:bg-surface dark:border-border dark:hover:bg-secondary"
+                >
+                  <Icon className="size-3.5" />
+                  {label}
+                </a>
+              ))}
+            </span>
+          </ContactRow>
+        )}
         <ContactRow icon={MapPin} label="Address">
           {address || <Missing />}
         </ContactRow>
