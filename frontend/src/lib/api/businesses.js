@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, API_URL } from "./client";
 
 // Mirrors backend/src/routes/businesses.js.
 
@@ -64,6 +64,36 @@ function fetchBusinessPage({
 // claim an admin ruled on, not a field the owner rewrites at will.
 function submitSsm(ssm) {
   return apiFetch("/businesses/me/ssm", { method: "POST", body: { ssm } });
+}
+
+// The papers that go with the number: drafts until submitSsm sends them.
+function fetchSsmDocuments() {
+  return apiFetch("/businesses/me/ssm-documents").then((data) => data.documents);
+}
+
+// One file per request, its bytes as the body: apiFetch only sends JSON.
+// `kind` is "registration" or "supporting". The server reads the type from
+// the bytes, so the browser's guess at it doesn't matter.
+async function uploadSsmDocument(kind, file) {
+  const query = `kind=${encodeURIComponent(kind)}&filename=${encodeURIComponent(file.name)}`;
+  let res;
+  try {
+    res = await fetch(`${API_URL}/businesses/me/ssm-documents?${query}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error ?? "That file couldn't be uploaded. Please try again.");
+  return data.document;
+}
+
+function deleteSsmDocument(id) {
+  return apiFetch(`/businesses/me/ssm-documents/${id}`, { method: "DELETE" });
 }
 
 // The directory's filter options — only categories and areas that have
@@ -151,6 +181,9 @@ export {
   fetchPublicStats,
   fetchLiveFeed,
   submitSsm,
+  fetchSsmDocuments,
+  uploadSsmDocument,
+  deleteSsmDocument,
   fetchBusiness,
   submitBusinessClaim,
   submitClaimAsMember,

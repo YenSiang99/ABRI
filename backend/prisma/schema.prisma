@@ -253,6 +253,7 @@ model Business {
   sourceRecords SourceRecord[]
   claimCodes    ClaimCode[]
   cards         Card[]
+  ssmDocuments  SsmDocument[]
 
   // The first indexes this model has ever carried, added with the
   // check-a-business lookup (GET /businesses/lookup) that queries both.
@@ -328,6 +329,7 @@ model Account {
   claimCodes          ClaimCode[]
   passwordResetTokens PasswordResetToken[]
   cards               Card[]
+  ssmDocuments        SsmDocument[]
 }
 
 // The endorsement feature is three tables, and which one a piece of text lives in
@@ -1164,6 +1166,34 @@ model Card {
 
   @@index([businessId])
   @@index([accountId])
+}
+
+// A file an owner sent with their SSM number for an admin to read: the
+// registration document (Borang A, a Section 17 certificate / Form 9, or the
+// SSM business profile) or a supporting one. The bytes live in the document
+// store (lib/documentStore.js) under storageKey; this row is everything else.
+//
+// KEPT FOREVER, so `status` is what tells one submission apart from the next:
+//   draft      uploaded, the number not yet submitted with it
+//   submitted  waiting on an admin, alongside Business.ssm
+//   verified   the business went to L2 on it
+//   rejected   the admin turned the number down; a resubmit needs new files
+model SsmDocument {
+  id          String    @id @default(cuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  accountId   String?
+  account     Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  kind        String // "registration" | "supporting"
+  filename    String
+  contentType String
+  size        Int
+  storageKey  String    @unique
+  status      String    @default("draft")
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+
+  @@index([businessId, status])
 }
 
 // Stands in for "an email was sent." Two shapes depending on where in the

@@ -21,6 +21,11 @@ function errorHandler(err, req, res, next) {
   if (err.code === "P2003") {
     return res.status(409).json({ error: "That record is still referenced by something else." });
   }
+  // body-parser's own refusal; the only route big enough to hit it is the
+  // SSM document upload, whose limit is 10 MB.
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ error: "That file is too large. The limit is 10 MB." });
+  }
   if (err.status) {
     return res.status(err.status).json({
       error: err.message,

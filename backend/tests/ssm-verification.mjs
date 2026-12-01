@@ -47,6 +47,19 @@ await db.account.upsert({
 await db.business.update({ where: { id: `${P}t1` }, data: { verificationLevel: "L1", ssm: null, ssmNormalized: null } });
 await db.networkEvent.deleteMany({ where: { subjectBusinessId: `${P}t1` } });
 await db.activityEvent.deleteMany({ where: { businessId: `${P}t1` } });
+await db.ssmDocument.deleteMany({ where: { businessId: `${P}t1` } });
+
+// A number goes with a registration document (ssm-documents.mjs tests the
+// upload itself). Seeded as a draft row here so this suite stays about the
+// number and the decisions.
+let docSeq = 0;
+const addRegistrationDraft = () =>
+  db.ssmDocument.create({
+    data: {
+      businessId: `${P}t1`, kind: "registration", filename: "borang-a.pdf",
+      contentType: "application/pdf", size: 1, storageKey: `e2e-ssmver/${Date.now()}-${docSeq++}`,
+    },
+  });
 
 const t1 = await login(`${P}t1@e2e.test`);
 const a2 = await login(`${P}a2@e2e.test`);
@@ -62,7 +75,11 @@ ok("an L1 that hasn't submitted is absent from the review queue");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n2. A claimed business submits its number");
-let r = await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "202301234567 (1234567-A)" } });
+let r = await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "202301234567" } });
+assert.equal(r.status, 400, "a number with no registration document is refused");
+assert.match(r.data.error, /registration document/i);
+await addRegistrationDraft();
+r = await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "202301234567 (1234567-A)" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 let row = await db.business.findUnique({ where: { id: `${P}t1` } });
 assert.equal(row.ssm, "202301234567 (1234567-A)", "the number is stored exactly as typed, for the admin to read");
@@ -129,6 +146,7 @@ ok("submission feeds the lookup — the two halves are one feature");
 console.log("\n8. A rejection clears the number and says what to do next");
 await db.business.update({ where: { id: `${P}t1` }, data: { verificationLevel: "L1" } });
 await db.activityEvent.deleteMany({ where: { businessId: `${P}t1` } });
+await addRegistrationDraft();
 r = await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "000000000000" } });
 assert.equal(r.status, 200);
 
@@ -154,6 +172,9 @@ ok("cleared, member told, network silent, resubmittable");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n9. And they can submit a corrected number straight away");
+r = await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "202398765432" } });
+assert.equal(r.status, 400, "the rejected round's papers don't carry over");
+await addRegistrationDraft();
 r = await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "202398765432" } });
 assert.equal(r.status, 200, "a rejection is not a dead end");
 assert.equal(await queueHas(`${P}t1`), true, "back in the queue");

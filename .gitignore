@@ -30,3 +30,6 @@ data/
 
 # SSH keys — never commit
 *.pem
+
+# Uploaded documents in local dev and tests (lib/documentStore.js)
+backend/.uploads/

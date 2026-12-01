@@ -26,6 +26,8 @@ import { notifyWatchers } from "../lib/businessWatch.js";
 import { MEMBERSHIP_TIER_RANK } from "../lib/entitlements.js";
 import { CLAIMED, SSM_VERIFIED, ENDORSABLE_VERIFICATION_LEVELS } from "../lib/verificationLevels.js";
 import { startPaidYear } from "../lib/businessClaim.js";
+import { getObjectStream } from "../lib/documentStore.js";
+import { serializeSsmDocument } from "../lib/ssmDocuments.js";
 
 const router = Router();
 
@@ -270,10 +272,21 @@ router.get(
           where: { claimStatus: "approved" },
           select: { id: true, name: true, email: true, phone: true, role: true },
         },
+        // The papers sent with this number. Only the round being decided:
+        // last round's rejected files are kept but are not this decision.
+        ssmDocuments: {
+          where: { status: "submitted" },
+          orderBy: [{ kind: "asc" }, { createdAt: "asc" }],
+        },
       },
       orderBy: { updatedAt: "asc" },
     });
-    res.json({ businesses });
+    res.json({
+      businesses: businesses.map(({ ssmDocuments, ...b }) => ({
+        ...b,
+        documents: ssmDocuments.map(serializeSsmDocument),
+      })),
+    });
   }),
 );
 
@@ -328,10 +341,18 @@ router.post(
       return res.status(400).json({ error: "No submitted registration number to rule on." });
     }
 
-    await prisma.business.update({
-      where: { id: business.id },
-      data: { ssm: null },
-    });
+    await prisma.$transaction([
+      prisma.business.update({
+        where: { id: business.id },
+        data: { ssm: null },
+      }),
+      // Kept, marked: a resubmission needs fresh papers, and these stay on
+      // file as what was turned down.
+      prisma.ssmDocument.updateMany({
+        where: { businessId: business.id, status: "submitted" },
+        data: { status: "rejected", decidedAt: new Date() },
+      }),
+    ]);
     // No NetworkEvent. The network is never told that somebody FAILED a
     // check — the feed carries third-party positive acts only, and a
     // rejection is neither positive nor anybody else's business. The member
@@ -343,6 +364,32 @@ router.post(
     });
 
     res.json({ ok: true });
+  }),
+);
+
+// Opens one submitted file in the admin's browser. Streamed through here
+// rather than linked: the bucket is private and stays that way, and every
+// read is behind the admin check above. nosniff and the sniffed type stored
+// at upload mean a file is only ever rendered as the PDF or image it is.
+router.get(
+  "/ssm-documents/:id",
+  asyncHandler(async (req, res) => {
+    const doc = await prisma.ssmDocument.findUnique({ where: { id: req.params.id } });
+    if (!doc) return res.status(404).json({ error: "Document not found." });
+    const stream = await getObjectStream(doc.storageKey);
+    res.set({
+      "Content-Type": doc.contentType,
+      "Content-Disposition": `inline; filename="${doc.filename}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+    });
+    stream.on("error", (err) => {
+      console.error(err);
+      if (!res.headersSent) res.status(404).json({ error: "Document not found." });
+      else res.destroy();
+    });
+    stream.pipe(res);
   }),
 );
 

@@ -1,4 +1,5 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { randomUUID } from "node:crypto";
 
 import { prisma } from "../prisma.js";
 import { hashPassword } from "../lib/password.js";
@@ -24,6 +25,16 @@ import { loadAccountView } from "../lib/accountView.js";
 import { UNCLAIMED, CLAIMED, SSM_VERIFIED, verificationLevelsAtOrAbove } from "../lib/verificationLevels.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { resolveCard } from "../lib/cards.js";
+import { documentStoreReady, putObject, deleteObject } from "../lib/documentStore.js";
+import {
+  MAX_DOCUMENT_BYTES,
+  DOCUMENT_LIMITS,
+  DOCUMENT_KINDS,
+  OPEN_STATUSES,
+  sniffDocumentType,
+  cleanFilename,
+  serializeSsmDocument,
+} from "../lib/ssmDocuments.js";
 import { buildLiveFeed } from "../lib/liveFeed.js";
 import { endorsersInNetworkFor } from "../lib/networkOverlap.js";
 import { recordChecks } from "../lib/businessCheck.js";
@@ -1024,38 +1035,51 @@ router.patch(
 // A status column would be a second copy of a fact verificationLevel already
 // carries, and the disagreeing case — "approved" beside L1 — is precisely the
 // one that would show a badge nobody granted.
+// The owner's business when it may take an SSM submission, or null with the
+// refusal already sent. Shared by the number and the documents, so the two
+// can never disagree about who may send them.
+async function claimedBusinessFor(req, res) {
+  if (!req.account.businessId) {
+    res.status(403).json({ error: "Your account isn't attached to a business yet." });
+    return null;
+  }
+  // The same load-bearing check PATCH /me carries — see its comment. A
+  // pending claimant has a businessId and does not own the business.
+  if (req.account.claimStatus !== "approved") {
+    res.status(403).json({ error: "Your claim on this business hasn't been approved yet." });
+    return null;
+  }
+
+  const business = await prisma.business.findUnique({ where: { id: req.account.businessId } });
+  if (!business) {
+    res.status(403).json({ error: "Your account isn't attached to a business yet." });
+    return null;
+  }
+
+  // L1 only, in both directions. An L0 has no owner and cannot reach this
+  // route anyway; an L2-and-above has already been verified against a
+  // number, and letting them overwrite it is the exact hole the
+  // PROTECTED_FIELDS note above describes. Correcting a wrong number after
+  // approval is an admin action (revoke, then resubmit), because somebody
+  // has to look at the new one.
+  if (business.verificationLevel !== CLAIMED) {
+    res.status(400).json({
+      error:
+        business.verificationLevel === UNCLAIMED
+          ? "Claim this business before submitting its registration number."
+          : "This business is already verified. Ask an admin to change its registration number.",
+    });
+    return null;
+  }
+  return business;
+}
+
 router.post(
   "/me/ssm",
   requireAuth,
   asyncHandler(async (req, res) => {
-    if (!req.account.businessId) {
-      return res.status(403).json({ error: "Your account isn't attached to a business yet." });
-    }
-    // The same load-bearing check PATCH /me carries — see its comment. A
-    // pending claimant has a businessId and does not own the business.
-    if (req.account.claimStatus !== "approved") {
-      return res.status(403).json({ error: "Your claim on this business hasn't been approved yet." });
-    }
-
-    const business = await prisma.business.findUnique({ where: { id: req.account.businessId } });
-    if (!business) {
-      return res.status(403).json({ error: "Your account isn't attached to a business yet." });
-    }
-
-    // L1 only, in both directions. An L0 has no owner and cannot reach this
-    // route anyway; an L2-and-above has already been verified against a
-    // number, and letting them overwrite it is the exact hole the
-    // PROTECTED_FIELDS note above describes. Correcting a wrong number after
-    // approval is an admin action (revoke, then resubmit), because somebody
-    // has to look at the new one.
-    if (business.verificationLevel !== CLAIMED) {
-      return res.status(400).json({
-        error:
-          business.verificationLevel === UNCLAIMED
-            ? "Claim this business before submitting its registration number."
-            : "This business is already verified. Ask an admin to change its registration number.",
-      });
-    }
+    const business = await claimedBusinessFor(req, res);
+    if (!business) return;
 
     const ssm = String(req.body?.ssm ?? "").trim();
     // Length bounds only — NO FORMAT CHECK, and that is deliberate. SSM
@@ -1070,21 +1094,142 @@ router.post(
       return res.status(400).json({ error: "Enter the registration number as it appears on your SSM documents." });
     }
 
+    // The number goes with a registration document, uploaded first through
+    // POST /me/ssm-documents. An admin judges the business from the papers;
+    // a bare number gave them nothing to judge. A draft or an already
+    // submitted one both count, so a member can correct a mistyped number
+    // while waiting without uploading again.
+    const hasRegistration = await prisma.ssmDocument.count({
+      where: { businessId: business.id, kind: "registration", status: { in: OPEN_STATUSES } },
+    });
+    if (!hasRegistration) {
+      return res.status(400).json({
+        error: "Upload your SSM registration document (Borang A, Section 17 certificate or SSM business profile) first.",
+      });
+    }
+
     // BOTH columns, always. ssmNormalized is what the lookup matches on and
     // `ssm` is what an admin reads; a write that sets one without the other
     // is a business that cannot be found by its own number. normalizeSsm is
     // the single definition of that key — see the ssmNormalized comment in
-    // schema.prisma.
-    await prisma.business.update({
-      where: { id: business.id },
-      data: { ssm, ssmNormalized: normalizeSsm(ssm) },
-    });
+    // schema.prisma. The drafts are submitted in the same transaction, so the
+    // queue never shows a number without its papers.
+    await prisma.$transaction([
+      prisma.business.update({
+        where: { id: business.id },
+        data: { ssm, ssmNormalized: normalizeSsm(ssm) },
+      }),
+      prisma.ssmDocument.updateMany({
+        where: { businessId: business.id, status: "draft" },
+        data: { status: "submitted" },
+      }),
+    ]);
 
     // No activity event. Nothing happened TO this member that they don't
     // already know — they pressed the button — and lib/activityEvents.js's
     // rule is that events go to the party who didn't act. The approval and
     // the rejection both fire one, because those arrive from somebody else.
     res.json(await loadAccountView(req.account.id));
+  }),
+);
+
+// The documents of the submission in progress: drafts and the round waiting
+// on an admin. Last round's decided files are kept (see SsmDocument) but are
+// not the member's to manage, so they are not listed.
+router.get(
+  "/me/ssm-documents",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!req.account.businessId || req.account.claimStatus !== "approved") {
+      return res.json({ documents: [] });
+    }
+    const documents = await prisma.ssmDocument.findMany({
+      where: { businessId: req.account.businessId, status: { in: OPEN_STATUSES } },
+      orderBy: { createdAt: "asc" },
+    });
+    res.json({ documents: documents.map(serializeSsmDocument) });
+  }),
+);
+
+// One file per request, the body being the file's bytes, with the kind and
+// the member's filename in the query string. Raw rather than multipart: no
+// parser dependency, and one 10 MB buffer is all a request ever holds in a
+// container capped at 256 MB.
+router.post(
+  "/me/ssm-documents",
+  requireAuth,
+  rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max: 30,
+    message: "Too many uploads. Wait a few minutes and try again.",
+  }),
+  express.raw({ type: () => true, limit: MAX_DOCUMENT_BYTES }),
+  asyncHandler(async (req, res) => {
+    const business = await claimedBusinessFor(req, res);
+    if (!business) return;
+    if (!documentStoreReady()) {
+      return res.status(503).json({ error: "Document upload isn't set up yet. Please try again later." });
+    }
+
+    const kind = String(req.query.kind ?? "");
+    if (!DOCUMENT_KINDS.includes(kind)) {
+      return res.status(400).json({ error: "Say whether this is the registration document or a supporting one." });
+    }
+    const buf = Buffer.isBuffer(req.body) ? req.body : null;
+    const contentType = sniffDocumentType(buf);
+    if (!contentType) {
+      return res.status(400).json({ error: "Upload a PDF, JPG, PNG or HEIC file." });
+    }
+
+    const open = await prisma.ssmDocument.count({
+      where: { businessId: business.id, kind, status: { in: OPEN_STATUSES } },
+    });
+    if (open >= DOCUMENT_LIMITS[kind]) {
+      return res.status(400).json({
+        error:
+          kind === "registration"
+            ? "You've already added a registration document. Remove it to upload a different one."
+            : `You can add up to ${DOCUMENT_LIMITS.supporting} supporting documents.`,
+      });
+    }
+
+    // The row's id is the key, so it is minted first; the row is written only
+    // once the bytes are stored, so a failed upload leaves nothing behind.
+    const id = randomUUID();
+    const storageKey = `ssm/${business.id}/${id}`;
+    await putObject(storageKey, buf, contentType);
+    const doc = await prisma.ssmDocument.create({
+      data: {
+        id,
+        businessId: business.id,
+        accountId: req.account.id,
+        kind,
+        filename: cleanFilename(req.query.filename, contentType),
+        contentType,
+        size: buf.length,
+        storageKey,
+      },
+    });
+    res.status(201).json({ document: serializeSsmDocument(doc) });
+  }),
+);
+
+// Remove a file before it is submitted. Only drafts: once an admin may be
+// reading a file it stays, and decided files are kept for good.
+router.delete(
+  "/me/ssm-documents/:id",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const doc = await prisma.ssmDocument.findUnique({ where: { id: req.params.id } });
+    if (!doc || doc.businessId !== req.account.businessId || req.account.claimStatus !== "approved") {
+      return res.status(404).json({ error: "Document not found." });
+    }
+    if (doc.status !== "draft") {
+      return res.status(400).json({ error: "This document has already been sent for review." });
+    }
+    await prisma.ssmDocument.delete({ where: { id: doc.id } });
+    await deleteObject(doc.storageKey);
+    res.json({ ok: true });
   }),
 );
 

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, ExternalLink } from "lucide-react";
+import { ShieldCheck, ExternalLink, FileText } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { fetchSsmReviews, verifySsm, rejectSsm } from "@/lib/api/admin";
+import { fetchSsmReviews, verifySsm, rejectSsm, ssmDocumentUrl } from "@/lib/api/admin";
 import { toast } from "@/lib/toast";
 
 // The SSM review queue — the admin half of the flow
@@ -24,9 +24,15 @@ import { toast } from "@/lib/toast";
 // that goes nowhere is worse than not asking — see the route's comment for the
 // change that would fix it properly.
 
+function formatSize(bytes) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function Row({ business, onDecided }) {
   const [busy, setBusy] = useState(null);
   const contact = business.accounts?.[0];
+  const documents = business.documents ?? [];
+  const hasRegistration = documents.some((d) => d.kind === "registration");
 
   async function decide(action) {
     setBusy(action);
@@ -90,7 +96,7 @@ function Row({ business, onDecided }) {
         </div>
 
         <div className="flex shrink-0 gap-2">
-          <Button size="sm" disabled={Boolean(busy)} onClick={() => decide("approve")}>
+          <Button size="sm" disabled={Boolean(busy) || !hasRegistration} onClick={() => decide("approve")}>
             {busy === "approve" ? "Verifying…" : "Verify"}
           </Button>
           <Button
@@ -104,10 +110,60 @@ function Row({ business, onDecided }) {
         </div>
       </div>
 
+      {/* The papers, each opening in a new tab through the admin-only route.
+          A number submitted before documents existed has none, and can't be
+          verified from here: turn it down and they resubmit with papers. */}
+      <div className="mt-4 border-t border-border pt-3">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Documents</p>
+        {documents.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            None sent. Turn this down so they can resubmit with their SSM document.
+          </p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {documents.map((doc) => (
+              <li key={doc.id}>
+                <a
+                  href={ssmDocumentUrl(doc.id)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex max-w-full items-center gap-2 text-sm text-foreground underline-offset-2 hover:underline"
+                >
+                  <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {doc.kind === "registration" ? "Registration" : "Supporting"}
+                  </span>
+                  <span className="truncate">{doc.filename}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatSize(doc.size)}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {hasRegistration && (
+          <>
+            <p className="mt-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Before verifying
+            </p>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
+              <li>The business name on the document matches &ldquo;{business.name}&rdquo;.</li>
+              <li>The number on the document matches the one above.</li>
+              <li>
+                {contact ? <>{contact.name}</> : "The claimant"} is named on it as an owner, partner
+                or director.
+              </li>
+              <li>Your own search online backs it up (website, address, news, reviews).</li>
+            </ul>
+          </>
+        )}
+      </div>
+
       <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
         Verifying moves them to SSM-Verified, tells them, and announces it on the network feed.
-        Turning it down clears the number so they can submit a corrected one — nobody but them is
-        told.
+        Turning it down clears the number so they can submit again with new documents — nobody but
+        them is told. Documents are kept either way.
       </p>
     </li>
   );
@@ -127,7 +183,17 @@ function AdminSsmReviews() {
   }
 
   useEffect(() => {
-    load();
+    let live = true;
+    fetchSsmReviews()
+      .then((list) => {
+        if (!live) return;
+        setBusinesses(list);
+        setStatus("ready");
+      })
+      .catch(() => live && setStatus("error"));
+    return () => {
+      live = false;
+    };
   }, []);
 
   return (
@@ -137,8 +203,9 @@ function AdminSsmReviews() {
       </div>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">SSM review</h1>
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-        Claimed businesses that have submitted a registration number. Check each one against the
-        SSM register before verifying — this badge is the one thing on ABRI money cannot buy.
+        Claimed businesses that have sent their registration number and SSM documents. Read the
+        documents and look the business up before verifying — this badge is the one thing on ABRI
+        money cannot buy.
       </p>
 
       {status === "loading" && <p className="mt-8 text-sm text-muted-foreground">Loading…</p>}

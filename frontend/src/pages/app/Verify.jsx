@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { Check, Lock, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, FileText, Lock, ShieldCheck, Upload, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { submitSsm } from "@/lib/api/businesses";
+import { deleteSsmDocument, fetchSsmDocuments, submitSsm, uploadSsmDocument } from "@/lib/api/businesses";
 import { toast } from "@/lib/toast";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
@@ -117,16 +117,72 @@ function LevelRail({ levels, currentIndex }) {
   );
 }
 
-// The SSM step, from the member's side.
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_SUPPORTING = 5;
+// What the server accepts (it checks the bytes); this only steers the picker,
+// and on a phone `image/*` offers the camera.
+const ACCEPT = "application/pdf,image/*,.heic";
+
+function formatSize(bytes) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// One uploaded file: its name and size, and a remove button while it's a
+// draft. Submitted files can't be withdrawn (an admin may be reading them).
+function DocumentRow({ doc, onRemove }) {
+  return (
+    <li className="flex items-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-sm">
+      <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-foreground">{doc.filename}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{formatSize(doc.size)}</span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={() => onRemove(doc)}
+          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+          aria-label={`Remove ${doc.filename}`}
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      )}
+    </li>
+  );
+}
+
+// A button that opens the file picker. Uploading starts as soon as files are
+// picked, so a wrong or oversized file is caught now, not at submit.
+function PickFiles({ label, multiple = false, disabled, onPick }) {
+  const input = useRef(null);
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPT}
+        multiple={multiple}
+        className="hidden"
+        onChange={(e) => {
+          const files = [...e.target.files];
+          e.target.value = "";
+          if (files.length) onPick(files);
+        }}
+      />
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => input.current?.click()}>
+        <Upload className="size-4" aria-hidden />
+        {label}
+      </Button>
+    </>
+  );
+}
+
+// The SSM submission: the registration number plus the papers an admin judges
+// it by. One required registration document (Borang A for an enterprise or
+// partnership, the Section 17 certificate / Form 9 for a Sdn Bhd, or the SSM
+// business profile) and up to five supporting ones.
 //
-// This panel used to say "pending manual review — no action needed from you",
-// which was false in the most expensive way available: there was no way to
-// submit a number at all, so an L1 member sat waiting for a review that could
-// never be queued, and Business.ssm was null on every row in the database.
+// Two states, both derived from the session business plus the documents:
 //
-// TWO STATES, DERIVED FROM TWO COLUMNS. There is no ssmStatus field:
-//
-//   ssm == null  — nothing submitted; show the form
+//   ssm == null  — nothing submitted; the form
 //   ssm != null  — submitted; show it back and say who it is waiting on
 //
 // (An approved number is not this component's problem — the level has moved
@@ -137,6 +193,22 @@ function SsmSubmission({ business }) {
   const { refreshAccount } = useAuth();
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
+  const [documents, setDocuments] = useState(null);
+  const [uploading, setUploading] = useState(null); // the filename in flight
+
+  useEffect(() => {
+    let live = true;
+    fetchSsmDocuments()
+      .then((docs) => live && setDocuments(docs))
+      .catch(() => live && setDocuments([]));
+    return () => {
+      live = false;
+    };
+  }, [business.ssm]);
+
+  const docs = documents ?? [];
+  const registration = docs.find((d) => d.kind === "registration");
+  const supporting = docs.filter((d) => d.kind === "supporting");
 
   if (business.ssm) {
     return (
@@ -144,14 +216,49 @@ function SsmSubmission({ business }) {
         <span className="font-medium text-foreground">
           Registration number submitted — waiting on review.
         </span>{" "}
-        We cross-check it against the SSM register by hand, usually within a couple of business
-        days. Nothing further needed from you.
+        An admin reads your documents and checks the business by hand, usually within a couple of
+        business days. Nothing further needed from you.
         {/* Shown back verbatim so a member who mistyped can SEE that they did.
             The alternative — a bare "submitted" — leaves the commonest failure
             invisible until an admin turns it down days later. */}
         <p className="mt-3 font-mono text-sm text-foreground">{business.ssm}</p>
+        {docs.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {docs.map((doc) => (
+              <DocumentRow key={doc.id} doc={doc} />
+            ))}
+          </ul>
+        )}
       </div>
     );
+  }
+
+  async function upload(kind, files) {
+    for (const file of files) {
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(`${file.name} is over 10 MB`, { description: "Try a smaller scan or a photo instead." });
+        continue;
+      }
+      setUploading(file.name);
+      try {
+        const doc = await uploadSsmDocument(kind, file);
+        setDocuments((prev) => [...(prev ?? []), doc]);
+      } catch (err) {
+        toast.error(err.message);
+        break;
+      } finally {
+        setUploading(null);
+      }
+    }
+  }
+
+  async function remove(doc) {
+    try {
+      await deleteSsmDocument(doc.id);
+      setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
+    } catch (err) {
+      toast.error(err.message);
+    }
   }
 
   async function handleSubmit(event) {
@@ -162,8 +269,8 @@ function SsmSubmission({ business }) {
       // The submitted number lives on the session business, so the panel only
       // flips to its pending state once the session is re-read.
       await refreshAccount();
-      toast.success("Registration number submitted", {
-        description: "An admin will check it against the SSM register.",
+      toast.success("Sent for review", {
+        description: "An admin will check your documents and let you know.",
       });
     } catch (err) {
       toast.error(err.message);
@@ -172,33 +279,98 @@ function SsmSubmission({ business }) {
     }
   }
 
+  const busy = Boolean(uploading) || saving;
+  const ready = value.trim().length >= 4 && Boolean(registration) && !busy;
+
   return (
     <form onSubmit={handleSubmit} className="mt-6 rounded-xl border border-accent bg-card p-5">
-      <p className="text-sm font-medium text-foreground">
-        Send us your SSM registration number
-      </p>
+      <p className="text-sm font-medium text-foreground">Get SSM-Verified</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        This is the step to SSM-Verified. We check it against the register by hand — which is why
-        no plan can buy this badge.
+        Send your registration number and your SSM document. An admin reads them and checks the
+        business by hand — which is why no plan can buy this badge.
       </p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="202301234567 (1234567-A)"
-          aria-label="SSM registration number"
-          className="max-w-xs font-mono"
-        />
-        <Button type="submit" disabled={saving || value.trim().length < 4}>
+
+      <ol className="mt-5 space-y-5">
+        <li>
+          <p className="text-sm font-medium text-foreground">1. SSM registration number</p>
+          <Input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="202301234567 (1234567-A)"
+            aria-label="SSM registration number"
+            className="mt-2 max-w-xs font-mono"
+          />
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Copy it exactly as it appears on your SSM documents — both formats are fine.
+          </p>
+        </li>
+
+        <li>
+          <p className="text-sm font-medium text-foreground">2. Registration document</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Borang A (enterprise or partnership), Section 17 certificate or Form 9 (Sdn Bhd), or
+            your SSM business profile. A PDF or a clear photo, up to 10 MB.
+          </p>
+          <div className="mt-2">
+            {registration ? (
+              <ul>
+                <DocumentRow doc={registration} onRemove={remove} />
+              </ul>
+            ) : (
+              <PickFiles
+                label="Upload document"
+                disabled={busy || documents === null}
+                onPick={(files) => upload("registration", files.slice(0, 1))}
+              />
+            )}
+          </div>
+        </li>
+
+        <li>
+          <p className="text-sm font-medium text-foreground">
+            3. Supporting documents <span className="font-normal text-muted-foreground">(optional)</span>
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Anything else that helps: a list of directors, your letterhead, a bill in the business
+            name, a photo of your premises. Up to {MAX_SUPPORTING}.
+          </p>
+          {supporting.length > 0 && (
+            <ul className="mt-2 space-y-1.5">
+              {supporting.map((doc) => (
+                <DocumentRow key={doc.id} doc={doc} onRemove={remove} />
+              ))}
+            </ul>
+          )}
+          {supporting.length < MAX_SUPPORTING && (
+            <div className="mt-2">
+              <PickFiles
+                label="Add files"
+                multiple
+                disabled={busy || documents === null}
+                onPick={(files) => upload("supporting", files.slice(0, MAX_SUPPORTING - supporting.length))}
+              />
+            </div>
+          )}
+        </li>
+      </ol>
+
+      {uploading && (
+        <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
+          Uploading {uploading}…
+        </p>
+      )}
+
+      <div className="mt-5 border-t border-border pt-4">
+        <Button type="submit" disabled={!ready}>
           {saving ? "Sending…" : "Submit for review"}
         </Button>
+        {/* Says the quiet part out loud: nothing is published by submitting,
+            and the badge is not granted by submitting. */}
+        <p className="mt-3 text-xs text-muted-foreground">
+          Only ABRI admins see your documents. Submitting does not change your badge; an admin has
+          to check it first.
+        </p>
       </div>
-      {/* Says the quiet part out loud: the number is not published by
-          submitting it, and the badge is not granted by submitting it. */}
-      <p className="mt-3 text-xs text-muted-foreground">
-        Copy it exactly as it appears on your SSM documents — both formats are fine. Submitting
-        does not change your badge; an admin has to check it first.
-      </p>
     </form>
   );
 }

@@ -144,6 +144,9 @@ assert.equal(b.pendingMembershipTier, "plus", "parked");
 assert.equal(b.membershipTier, "free", "and not started");
 
 const t1 = await login(`${P}t1@e2e.test`);
+// A number goes with a registration document; seeded as a draft row.
+await db.ssmDocument.create({ data: { businessId: `${P}t1`, kind: "registration", filename: "borang-a.pdf",
+  contentType: "application/pdf", size: 1, storageKey: `e2e-founding/${Date.now()}` } });
 assert.equal((await t1("/businesses/me/ssm", { method: "POST", body: { ssm: "202401000777" } })).status, 200);
 r = await admin(`/admin/businesses/${P}t1/verify-ssm`, { method: "POST" });
 assert.equal(r.status, 200, JSON.stringify(r.data));

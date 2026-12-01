@@ -45,6 +45,9 @@ const FIXTURES = "fixtures.mjs";
 const SUITES = [
   "feed.mjs",
   "ssm-verification.mjs",
+  // The papers sent with an SSM number; resets e2e-t1 and its documents at
+  // its start and leaves it at L1 with nothing pending.
+  "ssm-documents.mjs",
   "lookup.mjs",
   "directory.mjs",
   "tiers.mjs",

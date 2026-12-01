@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, API_URL } from "./client";
 
 // Mirrors backend/src/routes/admin.js.
 
@@ -59,6 +59,12 @@ function fetchSsmReviews() {
 // through the same door. Takes no note: ActivityEvent has no detail column,
 // so a reason typed here would be discarded before it reached the member —
 // see the route's comment.
+// Where an admin opens one submitted file: streamed by the API behind the
+// admin check, from a bucket nobody can link to directly.
+function ssmDocumentUrl(id) {
+  return `${API_URL}/admin/ssm-documents/${id}`;
+}
+
 function rejectSsm(businessId) {
   return apiFetch(`/admin/businesses/${businessId}/reject-ssm`, { method: "POST" });
 }
@@ -165,6 +171,7 @@ export {
   saveFoundingSettings,
   fetchSsmReviews,
   rejectSsm,
+  ssmDocumentUrl,
   fetchAdminClaims,
   approveAdminClaim,
   rejectAdminClaim,

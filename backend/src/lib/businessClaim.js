@@ -166,6 +166,11 @@ function startPaidYear(tier, now = new Date()) {
 // between the two doors.
 async function verifyBusinessSsm(businessId) {
   const before = await prisma.business.findUnique({ where: { id: businessId } });
+  // The papers it was verified on, marked as such and kept.
+  await prisma.ssmDocument.updateMany({
+    where: { businessId, status: "submitted" },
+    data: { status: "verified", decidedAt: new Date() },
+  });
   const updated = await prisma.business.update({
     where: { id: businessId },
     data: {
