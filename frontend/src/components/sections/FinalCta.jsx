@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 
 import worldMap from "@/assets/home/world-map.png";
-import { Eyebrow } from "@/components/sections/Eyebrow";
 import { BTN_DARK, BTN_LG, CONTAINER, H2 } from "@/components/sections/marketing";
 import { cn } from "@/lib/utils";
 
@@ -19,11 +18,7 @@ function FinalCta() {
           className="pointer-events-none absolute top-1/2 -right-10 hidden w-[460px] max-w-none -translate-y-1/2 opacity-30 lg:block"
         />
         <div className="relative max-w-[620px]">
-          <Eyebrow className="text-ink dark:text-ink">Make your next connection count</Eyebrow>
-          <h2 className={cn(H2, "text-ink dark:text-ink")}>Your next big business connection could start right here.</h2>
-          <p className="mt-3 text-[17px] leading-[1.6] text-[#1F2937]">
-            Build your profile. Grow your credibility. Meet businesses ready to move forward, together.
-          </p>
+          <h2 className={cn(H2, "text-ink dark:text-ink")}>Claim your business on ABRI.</h2>
         </div>
         <Link to="/register" className={cn(BTN_DARK, BTN_LG, "relative dark:bg-ink dark:text-white dark:hover:bg-black")}>
           Join ABRI free

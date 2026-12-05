@@ -1,0 +1,187 @@
+/* The "Why ABRI" story (WhyScenes.jsx). Each chapter is laid out in px on a
+   560 x 420 stage that the component scales to fit. Every animated part runs
+   one shared cycle, --d, with its timing written as keyframe percentages, so
+   the parts of a chapter stay in step; the component pauses them all and
+   sets their time from the scroll. */
+
+.ws-stage { --d: 7s; position: absolute; left: 50%; top: 50%; width: 560px; height: 420px; transform-origin: center; color: #141413; font-family: var(--font-sans); }
+.ws-stage [class*="v-"], .ws-stage [class*="e-"], .ws-stage [class*="i-"], .ws-stage [class*="n-"] { animation-duration: var(--d); animation-iteration-count: infinite; animation-fill-mode: both; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+/* Each chapter's floats sit in a layer of their own, behind or in front of
+   the one phone, and paint in that order. */
+.ws-layer { position: absolute; inset: 0; isolation: isolate; pointer-events: none; }
+
+.ws-stage b { display: block; font-family: var(--font-display); font-weight: 700; font-size: 13px; line-height: 1.25; }
+.ws-stage small { display: block; font-size: 10.5px; line-height: 1.35; color: #6c685f; }
+
+/* ---- Phone ---- */
+.ws-phone { position: absolute; isolation: isolate; left: 182px; top: 14px; width: 196px; height: 392px; border-radius: 34px; background: #141413; padding: 7px; box-shadow: 0 30px 60px -20px rgba(20,20,19,.45), 0 2px 6px rgba(20,20,19,.12); }
+.dark .ws-phone { box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 30px 60px -20px rgba(0,0,0,.6); }
+.ws-screen { position: relative; height: 100%; overflow: hidden; border-radius: 27px; background: #fff; }
+.ws-screen-layer { position: absolute; inset: 0; padding: 34px 12px 12px; background: #fff; }
+.ws-notch { position: absolute; z-index: 1; top: 9px; left: 50%; width: 56px; height: 16px; transform: translateX(-50%); border-radius: 10px; background: #141413; }
+.ws-kicker { margin: 0 0 10px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8b877e; }
+
+.ws-av { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: #141413; color: var(--yellow); font-family: var(--font-display); font-weight: 800; font-size: 12px; }
+.ws-av-gold { background: var(--yellow); color: #141413; }
+.ws-prof { display: flex; align-items: center; gap: 10px; }
+.ws-prof b, .ws-prof small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ws-pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 9999px; padding: 4px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.ws-pill-grey { background: #f1f0ec; color: #6c685f; }
+.ws-pill-gold { background: var(--yellow); color: #141413; }
+.ws-pillslot { position: relative; height: 26px; margin-top: 14px; }
+.ws-pillslot .ws-pill { position: absolute; left: 0; top: 0; transform-origin: left center; }
+
+.ws-skel { display: grid; gap: 8px; margin-top: 16px; }
+.ws-skel i { display: block; height: 9px; border-radius: 5px; background: #f1f0ec; }
+
+.ws-btnslot { position: absolute; left: 12px; right: 12px; bottom: 16px; height: 38px; }
+.ws-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+.ws-btnslot .ws-btn { position: absolute; inset: 0; }
+.ws-btn-dark { background: #141413; color: #fff; }
+.ws-btn-gold { background: var(--yellow); color: #141413; }
+.ws-btn-line { border: 1px solid #e2dfd9; color: #141413; margin-top: 8px; }
+.ws-tap { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 9999px; background: rgba(251,191,36,.55); border: 2px solid var(--yellow-hi); opacity: 0; pointer-events: none; }
+
+.ws-bar { height: 6px; margin-top: 8px; border-radius: 3px; background: #f1f0ec; overflow: hidden; }
+.ws-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--yellow); }
+
+/* Things floating beside the phone */
+.ws-float { position: absolute; z-index: 3; display: flex; align-items: center; gap: 8px; border-radius: 14px; background: #fff; padding: 10px 12px; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 14px 34px -10px rgba(20,20,19,.3), 0 1px 3px rgba(20,20,19,.08); }
+.ws-chip { left: 26px; top: 62px; border-radius: 9999px; padding: 9px 14px; }
+.ws-chip svg { color: var(--yellow-hi); }
+.ws-chip-r { left: auto; right: 22px; top: 96px; }
+.ws-tick { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9999px; background: #16a34a; color: #fff; }
+
+/* ---- 01 Get verified ---- */
+.ws-docfly { left: 22px; top: 150px; }
+.ws-docfly svg, .ws-doc svg { color: var(--yellow-hi); }
+.ws-toast { right: 18px; top: 108px; }
+.ws-sheet { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; padding: 16px 12px 18px; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -10px 30px rgba(20,20,19,.14); transform: translateY(110%); }
+.ws-doc { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px; border-radius: 10px; background: #fef3c7; font-size: 11.5px; font-weight: 700; }
+.ws-done { display: flex; align-items: center; gap: 5px; margin-top: 10px; font-size: 11px; font-weight: 700; color: #16a34a; }
+
+.v-fly { animation-name: v-fly; }
+.v-sheet { animation-name: v-sheet; }
+.v-bar { animation-name: v-bar; }
+.v-done { animation-name: v-done; }
+.v-claimed { animation-name: v-claimed; }
+.v-verified { animation-name: v-verified; }
+.v-toast { animation-name: v-toast; }
+.v-cta { animation-name: v-cta; }
+.v-tap { animation-name: tap; }
+@keyframes v-fly {
+  0% { opacity: 0; transform: translateY(12px); }
+  4%, 9% { opacity: 1; transform: none; }
+  17%, 100% { opacity: 0; transform: translate(170px, 150px) scale(.5); }
+}
+@keyframes v-cta { 0%, 9% { transform: none; } 11% { transform: scale(.94); } 13%, 54% { transform: none; opacity: 1; } 57%, 97% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes tap { 0%, 8% { opacity: 0; transform: scale(.3); } 11% { opacity: 1; transform: scale(.8); } 17%, 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes v-sheet { 0%, 15% { transform: translateY(110%); } 22%, 50% { transform: none; } 57%, 100% { transform: translateY(110%); } }
+@keyframes v-bar { 0%, 22% { width: 0; } 40%, 100% { width: 100%; } }
+@keyframes v-done { 0%, 40% { opacity: 0; } 44%, 100% { opacity: 1; } }
+@keyframes v-claimed { 0%, 55% { opacity: 1; transform: none; } 58%, 97% { opacity: 0; transform: scale(.8); } 100% { opacity: 1; transform: none; } }
+@keyframes v-verified { 0%, 57% { opacity: 0; transform: scale(.6); } 62% { opacity: 1; transform: scale(1.12); } 66%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes v-toast { 0%, 62% { opacity: 0; transform: translateY(14px); } 68%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+
+/* ---- 02 Earn endorsements ---- */
+.ws-job { margin-top: 16px; padding: 12px; border-radius: 12px; background: #f6f4ef; }
+.ws-steps { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 11.5px; font-weight: 600; }
+.ws-steps li { display: flex; align-items: center; gap: 8px; }
+.ws-chk { position: relative; flex: none; width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid #d2cfc8; }
+.ws-chk > span { position: absolute; inset: -1.5px; display: grid; place-items: center; border-radius: 6px; background: var(--yellow); color: #141413; transform: scale(0); }
+.ws-quote { right: 14px; top: 150px; display: block; width: 172px; white-space: normal; padding: 14px; }
+.ws-quote p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.4; font-weight: 600; }
+.ws-count { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eceae5; font-size: 11px; color: #6c685f; }
+.ws-num { position: relative; width: 22px; height: 18px; overflow: hidden; font-family: var(--font-display); font-size: 15px; color: #141413; }
+.ws-num i { position: absolute; inset: 0; font-style: normal; text-align: right; }
+
+.e-hand { animation-name: e-hand; }
+.e-bar { animation-name: e-bar; }
+.e-c1 { animation-name: e-c1; }
+.e-c2 { animation-name: e-c2; }
+.e-c3 { animation-name: e-c3; }
+.e-btn { animation-name: e-btn; }
+.e-btn2 { animation-name: e-btn2; }
+.e-tap { animation-name: e-tap; }
+.e-quote { animation-name: e-quote; }
+.e-n1 { animation-name: e-n1; }
+.e-n2 { animation-name: e-n2; }
+@keyframes e-hand { 0% { opacity: 0; transform: translateY(10px); } 5%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes e-bar { 0%, 6% { width: 0; } 34%, 100% { width: 100%; } }
+@keyframes e-c1 { 0%, 9% { transform: scale(0); } 12% { transform: scale(1.2); } 14%, 100% { transform: scale(1); } }
+@keyframes e-c2 { 0%, 19% { transform: scale(0); } 22% { transform: scale(1.2); } 24%, 100% { transform: scale(1); } }
+@keyframes e-c3 { 0%, 31% { transform: scale(0); } 34% { transform: scale(1.2); } 36%, 100% { transform: scale(1); } }
+@keyframes e-btn { 0%, 36% { opacity: 0; transform: translateY(8px); } 40%, 44% { opacity: 1; transform: none; } 46% { opacity: 1; transform: scale(.94); } 48%, 100% { opacity: 0; } }
+@keyframes e-btn2 { 0%, 47% { opacity: 0; transform: scale(.9); } 50%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes e-tap { 0%, 42% { opacity: 0; transform: scale(.3); } 45% { opacity: 1; transform: scale(.8); } 51%, 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes e-quote { 0%, 52% { opacity: 0; transform: translateY(14px); } 58%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes e-n1 { 0%, 62% { transform: none; } 66%, 100% { transform: translateY(-100%); } }
+@keyframes e-n2 { 0%, 62% { transform: translateY(100%); } 66%, 100% { transform: none; } }
+
+/* ---- 03 Get introduced ---- */
+.ws-graph { position: relative; height: 150px; margin: 0 -12px; }
+.ws-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ws-line { fill: none; stroke: #d2cfc8; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ws-line-gold { stroke: var(--yellow); stroke-width: 3; }
+.ws-node { position: absolute; display: grid; justify-items: center; gap: 4px; transform: translate(-50%, -20px); }
+.ws-node .ws-av { font-size: 11px; }
+.ws-node small { font-size: 9.5px; font-weight: 700; white-space: nowrap; color: #4b4842; }
+.ws-shake { position: absolute; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 9999px; background: var(--yellow); color: #141413; box-shadow: 0 0 0 4px #fff; transform: scale(0); }
+.ws-msg { margin-top: 4px; padding: 9px 11px; border-radius: 12px 12px 12px 4px; background: #fef3c7; font-size: 11px; line-height: 1.4; font-weight: 600; }
+.ws-proj { margin-top: 10px; padding: 11px 12px; border-radius: 12px; border: 1px solid #eceae5; }
+.ws-proj-state { margin-top: 6px; font-weight: 700; color: #3a2c00 !important; }
+
+.i-l1 { animation-name: i-l1; }
+.i-l2 { animation-name: i-l2; }
+.i-l3 { animation-name: i-l3; }
+.i-msg { animation-name: i-msg; }
+.i-shake { animation-name: i-shake; }
+.i-chip { animation-name: i-chip; }
+.i-proj { animation-name: i-proj; }
+.i-bar { animation-name: i-bar; }
+@keyframes i-l1 { 0%, 4% { stroke-dashoffset: 1; } 14%, 97% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 1; } }
+@keyframes i-l2 { 0%, 8% { stroke-dashoffset: 1; } 18%, 97% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 1; } }
+@keyframes i-msg { 0%, 18% { opacity: 0; transform: translateY(8px); } 24%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes i-l3 { 0%, 34% { stroke-dashoffset: 1; } 43%, 97% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 1; } }
+@keyframes i-shake { 0%, 42% { transform: scale(0); } 46% { transform: scale(1.25) rotate(-12deg); } 49% { transform: scale(1) rotate(8deg); } 52%, 96% { transform: scale(1); } 100% { transform: scale(0); } }
+@keyframes i-chip { 0%, 46% { opacity: 0; transform: translateY(10px); } 51%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes i-proj { 0%, 54% { opacity: 0; transform: translateY(18px); } 60%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes i-bar { 0%, 60% { width: 0; } 92%, 100% { width: 72%; } }
+
+/* ---- 04 Tap your NFC card ---- */
+.ws-mark { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--yellow); color: #141413; font-family: var(--font-display); font-weight: 800; font-size: 16px; }
+.ws-card { position: absolute; z-index: 4; left: 210px; top: 214px; width: 140px; height: 88px; padding: 12px; border-radius: 12px; background: #141413; box-shadow: 0 18px 36px -8px rgba(20,20,19,.5), inset 0 0 0 1px rgba(255,255,255,.08); }
+.ws-card i { position: absolute; left: 12px; bottom: 14px; width: 54px; height: 5px; border-radius: 3px; background: #5e5d59; }
+.ws-wave { position: absolute; z-index: 3; left: 280px; top: 258px; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 9999px; border: 2.5px solid var(--yellow-hi); opacity: 0; }
+.ws-bcard { position: absolute; z-index: 1; left: 170px; top: 16px; width: 220px; padding: 14px; border-radius: 16px; background: #fff; box-shadow: 0 20px 44px -14px rgba(20,20,19,.35), 0 1px 3px rgba(20,20,19,.08); }
+.ws-bc-rows { display: grid; gap: 5px; margin-top: 10px; font-size: 10.5px; color: #4b4842; }
+.ws-bc-rows span { display: flex; align-items: center; gap: 6px; }
+.ws-idle, .ws-contact { position: absolute; left: 12px; right: 12px; top: 40px; }
+.ws-idle { display: grid; justify-items: center; gap: 10px; padding-top: 18px; text-align: center; font-size: 11.5px; font-weight: 700; color: #6c685f; }
+.ws-nfc { width: 44px; height: 44px; fill: none; stroke: var(--yellow-hi); stroke-width: 3; stroke-linecap: round; }
+.ws-contact .ws-btn-gold { margin-top: 4px; }
+
+.n-card { animation-name: n-card; }
+.n-w1 { animation-name: n-wave; }
+.n-w2 { animation-name: n-wave2; }
+.n-bc { animation-name: n-bc; }
+.n-idle { animation-name: n-idle; }
+.n-contact { animation-name: n-contact; }
+@keyframes n-card {
+  0% { opacity: 0; transform: translate(230px, -60px) rotate(20deg); }
+  5% { opacity: 1; }
+  17%, 30% { opacity: 1; transform: rotate(-6deg); }
+  20% { transform: translateY(5px) rotate(-6deg); }
+  40%, 100% { opacity: 0; transform: translate(230px, -60px) rotate(20deg); }
+}
+@keyframes n-wave { 0%, 19% { opacity: 0; transform: scale(.4); } 21% { opacity: 1; } 31%, 100% { opacity: 0; transform: scale(3); } }
+@keyframes n-wave2 { 0%, 24% { opacity: 0; transform: scale(.4); } 26% { opacity: 1; } 36%, 100% { opacity: 0; transform: scale(3); } }
+@keyframes n-bc {
+  0%, 33% { transform: translateY(190px) scale(.85); }
+  44% { transform: translateY(-8px) scale(1.02); }
+  50%, 95% { transform: none; }
+  100% { transform: translateY(190px) scale(.85); }
+}
+@keyframes n-idle { 0%, 32% { opacity: 1; } 36%, 96% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes n-contact { 0%, 36% { opacity: 0; transform: translateY(10px); } 42%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; } }

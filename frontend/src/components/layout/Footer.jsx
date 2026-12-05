@@ -9,7 +9,7 @@ import worldMap from "@/assets/home/world-map.png";
 // before it. Keeps the site's own pages alongside the draft's homepage anchors.
 const FOOTER_LINKS = [
   { to: "/directory", label: "Discover" },
-  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#how-it-works", label: "Why ABRI" },
   { href: "/#pricing", label: "Pricing" },
   { to: "/about", label: "About ABRI" },
   { to: "/contact", label: "Contact" },

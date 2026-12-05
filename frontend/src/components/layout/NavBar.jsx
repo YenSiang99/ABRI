@@ -11,7 +11,7 @@ import { useAuth } from "@/context/AuthContext";
 // keeps a one-click way into it.
 const NAV_LINKS = [
   { to: "/directory", label: "Discover" },
-  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#how-it-works", label: "Why ABRI" },
   { href: "/#opportunities", label: "Opportunities" },
   { href: "/#pricing", label: "Pricing" },
   { to: "/ask", label: "Ask ABRI" },

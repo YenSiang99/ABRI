@@ -14,6 +14,12 @@ import { cn } from "@/lib/utils";
 
 const LINK_DISTANCE = 170; // px at which two nodes start to connect
 const SPEED = 9; // px per second, roughly
+// The cursor parts the nodes as it passes, as on stripe.com (owner's call,
+// 4 Dec 2026): anything within CURSOR_RADIUS slides away, up to CURSOR_PUSH
+// px at the centre, and eases back once the cursor moves on. It is an
+// offset on top of the drift, so the network keeps its shape.
+const CURSOR_RADIUS = 140;
+const CURSOR_PUSH = 46;
 
 function NetworkBackground({ className, style }) {
   const canvasRef = useRef(null);
@@ -66,9 +72,13 @@ function NetworkBackground({ className, style }) {
           vx: old ? old.vx : Math.cos(angle) * speed,
           vy: old ? old.vy : Math.sin(angle) * speed,
           size: old ? old.size : 1.4 + Math.random() * 1.6,
+          ox: old ? old.ox : 0,
+          oy: old ? old.oy : 0,
         };
       });
     }
+
+    let pointer = null; // the cursor, in the canvas's coordinates
 
     function draw(dt) {
       ctx.clearRect(0, 0, width, height);
@@ -85,17 +95,39 @@ function NetworkBackground({ className, style }) {
         n.y = Math.max(0, Math.min(height, n.y));
       }
 
+      // Push away from the cursor, then settle back.
+      // Eased, so the nodes glide rather than jump.
+      const ease = Math.min(1, dt * 7);
+      for (const n of nodes) {
+        let tx = 0;
+        let ty = 0;
+        if (pointer) {
+          const dx = n.x - pointer.x;
+          const dy = n.y - pointer.y;
+          const d = Math.hypot(dx, dy);
+          if (d < CURSOR_RADIUS) {
+            const k = (1 - d / CURSOR_RADIUS) ** 2 * CURSOR_PUSH;
+            tx = (dx / (d || 1)) * k;
+            ty = (dy / (d || 1)) * k;
+          }
+        }
+        n.ox += (tx - n.ox) * ease;
+        n.oy += (ty - n.oy) * ease;
+        n.px = n.x + n.ox;
+        n.py = n.y + n.oy;
+      }
+
       ctx.lineWidth = 1;
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
-          const dx = nodes[i].x - nodes[j].x;
-          const dy = nodes[i].y - nodes[j].y;
+          const dx = nodes[i].px - nodes[j].px;
+          const dy = nodes[i].py - nodes[j].py;
           const d = Math.hypot(dx, dy);
           if (d < LINK_DISTANCE) {
             ctx.strokeStyle = `rgba(${line},${(1 - d / LINK_DISTANCE) * lineAlpha})`;
             ctx.beginPath();
-            ctx.moveTo(nodes[i].x, nodes[i].y);
-            ctx.lineTo(nodes[j].x, nodes[j].y);
+            ctx.moveTo(nodes[i].px, nodes[i].py);
+            ctx.lineTo(nodes[j].px, nodes[j].py);
             ctx.stroke();
           }
         }
@@ -104,7 +136,7 @@ function NetworkBackground({ className, style }) {
       ctx.fillStyle = `rgba(${dark ? yellow : gold},${dark ? 0.7 : 0.6})`;
       for (const n of nodes) {
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.size, 0, Math.PI * 2);
+        ctx.arc(n.px, n.py, n.size, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -130,6 +162,21 @@ function NetworkBackground({ className, style }) {
     ro.observe(canvas);
 
     // Only animate while the hero is on screen.
+    // The canvas sits behind the content and lets clicks through, so the
+    // hero tracks the cursor for it.
+    const host = canvas.parentElement;
+    const onMove = (e) => {
+      const r = canvas.getBoundingClientRect();
+      pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const onLeave = () => {
+      pointer = null;
+    };
+    if (!still) {
+      host?.addEventListener("pointermove", onMove);
+      host?.addEventListener("pointerleave", onLeave);
+    }
+
     const io = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible && !still && !frame) {
@@ -143,6 +190,8 @@ function NetworkBackground({ className, style }) {
       cancelAnimationFrame(frame);
       ro.disconnect();
       io.disconnect();
+      host?.removeEventListener("pointermove", onMove);
+      host?.removeEventListener("pointerleave", onLeave);
     };
   }, []);
 

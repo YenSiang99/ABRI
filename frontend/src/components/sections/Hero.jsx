@@ -5,6 +5,7 @@ import { BadgeCheck, Search } from "lucide-react";
 import heroImage from "@/assets/home/hero.jpg";
 import { HeroFacts } from "@/components/sections/HeroFacts";
 import { LiveActivity } from "@/components/sections/LiveActivity";
+import { NetworkMap } from "@/components/sections/NetworkMap";
 import { NetworkBackground } from "@/components/sections/NetworkBackground";
 import { hasSignedInBefore } from "@/lib/returningVisitor";
 import { cn } from "@/lib/utils";
@@ -258,7 +259,7 @@ function Hero() {
               two lines, and the left column comes out about as tall as the
               panel, so the photo starts where it does in the centred layout.
               Below 1200px the hero is centred as on blinq.me. */}
-          <div className={cn("grid gap-7 min-[480px]:gap-[calc(var(--hr)*3)]", split && "min-[1200px]:mx-auto min-[1200px]:w-full min-[1200px]:max-w-[calc(var(--hr)*90)] min-[1200px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] min-[1200px]:items-center min-[1200px]:gap-x-[calc(var(--hr)*4)]")}>
+          <div className={cn("grid gap-7 min-[480px]:gap-[calc(var(--hr)*3)]", split && "min-[1200px]:mx-auto min-[1200px]:w-full min-[1200px]:max-w-[calc(var(--hr)*104)] min-[1200px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] min-[1200px]:items-center min-[1200px]:gap-x-[calc(var(--hr)*4)]")}>
           <div className={cn("grid gap-7 min-[480px]:gap-[calc(var(--hr)*3)]", split && "min-[1200px]:gap-[calc(var(--hr)*2)] min-[1200px]:text-left")}>
           <div className={cn("grid justify-items-center gap-4 min-[480px]:gap-[calc(var(--hr)*1.25)]", split && "min-[1200px]:justify-items-start")}>
             <span
@@ -303,7 +304,7 @@ function Hero() {
           </div>
           {split && (
             <div className={cn("hidden min-[1200px]:block", activity.className)} style={activity.style}>
-              <LiveActivity visible={4} />
+              <NetworkMap />
             </div>
           )}
           </div>

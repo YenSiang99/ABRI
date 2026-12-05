@@ -1,0 +1,48 @@
+/* The homepage network map (NetworkMap.jsx). Values from the "Live feed mockup
+   Malaysia map" design, Dec 2026. Plain CSS rather than utilities because of
+   the SVG animations and keyframes. */
+.mf-card { position: relative; width: 100%; justify-self: end; border-radius: 22px; background: #141413; color: #fff; padding: 22px 24px 18px; box-shadow: 0 24px 60px rgba(20,20,19,.28), 0 2px 6px rgba(20,20,19,.1); text-align: left; }
+.dark .mf-card { border: 1px solid rgba(255,255,255,.08); }
+.mf-head { display: flex; align-items: center; gap: 10px; }
+.mf-title { font-size: 14px; font-weight: 700; }
+.mf-map { position: relative; margin: 4px -6px 10px; }
+.mf-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mf-nb circle { fill: rgba(255,255,255,.07); }
+.mf-my circle { fill: rgba(255,255,255,.55); }
+.mf-city { fill: var(--yellow); opacity: .45; }
+.mf-ev { opacity: 0; transition: opacity .4s ease; }
+.mf-ev.is-on { opacity: 1; }
+.mf-core { fill: var(--yellow); transform-box: fill-box; transform-origin: center; }
+.mf-ev.is-on .mf-core { animation: mf-pop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.mf-ev.is-on .mf-core2 { animation-delay: .9s; }
+.mf-ring { fill: none; stroke: var(--yellow); stroke-width: 1.4; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.mf-ev.is-on .mf-ring { animation: mf-ring 1.8s ease-out .15s infinite; }
+.mf-ev.is-on .mf-ring2 { animation-delay: 1.05s; }
+.mf-arc { fill: none; stroke: var(--yellow); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.mf-ev.is-on .mf-arc { animation: mf-draw 1s ease-in-out .2s forwards; }
+@keyframes mf-pop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+@keyframes mf-ring { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: scale(3.4); } }
+@keyframes mf-draw { to { stroke-dashoffset: 0; } }
+.mf-label { position: absolute; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 9999px; background: #fff; color: var(--ink); padding: 4px 10px 4px 8px; font-size: 11px; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 18px rgba(0,0,0,.3); opacity: 0; transform: translate(-14px, calc(-100% - 10px)) translateY(6px); transition: opacity .35s ease, transform .35s ease; pointer-events: none; }
+.mf-label.is-on { opacity: 1; transform: translate(-14px, calc(-100% - 10px)); }
+.mf-label.mf-r { transform: translate(calc(-100% + 14px), calc(-100% - 10px)) translateY(6px); }
+.mf-label.mf-r.is-on { transform: translate(calc(-100% + 14px), calc(-100% - 10px)); }
+.mf-k { display: block; width: 7px; height: 7px; border-radius: 9999px; background: var(--yellow); }
+.mf-k-verify { background: #16a34a; }
+.mf-k-intro { background: transparent; border: 2px solid var(--yellow-hi); width: 8px; height: 8px; }
+.mf-k-listing { background: #a3a3a3; }
+.mf-stage { position: relative; height: 62px; margin-top: 4px; border-top: 1px solid rgba(255,255,255,.1); }
+.mf-slide { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding-top: 12px; opacity: 0; transform: translateY(10px); transition: opacity .45s ease, transform .45s ease; pointer-events: none; }
+.mf-slide.is-active { opacity: 1; transform: none; pointer-events: auto; }
+.mf-slide.is-out { opacity: 0; transform: translateY(-10px); }
+.mf-av { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.1); color: var(--yellow); font-family: "Hanken Grotesk", sans-serif; font-weight: 700; font-size: 13px; }
+.mf-av-gold { background: var(--yellow); color: var(--ink); }
+.mf-name { font-family: "Hanken Grotesk", sans-serif; font-size: 15px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf-meta { font-size: 12.5px; color: rgba(255,255,255,.6); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf-week { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.06); font-size: 12px; color: rgba(255,255,255,.6); }
+.mf-week b { font-family: "Hanken Grotesk", sans-serif; font-size: 14px; color: #fff; }
+.mf-wk { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .mf-ev.is-on .mf-ring, .mf-ev.is-on .mf-core, .mf-ev.is-on .mf-arc { animation: none; }
+  .mf-arc { stroke-dashoffset: 0; }
+}

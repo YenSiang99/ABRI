@@ -1,184 +1,188 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Briefcase, CircleCheck, Clock, MapPin } from "lucide-react";
+import { ArrowUpRight, BadgeCheck } from "lucide-react";
 
-import { Eyebrow } from "@/components/sections/Eyebrow";
-import {
-  BTN,
-  BTN_PRIMARY,
-  CONTAINER,
-  H2,
-  LEAD,
-  SAMPLE_TAG,
-  SWIPE_ITEM,
-  SWIPE_ROW,
-} from "@/components/sections/marketing";
+import { BTN_OUTLINE, BTN_PRIMARY, CONTAINER, H2, SAMPLE_TAG } from "@/components/sections/marketing";
 import { cn } from "@/lib/utils";
 
-// Illustrative requests, not live data: ABRI has no opportunities board at the
-// moment (the asks board came out in Sep 2026), and the fine print under the
-// cards says so. The poster names are made up and meant to read that way.
-const REQUESTS = [
+// The Opportunity Hub as the requests board looked in the app (26d3667, Sep
+// 2026, shelved in 0073580): a LinkedIn-Jobs split, the list on the left and
+// the selected one on the right. Simplified for the landing page: no tabs,
+// filters or offer threads, just the list and one opportunity read in full.
+//
+// Illustrative, not live data: there is no opportunities board in the app
+// right now. The list and the detail both say "Sample". The businesses are
+// made up, named to sound like real Malaysian firms without being any one.
+const OPPORTUNITIES = [
   {
+    title: "Corporate lawyer for a shareholder agreement",
+    business: "Harbourline Trading Sdn Bhd",
     category: "Legal",
-    ask: "Looking for a corporate lawyer for a shareholder agreement",
-    chips: ["Kuala Lumpur", "Within 2 weeks", "One-off project"],
-    expertise: ["Corporate law", "Shareholder agreements", "Experience with SMEs"],
-    poster: { initials: "CT", name: "Contoh Trading Sdn Bhd" },
+    location: "Kuala Lumpur",
+    posted: "2d ago",
+    offers: 3,
+    tags: ["Corporate law", "Shareholder agreements", "One-off project"],
+    detail: "Two founders bringing in a third. Need the agreement drafted and reviewed within two weeks.",
   },
   {
+    title: "Logistics partner for weekly deliveries",
+    business: "Greenleaf Foods Enterprise",
     category: "Logistics",
-    ask: "Need a reliable logistics partner for weekly deliveries",
-    chips: ["Petaling Jaya", "Start next month", "Ongoing"],
-    poster: { initials: "SF", name: "Sampel Foods Enterprise" },
+    location: "Petaling Jaya",
+    posted: "4d ago",
+    offers: 5,
+    tags: ["Chilled transport", "Klang Valley", "Ongoing"],
+    detail: "Weekly runs to 12 cafés around the Klang Valley, starting next month.",
   },
   {
+    title: "Bookkeeper familiar with e-invoicing",
+    business: "Studio Arka Design",
     category: "Accounting",
-    ask: "Seeking a bookkeeper familiar with e-invoicing for a small firm",
-    chips: ["Shah Alam", "Within 1 month", "Ongoing"],
-    poster: { initials: "ED", name: "Example Design Studio" },
+    location: "Shah Alam",
+    posted: "1w ago",
+    offers: 2,
+    tags: ["Bookkeeping", "e-Invoicing", "Ongoing"],
+    detail: "A small studio getting ready for e-invoicing. A few hours a month.",
+  },
+  {
+    title: "Packaging supplier for a new product line",
+    business: "Lumina Beauty Sdn Bhd",
+    category: "Manufacturing",
+    location: "Johor Bahru",
+    posted: "1w ago",
+    offers: 4,
+    tags: ["Packaging", "Small batches", "One-off project"],
+    detail: "Boxes and labels for 2,000 units, with a sample run first.",
   },
 ];
 
-const CHIP_ICONS = [MapPin, Clock, Briefcase];
-
-function RequestTicket({ request, featured = false }) {
+function Initial({ name, className }) {
   return (
-    <article
+    <div
       className={cn(
-        SWIPE_ITEM,
-        "group relative flex flex-col rounded-xl border border-grey-200 bg-white transition-all duration-200 hover:-translate-y-[3px] hover:shadow-[0_12px_40px_rgba(17,24,39,0.10)] dark:border-border dark:bg-card",
-        featured ? "border-t-[5px] border-t-yellow p-[22px] sm:px-8 sm:pt-[34px] sm:pb-[30px] dark:border-t-yellow" : "p-[22px] sm:p-[26px]",
+        "grid size-11 flex-none place-items-center rounded-xl bg-ink font-display text-lg font-bold text-yellow dark:bg-foreground dark:text-background",
+        className,
+      )}
+      aria-hidden
+    >
+      {name.charAt(0)}
+    </div>
+  );
+}
+
+function Verified() {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-grey-500 dark:text-muted-foreground">
+      <BadgeCheck className="size-3.5 text-yellow-ink dark:text-yellow" aria-hidden />
+      ABRI Verified
+    </span>
+  );
+}
+
+// One row of the list, as a LinkedIn job result: who, what, where, when.
+function Row({ opportunity, selected, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        "flex w-full gap-3 border-b border-l-[3px] border-b-grey-200 px-4 py-4 text-left transition-colors last:border-b-0 dark:border-b-border",
+        selected
+          ? "border-l-yellow bg-yellow-soft/60 dark:bg-yellow/10"
+          : "border-l-transparent hover:bg-black/[0.03] dark:hover:bg-white/[0.03]",
       )}
     >
-      <div className="flex items-center justify-between gap-3">
-        <span className="rounded-full bg-yellow px-3 py-[5px] text-[12px] font-bold tracking-[0.04em] text-ink uppercase">
-          {request.category}
-        </span>
+      <Initial name={opportunity.business} />
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-[15px] leading-snug font-semibold text-ink dark:text-foreground">
+          {opportunity.title}
+        </p>
+        <p className="mt-0.5 truncate text-[13px] text-grey-600 dark:text-muted-foreground">{opportunity.business}</p>
+        <p className="mt-0.5 text-[13px] text-grey-500 dark:text-muted-foreground">
+          {opportunity.location} · {opportunity.posted}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+// The selected opportunity, read in full: the company line on top, as a
+// LinkedIn job does, then the ask, its tags and the one button.
+function Detail({ opportunity }) {
+  return (
+    <div className="flex h-full flex-col rounded-[20px] border border-grey-200 bg-white p-6 sm:p-8 dark:border-border dark:bg-card">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Initial name={opportunity.business} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-ink dark:text-foreground">{opportunity.business}</p>
+            <Verified />
+          </div>
+        </div>
         <span className={SAMPLE_TAG}>Sample</span>
       </div>
 
-      <h3
-        className={cn(
-          "font-display font-bold tracking-[-0.015em] text-ink dark:text-foreground",
-          featured
-            ? "mt-[26px] mb-[22px] max-w-[460px] text-[26px] leading-[1.2] md:text-[30px]"
-            : "mt-[18px] mb-4 text-[20px] leading-[1.35]",
-        )}
-      >
-        {request.ask}
+      <h3 className="mt-6 font-display text-[24px] leading-[1.25] font-bold tracking-[-0.02em] text-ink sm:text-[28px] dark:text-foreground">
+        {opportunity.title}
       </h3>
+      <p className="mt-2 text-sm text-grey-600 dark:text-muted-foreground">
+        {opportunity.location} · {opportunity.posted} · {opportunity.offers} offers
+      </p>
 
-      <ul className="flex flex-wrap gap-2">
-        {request.chips.map((chip, i) => {
-          const Icon = CHIP_ICONS[i];
-          return (
-            <li
-              key={chip}
-              className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] text-ink dark:bg-muted dark:text-foreground"
-            >
-              <Icon className="size-3.5 text-grey-500 dark:text-muted-foreground" aria-hidden />
-              {chip}
-            </li>
-          );
-        })}
-      </ul>
-
-      {request.expertise && (
-        <div className="mt-[26px] mb-[30px] rounded-[10px] bg-background px-5 py-[18px] dark:bg-muted">
-          <p className="text-[12px] font-bold tracking-[0.1em] text-grey-600 uppercase dark:text-muted-foreground">
-            Expertise wanted
-          </p>
-          <ul className="mt-2.5 flex flex-wrap gap-2">
-            {request.expertise.map((e) => (
-              <li
-                key={e}
-                className="rounded-[6px] border border-grey-200 bg-white px-2.5 py-1.5 text-[14px] font-semibold text-ink dark:border-border dark:bg-card dark:text-foreground"
-              >
-                {e}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* The ticket's tear line: a dashed rule with a half-circle notch cut
-          into each edge, filled with the page colour so it reads as a hole. */}
-      <div
-        className={cn(
-          "relative border-t-2 border-dashed border-grey-200 dark:border-border",
-          featured ? "-mx-[23px] mt-auto mb-5 sm:-mx-[33px]" : "-mx-[23px] mt-[22px] mb-[18px] sm:-mx-[27px]",
-        )}
-        aria-hidden
-      >
-        <span className="absolute -top-[11px] -left-[11px] size-5 rounded-full border border-grey-200 bg-background [clip-path:inset(0_0_0_50%)] dark:border-border" />
-        <span className="absolute -top-[11px] -right-[11px] size-5 rounded-full border border-grey-200 bg-background [clip-path:inset(0_50%_0_0)] dark:border-border" />
+      <div className="mt-5 flex flex-wrap gap-2">
+        {[opportunity.category, ...opportunity.tags].map((tag, i) => (
+          <span
+            key={tag}
+            className={cn(
+              "rounded-full px-3 py-1 text-[13px] font-medium",
+              i === 0
+                ? "bg-yellow text-ink"
+                : "border border-grey-200 text-grey-700 dark:border-border dark:text-muted-foreground",
+            )}
+          >
+            {tag}
+          </span>
+        ))}
       </div>
 
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", !featured && "mt-auto")}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className="grid size-[38px] flex-none place-items-center rounded-full bg-ink font-display text-[13px] font-bold text-yellow dark:bg-grey-700"
-            aria-hidden
-          >
-            {request.poster.initials}
-          </span>
-          <div>
-            <p className="text-[14px] font-semibold text-ink dark:text-foreground">{request.poster.name}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-grey-500 dark:text-muted-foreground">
-              <CircleCheck className="size-[13px] text-yellow-hi" aria-hidden />
-              ABRI Verified
-            </p>
-          </div>
-        </div>
-        <Link
-          to="/register"
-          className={cn(
-            BTN,
-            "flex-none",
-            featured
-              ? "border-yellow bg-yellow text-ink hover:border-yellow-hi hover:bg-yellow-hi"
-              : "border-grey-200 bg-white text-ink group-hover:border-yellow group-hover:bg-yellow dark:border-border dark:bg-card dark:text-foreground dark:group-hover:text-ink",
-          )}
-        >
-          Respond
+      <p className="mt-6 border-t border-grey-200 pt-6 text-[15px] leading-relaxed text-grey-700 dark:border-border dark:text-foreground/80">
+        {opportunity.detail}
+      </p>
+
+      <div className="mt-auto flex flex-wrap gap-3 pt-8">
+        <Link to="/register" className={BTN_PRIMARY}>
+          Make an offer
           <ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
       </div>
-    </article>
+    </div>
   );
 }
 
 function OpportunityHub() {
-  const [featured, ...rest] = REQUESTS;
+  const [selected, setSelected] = useState(0);
   return (
     <section id="opportunities" className={cn(CONTAINER, "pt-16 pb-14 md:pt-[120px] md:pb-24")}>
-      <div className="mb-8 flex flex-col gap-4">
-        <div>
-          <Eyebrow>Real business needs</Eyebrow>
-          <h2 className={H2}>Opportunity Hub</h2>
-          <p className={LEAD}>
-            Need a supplier, specialist or partner? See what members need, offer your help and make the match.
-          </p>
-        </div>
-        <Link to="/register" className={cn(BTN_PRIMARY, "self-start")}>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <h2 className={H2}>Opportunity Hub</h2>
+        <Link to="/register" className={BTN_OUTLINE}>
           Explore opportunities
           <ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
       </div>
 
-      <div className={cn("grid items-stretch gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]", SWIPE_ROW)}>
-        <RequestTicket request={featured} featured />
-        {/* On a phone the two smaller tickets join the swipe row as siblings. */}
-        <div className="grid gap-5 max-sm:contents">
-          {rest.map((r) => (
-            <RequestTicket key={r.ask} request={r} />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-stretch">
+        <div className="overflow-hidden rounded-[20px] border border-grey-200 bg-white dark:border-border dark:bg-card">
+          <div className="border-b border-grey-200 px-4 py-3 text-xs font-semibold tracking-wider text-grey-500 uppercase dark:border-border dark:text-muted-foreground">
+            {OPPORTUNITIES.length} sample opportunities
+          </div>
+          {OPPORTUNITIES.map((o, i) => (
+            <Row key={o.title} opportunity={o} selected={i === selected} onSelect={() => setSelected(i)} />
           ))}
         </div>
+        <Detail opportunity={OPPORTUNITIES[selected]} />
       </div>
-
-      <p className="mt-5 text-center text-[13px] text-grey-600 dark:text-muted-foreground">
-        A glimpse of what’s possible. Posts are illustrative; live member opportunities will appear at launch.
-      </p>
     </section>
   );
 }
