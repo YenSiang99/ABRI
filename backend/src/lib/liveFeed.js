@@ -42,7 +42,7 @@ function fromEvent(event) {
     case "business_claimed":
       return { ...base, title: `${subject.name} joined ABRI`, detail: place(subject), mark: "plus" };
     case "business_verified":
-      return { ...base, title: subject.name, detail: `Reached SSM-Verified · ${subject.location}`, mark: "check" };
+      return { ...base, title: subject.name, detail: `Became ABRI Verified · ${subject.location}`, mark: "check" };
     case "endorsement_published":
       return {
         ...base,

@@ -284,10 +284,10 @@ function SsmSubmission({ business }) {
 
   return (
     <form onSubmit={handleSubmit} className="mt-6 rounded-xl border border-accent bg-card p-5">
-      <p className="text-sm font-medium text-foreground">Get SSM-Verified</p>
+      <p className="text-sm font-medium text-foreground">Get ABRI Verified</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        Send your registration number and your SSM document. An admin reads them and checks the
-        business by hand — which is why no plan can buy this badge.
+        Send your registration number and your SSM document. Our team reviews them and does its own
+        research on the business to confirm it&rsquo;s real — which is why no plan can buy this badge.
       </p>
 
       <ol className="mt-5 space-y-5">

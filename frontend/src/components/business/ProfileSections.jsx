@@ -111,7 +111,7 @@ export function KeyFacts({ business }) {
         : registry ? <RegistryNumber entry={registry} /> : <Missing>Not provided</Missing>,
       stage === "verified" && ssm],
     ["Endorsements",
-      stage === "verified" ? (endorsementCount > 0 ? `${endorsementCount} ${endorsementCount === 1 ? "peer" : "peers"}` : "No endorsements yet") : <Missing>Open once SSM-verified</Missing>],
+      stage === "verified" ? (endorsementCount > 0 ? `${endorsementCount} ${endorsementCount === 1 ? "peer" : "peers"}` : "No endorsements yet") : <Missing>Open once ABRI Verified</Missing>],
     ["On ABRI since", formatDate(business.createdAt)],
   ];
   return (
@@ -245,7 +245,7 @@ export function VerificationSection({ layout, business }) {
     stage === "unclaimed"
       ? "Not yet claimed by its owner"
       : stage === "claimed"
-        ? "SSM check in progress"
+        ? "ABRI verification in progress"
         : null;
   return (
     <Section layout={layout} title="Verification record" subtitle="What changed, and when. Including anything that was later withdrawn.">
@@ -306,8 +306,8 @@ export function EndorsementsSection({ layout, business, EndorsementCard }) {
     body = (
       <p className="text-sm text-grey-500 dark:text-muted-foreground">
         {stage === "unclaimed"
-          ? "Endorsements open once this business is claimed and SSM-verified."
-          : "Endorsements open once this business is SSM-verified."}
+          ? "Endorsements open once this business is claimed and ABRI Verified."
+          : "Endorsements open once this business is ABRI Verified."}
       </p>
     );
   } else if (testimonialsLocked && endorsementCount > 0) {
@@ -370,7 +370,7 @@ export function CardSection({ layout, business }) {
     <Section layout={layout} title="ABRI card" subtitle="A tap-to-verify NFC card that shows verification before contact details.">
       {!verified ? (
         <p className="flex items-center gap-2 text-sm text-grey-500 dark:text-muted-foreground">
-          <BadgeCheck className="size-4" /> Available once this business is SSM-verified.
+          <BadgeCheck className="size-4" /> Available once this business is ABRI Verified.
         </p>
       ) : (
         <div className="max-w-md">
@@ -386,7 +386,7 @@ export function CardSection({ layout, business }) {
               </div>
             </div>
             <div className="absolute right-6 bottom-5 left-6 flex items-end justify-between font-mono text-[10px] opacity-70">
-              <span>{business.ssm ? `SSM ${business.ssm}` : "SSM verified"}</span>
+              <span>{business.ssm ? `SSM ${business.ssm}` : "ABRI Verified"}</span>
               <span className="inline-flex items-center gap-1.5">
                 <Radio className="h-3 w-3" /> TAP TO VERIFY
               </span>

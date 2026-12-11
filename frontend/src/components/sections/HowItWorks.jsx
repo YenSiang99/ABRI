@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 const STEPS = [
   {
     title: "Get verified",
-    line: "We check every business with SSM. So you know it’s real.",
+    line: "Our team checks every business by hand. So you know it’s real.",
     explore: { label: "Explore ABRI Verified", to: "/faq" },
   },
   {

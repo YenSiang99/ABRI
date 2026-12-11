@@ -156,25 +156,12 @@ function AuthProvider({ children }) {
         password,
         connectCardToken: connectCard,
       });
-      // The admin path also asks for email confirmation now (the link logs
-      // them in while the claim waits), so requiresAdminApproval is checked
-      // first: it is the one that says which screen comes next. `token` is
-      // only present in local dev, with no mail provider. codeEmail and
-      // claimHandle are set when the listing has an inbox of its own to send
-      // a code to, which the next screen offers.
-      if (result.requiresAdminApproval) {
-        return {
-          ok: true,
-          requiresAdminApproval: true,
-          token: result.token ?? null,
-          codeEmail: result.codeEmail ?? null,
-          claimHandle: result.claimHandle ?? null,
-        };
-      }
+      // Every claim now waits only on the confirm link, which approves it.
+      // `token` is only present in local dev, with no mail provider.
       return {
         ok: true,
         requiresEmailVerification: true,
-        verificationMethod: result.verificationMethod ?? "domain-auto",
+        verificationMethod: result.verificationMethod ?? "email-confirmed",
         token: result.token ?? null,
       };
     } catch (err) {

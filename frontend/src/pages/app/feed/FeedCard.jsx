@@ -178,7 +178,7 @@ function FeedActions({ event, onEndorse }) {
           // opens this door. Disabled rather than hidden, with the free next
           // step named — the same treatment other empty states get on the
           // board, and the same order the server checks in POST /endorsements.
-          <Button size="sm" variant="outline" disabled title="Endorsing unlocks once you're SSM-verified">
+          <Button size="sm" variant="outline" disabled title="Endorsing unlocks once you're ABRI Verified">
             Endorse
           </Button>
         ) : (

@@ -106,7 +106,7 @@ function BusinessCard({
           reports owner_plan ahead of viewer_anonymous. */}
       <div className="mt-4 text-[13px] text-grey-500 dark:text-muted-foreground">
         {business.verificationLevel === CLAIMED
-          ? "Endorsements unlock after SSM verification"
+          ? "Endorsements unlock after ABRI verification"
           : business.endorsementCount === undefined
             ? "Log in to see endorsements"
             : business.endorsementCount > 0

@@ -39,7 +39,7 @@ function Row({ business, onDecided }) {
     try {
       if (action === "approve") {
         await verifySsm(business.id);
-        toast.success(`${business.name} is now SSM-Verified`);
+        toast.success(`${business.name} is now ABRI Verified`);
       } else {
         await rejectSsm(business.id);
         toast(`${business.name}'s number was turned down`, {
@@ -161,7 +161,7 @@ function Row({ business, onDecided }) {
       </div>
 
       <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
-        Verifying moves them to SSM-Verified, tells them, and announces it on the network feed.
+        Verifying moves them to ABRI Verified, tells them, and announces it on the network feed.
         Turning it down clears the number so they can submit again with new documents — nobody but
         them is told. Documents are kept either way.
       </p>
@@ -201,10 +201,10 @@ function AdminSsmReviews() {
       <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Admin
       </div>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">SSM review</h1>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">Verification review</h1>
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
         Claimed businesses that have sent their registration number and SSM documents. Read the
-        documents and look the business up before verifying — this badge is the one thing on ABRI
+        documents and research the business to confirm it&rsquo;s real before verifying — this badge is the one thing on ABRI
         money cannot buy.
       </p>
 

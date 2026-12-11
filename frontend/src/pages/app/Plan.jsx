@@ -118,7 +118,7 @@ function TierCard({ tier, currentTier, founding }) {
           {features.map((f) => (
             <li key={f.label} className="flex items-start gap-2 text-xs text-muted-foreground">
               {/* A plain lucide tick. NOT VerificationIcon — its yellow is
-                  the SSM-verified colour, and using it here would make every
+                  the ABRI Verified colour, and using it here would make every
                   paid row read as a trust claim. Same rule the public
                   pricing cards follow in MembershipTierComparison.jsx. */}
               <Check className="mt-px h-3.5 w-3.5 flex-none text-foreground" aria-hidden />
@@ -163,7 +163,7 @@ function PlanTerm({ business }) {
     return (
       <p className="mt-2 text-sm text-muted-foreground">
         {membershipTierLabel[business.pendingMembershipTier] ?? business.pendingMembershipTier} is
-        paid for and starts the day your SSM registration is verified — your year doesn't tick
+        paid for and starts the day your business is ABRI Verified — your year doesn't tick
         while you wait.
       </p>
     );

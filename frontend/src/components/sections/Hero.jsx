@@ -74,7 +74,7 @@ function ProfileBubble() {
         {[
           ["3", "endorsements"],
           ["2", "intros made"],
-          ["Active", "with SSM"],
+          ["ABRI", "Verified"],
         ].map(([value, label]) => (
           <span
             key={label}

@@ -136,7 +136,7 @@ function EndorseDialog({
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   className="pl-9"
-                  placeholder="Search SSM-verified businesses…"
+                  placeholder="Search ABRI Verified businesses…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />

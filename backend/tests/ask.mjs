@@ -34,7 +34,7 @@ const ask = async (body) => {
   assert.strictEqual(await askModel("What is ABRI?"), "A trusted business network."); ok("returns the model's trimmed answer");
   assert.strictEqual(sent.init.headers["x-goog-api-key"], "test-key"); ok("key sent as a header, not in the URL");
   assert.ok(!sent.url.includes("test-key"));
-  assert.match(sent.body.systemInstruction.parts[0].text, /SSM-Verified/); ok("knowledge file is in the instructions");
+  assert.match(sent.body.systemInstruction.parts[0].text, /ABRI Verified/); ok("knowledge file is in the instructions");
   assert.strictEqual(sent.body.contents[0].parts[0].text, "What is ABRI?"); ok("question sent as the user turn");
 
   await askModel("How long does that take?", [

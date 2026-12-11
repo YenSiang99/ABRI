@@ -24,7 +24,7 @@
 const verificationLevelLabel = {
   L0: "Unclaimed",
   L1: "Claimed",
-  L2: "SSM-Verified",
+  L2: "ABRI Verified",
   L3: "Identity-Verified",
   L4: "Transaction-Trusted",
 };

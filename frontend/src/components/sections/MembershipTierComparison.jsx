@@ -124,7 +124,7 @@ function TierCard({ tier }) {
               className="flex items-start gap-2 text-[15px] leading-[1.55] text-grey-600 dark:text-muted-foreground"
             >
               {/* A plain lucide tick, deliberately NOT VerificationIcon. That
-                  mark's yellow is the SSM-verified colour, and using it as a
+                  mark's yellow is the ABRI Verified colour, and using it as a
                   generic "included" would make every paid row read as a trust
                   claim on the one page where a purchase must never look like
                   one. Same rule the in-app cards follow. */}

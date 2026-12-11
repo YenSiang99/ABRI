@@ -5,9 +5,7 @@ import { prisma } from "../prisma.js";
 import { hashPassword } from "../lib/password.js";
 import { matchesBusinessDomain } from "../lib/domainVerification.js";
 import { findOrCreateClaimTarget, approveClaimAndRejectRivals } from "../lib/businessClaim.js";
-import { sendClaimCode, checkClaimCode, matchesListingEmail, claimCodeTarget, maskEmail, ClaimCodeError } from "../lib/claimCode.js";
-import { signClaimHandle, verifyClaimHandle } from "../lib/jwt.js";
-import { startSession } from "../lib/session.js";
+import { sendClaimCode, checkClaimCode, matchesListingEmail, ClaimCodeError } from "../lib/claimCode.js";
 import { serializeAccount } from "../lib/serialize.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
@@ -1339,7 +1337,12 @@ router.post(
       : (await matchesListingEmail(repEmail, existingBusiness))
         ? "listing-email"
         : null;
-    const verificationMethod = { domain: "domain-auto", "listing-email": "email-match" }[claimMatch] ?? null;
+    // Recorded for the admin's information only (Claims review shows how a
+    // claim was won). Since 11 Dec 2026 every claim is approved when its
+    // claimant confirms their email, match or not: people change addresses
+    // and often can't reach the one we scraped. ABRI Verified, by hand, is
+    // where the business itself gets checked.
+    const verificationMethod = { domain: "domain-auto", "listing-email": "email-match" }[claimMatch] ?? "email-confirmed";
 
     const business = await findOrCreateClaimTarget({ businessId, businessName, category, location, ssm });
     const account = await prisma.account.create({
@@ -1371,11 +1374,9 @@ router.post(
         .catch((err) => console.error("Failed to queue connect intent", err));
     }
 
-    // Confirms the claimant's OWN email. On a matching claim that is also the
-    // proof of the business, so opening it approves the claim; otherwise the
-    // admin review is, and opening it logs them in to the limited,
-    // business-less app while they wait (POST /auth/verify-claim/:token,
-    // accountId branch).
+    // Confirms the claimant's OWN email, and opening it approves the claim
+    // (POST /auth/verify-claim/:token, accountId branch). An unconfirmed claim
+    // stays pending, where an admin can still approve it by hand.
     const confirm = await prisma.emailVerificationToken.create({
       data: {
         email: account.email,
@@ -1385,20 +1386,9 @@ router.post(
     });
     await sendVerificationEmail({
       to: account.email,
-      ...(claimMatch
-        ? {
-            subject: `Confirm your claim on ${businessName}`,
-            heading: "Confirm your claim",
-            message:
-              claimMatch === "listing-email"
-                ? `Your email is the one listed for ${businessName}, so your claim is approved as soon as you confirm it. Click below to verify your email and log in.`
-                : `Your email matches ${businessName}'s domain, so your claim is approved as soon as you confirm it. Click below to verify your email and log in.`,
-          }
-        : {
-            subject: "Confirm your ABRI account",
-            heading: "Confirm your email",
-            message: `Your claim on ${businessName} is with an ABRI admin. Confirm your email to log in while you wait — you can browse the directory now, and we'll email you when the claim is decided.`,
-          }),
+      subject: `Confirm your claim on ${businessName}`,
+      heading: "Confirm your claim",
+      message: `Confirm your email to claim ${businessName} on ABRI. Your claim is approved as soon as you click below, and you'll be logged in as its owner.`,
       link: `${process.env.FRONTEND_URL}/verify-claim/${confirm.token}`,
     });
 
@@ -1412,22 +1402,12 @@ router.post(
     // was only ever real on the claim-an-existing-listing path, and fixing it
     // at the response covers both. Safe to narrow: AuthContext.claimOrRegister
     // reads only requiresEmailVerification and token off this payload.
-    // The listing-email code, offered on the next screen rather than only
-    // after they log in: codeEmail says whether there's an inbox to send it
-    // to (masked, as ClaimHome shows it), claimHandle lets this browser ask
-    // for it before any session exists (POST /claim/email-code below).
-    //
-    // A matching claim has no use for the code (confirming approves it), and
-    // answers with verificationMethod instead of requiresAdminApproval, which
-    // is what tells Register's "check your email" screen to say so.
-    const codeEmail = claimMatch ? null : maskEmail(await claimCodeTarget(business));
-
+    // Confirming approves the claim, so there is no admin wait and no
+    // listing-email code to offer.
     res.status(201).json({
-      ...(claimMatch ? { verificationMethod } : { requiresAdminApproval: true }),
+      verificationMethod,
       requiresEmailVerification: true,
       token: devOnlyToken(confirm.token),
-      codeEmail,
-      claimHandle: codeEmail ? signClaimHandle(account.id) : null,
       account: serializeAccount(account),
       business: publicBusinessView(business),
     });
@@ -1435,11 +1415,9 @@ router.post(
 );
 
 // A claim from someone already logged in: a claimant whose last claim was
-// rejected (or lost to a rival), or a bare signup that never claimed. The
-// account and the confirmed email already exist, so this is POST /claim's
-// admin path with the account half removed — it always lands in the admin
-// queue, never on the domain shortcut (a session proves this email, not the
-// business's).
+// rejected (or lost to a rival), or a bare signup that never claimed. Their
+// email is already confirmed, which is all a claim needs since 11 Dec 2026,
+// so it is approved on the spot (see POST /claim).
 //
 // A pending claimant may use it too, to move their claim to another listing:
 // it replaces the claim rather than adding a second, since an account holds
@@ -1482,16 +1460,20 @@ router.post(
       where: { id: req.account.id },
       data: { businessId: business.id, claimStatus: "pending", verificationMethod: null, claimMatch: null, claimSsm: ssm.trim() },
     });
+    await approveClaimAndRejectRivals({
+      accountId: req.account.id,
+      businessId: business.id,
+      verificationMethod: "email-confirmed",
+    });
 
     res.status(201).json(await loadAccountView(req.account.id));
   }),
 );
 
-// The instant claim: a code to the email the listing already has on file
-// (lib/claimCode.js). Two doors to the same two steps: /me/claim/email-code
-// for a logged-in claimant (ClaimHome), and /claim/email-code with the
-// claimHandle POST /claim returned, for the claimant still on the signup's
-// "check your email" screen. Both act on a PENDING claim only.
+// The listing-email code (lib/claimCode.js), for a logged-in claimant whose
+// claim is still PENDING. Since 11 Dec 2026 a claim is approved when its
+// claimant confirms their email, so only claims left pending from before
+// then reach this; the logged-out door the signup screen used is gone.
 //
 // `account` is a raw Account row here — its businessId is the claimed one.
 async function loadPendingClaim(account) {
@@ -1507,13 +1489,6 @@ async function loadPendingClaim(account) {
 // session door puts it back for loadPendingClaim.
 function sessionClaimant(req) {
   return { ...req.account, businessId: req.account.claimBusinessId ?? null };
-}
-
-async function handleClaimant(req) {
-  const accountId = verifyClaimHandle(req.body?.claimHandle);
-  const account = accountId ? await prisma.account.findUnique({ where: { id: accountId } }) : null;
-  if (!account) throw new ClaimCodeError(401, "This page has expired. Log in to send a code from your account.");
-  return account;
 }
 
 async function sendCodeFor(account) {
@@ -1564,37 +1539,6 @@ router.post(
       return claimCodeFailure(res, err);
     }
     res.json(await loadAccountView(req.account.id));
-  }),
-);
-
-// The signup door: no session yet, so the claimHandle stands in for one.
-// A right code logs them in as the owner straight away, though their OWN
-// email is still unconfirmed: they just proved the business's inbox, the
-// strongest proof we take, and a second inbox trip before they can use it is
-// the "joined and can't do anything" wall. emailVerified stays false, so
-// POST /auth/login still refuses them until they open the confirm link —
-// this session is the only one they get without it.
-router.post(
-  "/claim/email-code",
-  asyncHandler(async (req, res) => {
-    try {
-      res.json(await sendCodeFor(await handleClaimant(req)));
-    } catch (err) {
-      return claimCodeFailure(res, err);
-    }
-  }),
-);
-
-router.post(
-  "/claim/email-code/verify",
-  asyncHandler(async (req, res) => {
-    try {
-      const account = await handleClaimant(req);
-      await verifyCodeFor(account, req.body?.code);
-      res.json(await startSession(res, account.id));
-    } catch (err) {
-      return claimCodeFailure(res, err);
-    }
   }),
 );
 

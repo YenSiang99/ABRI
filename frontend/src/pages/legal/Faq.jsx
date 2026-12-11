@@ -23,14 +23,15 @@ const QUESTIONS = [
       <>
         Find it in the <Link to="/directory">directory</Link>, or add it if it isn&rsquo;t there,
         then <Link to="/register">claim it</Link> with your details and the business&rsquo;s SSM
-        registration number. If the listing already has an email address, we can send a code
-        there and your claim is approved as soon as you enter it. Otherwise our team reviews it.
+        registration number. Confirm your email from the link we send and the listing is yours
+        straight away. Getting ABRI Verified is the next step: you send your documents and our
+        team checks the business.
       </>
     ),
   },
   {
     q: "How long does verification take?",
-    a: "We check your SSM registration number against the SSM register by hand, usually within a couple of business days. You can log in and use the directory while you wait.",
+    a: "Our team reviews the documents you send and does its own research on your business to confirm it is real, usually within a couple of business days. You can log in and use the directory while you wait.",
   },
   {
     q: "What does it cost?",
@@ -43,8 +44,8 @@ const QUESTIONS = [
     ),
   },
   {
-    q: "Can I pay for the SSM-Verified badge?",
-    a: "No. The badge means we checked your registration against the SSM register, and it is the same on every plan. Paying unlocks features, never trust.",
+    q: "Can I pay for the ABRI Verified badge?",
+    a: "No. The badge means our team checked your business itself, and it is the same on every plan. Paying unlocks features, never trust.",
   },
   {
     q: "How do I change or remove my business's details?",
@@ -73,10 +74,10 @@ const FAQ_SCHEMA = {
   "@type": "FAQPage",
   mainEntity: [
     ["Why is my business on ABRI?", "ABRI builds its directory from public open map data, government registers, and businesses' own websites. Owners can claim a listing to manage it."],
-    ["How do I claim my business?", "Find the business in the ABRI directory, then claim it with your details and the business SSM registration number."],
-    ["How long does verification take?", "ABRI checks registration details against the SSM register, usually within a couple of business days."],
+    ["How do I claim my business?", "Find the business in the ABRI directory, then claim it with your details and the business SSM registration number. Confirming your email approves the claim."],
+    ["How long does verification take?", "The ABRI team reviews your documents and researches your business, usually within a couple of business days."],
     ["What does it cost?", "Joining ABRI is free. Paid plans are optional and available for additional features."],
-    ["Can I pay for the SSM-Verified badge?", "No. The badge means ABRI checked the business registration against the SSM register; payment does not unlock the verification badge."],
+    ["Can I pay for the ABRI Verified badge?", "No. The badge means the ABRI team checked the business itself; payment does not unlock the verification badge."],
     ["How do I change or remove my business details?", "Claim the listing, then edit or remove supported public business details from the member profile."],
     ["Who can see my phone number and email?", "Contact details are gated by ABRI membership rules. Public visitors can generally see the business name, area, address, and website."],
     ["What is an endorsement?", "An endorsement is a verified ABRI business publicly confirming that it worked with another business and stands behind it."],
@@ -91,7 +92,7 @@ const FAQ_SCHEMA = {
 function Faq() {
   return (
     <>
-    <Seo title="Frequently Asked Questions" description="Answers about ABRI business claims, SSM verification, privacy, membership plans, public listings, and endorsements." path="/faq" jsonLd={FAQ_SCHEMA} />
+    <Seo title="Frequently Asked Questions" description="Answers about ABRI business claims, ABRI verification, privacy, membership plans, public listings, and endorsements." path="/faq" jsonLd={FAQ_SCHEMA} />
     <InfoPage eyebrow="Help" title="Frequently asked questions">
       <p>
         Can&rsquo;t find your answer? <Link to="/ask">Ask ABRI</Link> in your own words.

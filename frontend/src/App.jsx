@@ -79,7 +79,7 @@ function App() {
               cards had been printed with it. */}
           <Route path="/c/:token" element={<CardTap />} />
           {/* "Check a business" was taken off the site on 27 Sep 2026: with
-              no SSM-verified members yet, every check came back "unverified"
+              no ABRI Verified members yet, every check came back "unverified"
               and read as a warning about perfectly real businesses. The
               directory search matches names, SSM numbers and websites, so old
               /check links land there. */}

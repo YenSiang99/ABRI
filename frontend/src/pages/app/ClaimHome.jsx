@@ -43,8 +43,8 @@ function ClaimHome() {
           </h1>
           <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
             <XCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
-            An admin couldn't match your claim to the business — usually because the SSM
-            registration number didn't check out, or someone else proved ownership first. Your
+            An admin couldn't match your claim to the business — usually because the registration
+            number or documents didn't check out, or someone else proved ownership first. Your
             account is still yours: claim again below with your SSM number.
           </p>
         </>
@@ -55,8 +55,8 @@ function ClaimHome() {
             Claim your business
           </h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            Find your listing, or add your business if it isn't listed yet. An admin checks it
-            against your SSM registration.
+            Find your listing, or add your business if it isn't listed yet. It's yours as soon
+            as you submit.
           </p>
         </>
       )}
@@ -100,7 +100,7 @@ function PendingClaim({ claim }) {
       </h1>
       <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
         <Clock className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
-        An ABRI admin checks your claim against your SSM registration. This usually takes 1–3
+        An ABRI admin checks your claim by hand. This usually takes 1–3
         business days, and we'll email you when it's decided.
       </p>
       {listing && (

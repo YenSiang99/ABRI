@@ -28,8 +28,8 @@ import { verificationLevelLabel } from "@/lib/trustLabels";
 // a verification lapsed would invert the entire product.
 const TIMELINE_COPY = {
   business_claimed: "Claimed by its owner",
-  business_verified: "SSM-verified",
-  business_verification_revoked: "SSM verification revoked",
+  business_verified: "ABRI Verified",
+  business_verification_revoked: "ABRI verification removed",
 };
 
 function VerificationTimeline({ entries }) {

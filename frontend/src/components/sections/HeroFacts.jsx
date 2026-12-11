@@ -34,7 +34,7 @@ function HeroFacts({ className }) {
   const facts = [
     listed !== null && { icon: Building2, value: roundedDown(listed), label: "Malaysian businesses listed" },
     { icon: Users, value: format(MALAYSIA_MSMES), label: "MSMEs in Malaysia" },
-    { icon: BadgeCheck, label: "Verified against SSM records" },
+    { icon: BadgeCheck, label: "Every business checked by our team" },
     { icon: Store, label: "Free to claim your business" },
   ].filter(Boolean);
 

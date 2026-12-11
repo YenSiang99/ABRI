@@ -242,7 +242,7 @@ function Dashboard() {
               Claimed · SSM number {business.ssm} waiting on review
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Our team cross-checks it against the SSM register by hand, usually
+              Our team reviews your documents and researches your business by hand, usually
               within a couple of business days. Endorsing and your NFC card unlock
               once that's done. No action needed from you.
             </p>
@@ -298,13 +298,13 @@ function Dashboard() {
         <StatCard
           label="Endorsements received"
           value={pending ? "—" : business.endorsements.length}
-          hint={pending ? "Unlocks after SSM verification" : "Real peers staking their name"}
+          hint={pending ? "Unlocks after ABRI verification" : "Real peers staking their name"}
           icon={Handshake}
         />
         <StatCard
           label="Endorsements given"
           value={pending ? "—" : endorsementsGivenCount}
-          hint={pending ? "Unlocks after SSM verification" : "Give-first: keep going"}
+          hint={pending ? "Unlocks after ABRI verification" : "Give-first: keep going"}
           icon={TrendingUp}
         />
         <StatCard

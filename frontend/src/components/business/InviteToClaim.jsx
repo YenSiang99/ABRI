@@ -97,7 +97,7 @@ function NoRecordPanel({ query }) {
       </p>
       <p className="mt-2 max-w-xl text-sm text-grey-600 dark:text-muted-foreground">
         That is not a judgement about them. ABRI can only tell you about its own members — this is
-        not a check against the SSM register, and plenty of real businesses simply aren&rsquo;t here
+        not a verdict on whether they&rsquo;re real, and plenty of real businesses simply aren&rsquo;t here
         yet.
       </p>
       <p className="mt-4 max-w-xl text-sm text-grey-600 dark:text-muted-foreground">

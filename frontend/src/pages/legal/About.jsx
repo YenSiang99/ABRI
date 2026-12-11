@@ -12,8 +12,8 @@ function About() {
       </p>
       <p>
         Every business can be found in the directory. A business that claims its listing and
-        passes our check against the SSM register earns the <b>SSM-Verified</b> badge, which no
-        one can buy. Verified members then endorse the businesses they have actually worked
+        passes our own checks earns the <b>ABRI Verified</b> badge, which no one can buy: our team
+        reviews the documents the business sends and researches it to confirm it is real. Verified members then endorse the businesses they have actually worked
         with, so trust on ABRI comes from peers, not from advertising.
       </p>
       <p>

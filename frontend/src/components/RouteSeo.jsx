@@ -33,11 +33,11 @@ const ORGANIZATION_SCHEMA = {
 const PAGE_META = {
   "/directory": {
     title: "Malaysia Business Directory",
-    description: "Browse Malaysian businesses, compare public company information, and find SSM-verified profiles on ABRI.",
+    description: "Browse Malaysian businesses, compare public company information, and find ABRI Verified profiles.",
   },
   "/about": {
     title: "About ABRI",
-    description: "Learn how ABRI helps Malaysian businesses build verifiable trust through SSM checks, peer endorsements, and business profiles.",
+    description: "Learn how ABRI helps Malaysian businesses build verifiable trust through our own verification, peer endorsements, and business profiles.",
   },
   "/contact": {
     title: "Contact ABRI",
@@ -45,11 +45,11 @@ const PAGE_META = {
   },
   "/faq": {
     title: "Frequently Asked Questions",
-    description: "Answers to common questions about ABRI business claims, SSM verification, memberships, listings, and endorsements.",
+    description: "Answers to common questions about ABRI business claims, ABRI verification, memberships, listings, and endorsements.",
   },
   "/ask": {
     title: "Ask ABRI",
-    description: "Ask questions about ABRI business listings, SSM verification, claims, membership, and endorsements.",
+    description: "Ask questions about ABRI business listings, ABRI verification, claims, membership, and endorsements.",
   },
   "/privacy": {
     title: "Privacy Policy",

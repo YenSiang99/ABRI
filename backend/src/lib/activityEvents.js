@@ -80,9 +80,9 @@ const ACTIVITY_MESSAGES = {
   // reject-ssm. "Check it against your documents and submit again" is true
   // whatever the reason was, which is what makes it safe to say blind.
   ssm_verified: () =>
-    "Your SSM registration number was verified — you're now SSM-Verified.",
+    "Our team has verified your business — you're now ABRI Verified.",
   ssm_rejected: () =>
-    "Your SSM registration number wasn't accepted. Check it against your SSM documents and submit it again.",
+    "We couldn't verify your business yet. Check your registration number and documents and submit them again.",
 
   // ─── Watched businesses ──────────────────────────────────────────────────
   //

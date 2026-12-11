@@ -189,8 +189,8 @@ function Card() {
         <PageHeader />
         <div className="mt-8">
           <LockedFeature
-            title="NFC card unlocks after SSM verification"
-            description="Once our team confirms your SSM registration, your card shows here, with your verified details on it."
+            title="NFC card unlocks after ABRI verification"
+            description="Once our team has verified your business, your card shows here, with your verified details on it."
           />
         </div>
       </div>

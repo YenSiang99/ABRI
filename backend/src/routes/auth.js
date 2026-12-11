@@ -10,8 +10,6 @@ import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
 import { findOrCreateClaimTarget, approveClaimAndRejectRivals } from "../lib/businessClaim.js";
-import { matchesListingEmail } from "../lib/claimCode.js";
-import { matchesBusinessDomain } from "../lib/domainVerification.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { CLAIM_TOKEN_TTL_MS } from "../lib/tokens.js";
 
@@ -293,9 +291,7 @@ router.patch("/me", requireAuth, asyncHandler(async (req, res) => {
 // Consumes a confirmation link (see EmailVerificationToken in schema.prisma
 // for the two shapes):
 //  - accountId set: every link minted today. The account exists; this
-//    confirms the email and logs in. If its pending claim matched the
-//    listing at submit (Account.claimMatch), confirming is the proof of the
-//    business too, so the claim is approved here.
+//    confirms the email and logs in, and approves its pending claim.
 //  - claimPayload set: the old domain/listing-email links, minted before a
 //    matching claim created its account at submit. Nothing exists yet; this
 //    creates the account/business, auto-approves and logs in. Kept so links
@@ -353,26 +349,12 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
       },
     });
 
-    // The listing's email can change in the minutes the link is open (an
-    // admin edit, a re-import), and approval rests on it being THEIR inbox,
-    // so it is checked again now. If it no longer holds, the claim stays
-    // pending for the admin, the same as any non-matching claim — the email
-    // is still confirmed, so they are logged in to the limited app.
-    const stillMatches =
-      verificationMethod !== "email-match" || (await matchesListingEmail(repEmail, targetBusiness));
-
-    // Domain or listing-email match is strong enough proof to win outright —
-    // this resolves the claim immediately and rejects any other pending
-    // claims sitting on the same business.
-    const account = stillMatches
-      ? (
-          await approveClaimAndRejectRivals({
-            accountId: pendingAccount.id,
-            businessId: targetBusiness.id,
-            verificationMethod,
-          })
-        ).account
-      : pendingAccount;
+    // Confirming the email is all a claim needs (since 11 Dec 2026).
+    const { account } = await approveClaimAndRejectRivals({
+      accountId: pendingAccount.id,
+      businessId: targetBusiness.id,
+      verificationMethod,
+    });
 
     // A connectTargetId in an old payload is NOT queued. It is a typed
     // business id, not a card token, and a queued tap connects without an
@@ -392,24 +374,16 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
     data: { emailVerified: true },
   });
 
-  // A claim that matched the listing at submit. The listing can change while
-  // the email sits unread (an admin edit, a re-import), and approval rests on
-  // the match, so it is checked again against the business as it is now. If
-  // it no longer holds, the claim stays pending for the admin, the same as
-  // any non-matching claim, and they are logged in to the limited app.
-  if (verified.claimStatus === "pending" && verified.claimMatch && verified.businessId) {
-    const business = await prisma.business.findUnique({ where: { id: verified.businessId } });
-    const stillMatches =
-      verified.claimMatch === "domain"
-        ? matchesBusinessDomain(verified.email, business?.domain)
-        : await matchesListingEmail(verified.email, business);
-    if (stillMatches) {
-      await approveClaimAndRejectRivals({
-        accountId: verified.id,
-        businessId: verified.businessId,
-        verificationMethod: verified.claimMatch === "domain" ? "domain-auto" : "email-match",
-      });
-    }
+  // Confirming the email approves a pending claim (since 11 Dec 2026; it used
+  // to need the email to match the listing). A claim that lost to a rival in
+  // the meantime is no longer pending, so it is left alone.
+  if (verified.claimStatus === "pending" && verified.businessId) {
+    await approveClaimAndRejectRivals({
+      accountId: verified.id,
+      businessId: verified.businessId,
+      verificationMethod:
+        { domain: "domain-auto", "listing-email": "email-match" }[verified.claimMatch] ?? "email-confirmed",
+    });
   }
 
   res.json(await startSession(res, verified.id));

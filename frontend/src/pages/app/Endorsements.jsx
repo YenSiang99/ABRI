@@ -101,7 +101,7 @@ function Endorsements() {
   const locked = business.verificationLevel === CLAIMED;
   // Verification beats billing, matching the server's check order in
   // POST /endorsements: `locked` (L1, not yet SSM-verified) still wins below and
-  // shows "Endorsing unlocks after SSM verification", because that is free
+  // shows "Endorsing unlocks after ABRI verification", because that is free
   // and is genuinely the next step. Only a verified member gets pitched.
   const endorsementGate = useUpgradeGate("giveEndorsement");
 
@@ -212,7 +212,7 @@ function Endorsements() {
         </div>
 
         {locked ? (
-          <div className="text-sm text-muted-foreground">Endorsing unlocks after SSM verification.</div>
+          <div className="text-sm text-muted-foreground">Endorsing unlocks after ABRI verification.</div>
         ) : (
           <>
             {/* The search picker lives inside EndorseDialog, so gating the
@@ -230,7 +230,7 @@ function Endorsements() {
       </div>
 
       {/* Hidden for an L1 member. The header beside it already says
-          "Endorsing unlocks after SSM verification", and a ladder they cannot
+          "Endorsing unlocks after ABRI verification", and a ladder they cannot
           step onto yet is noise above a screen of locked panels. */}
       {!locked && (
         <EndorsementStanding
@@ -263,7 +263,7 @@ function Endorsements() {
             <div className="md:col-span-2">
               <LockedFeature
                 title="Endorsement requests locked"
-                description="Endorsements waiting on you — and revisions you owe — will appear here once your SSM verification is complete."
+                description="Endorsements waiting on you — and revisions you owe — will appear here once your ABRI verification is complete."
               />
             </div>
           ) : loading ? (
@@ -314,7 +314,7 @@ function Endorsements() {
             <div className="md:col-span-2">
               <LockedFeature
                 title="Endorsements locked"
-                description="Endorsements you receive will appear here once your SSM verification is complete."
+                description="Endorsements you receive will appear here once your ABRI verification is complete."
               />
             </div>
           ) : loading ? (
@@ -333,7 +333,7 @@ function Endorsements() {
             <div className="md:col-span-2">
               <LockedFeature
                 title="Endorsing locked"
-                description="You can endorse other businesses once your SSM verification is complete."
+                description="You can endorse other businesses once your ABRI verification is complete."
               />
             </div>
           ) : loading ? (

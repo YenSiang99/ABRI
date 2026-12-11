@@ -57,6 +57,7 @@ const METHOD_LABELS = {
   "domain-auto": "Domain-verified",
   "email-match": "Listing email",
   "email-code": "Email code",
+  "email-confirmed": "Email confirmed",
 };
 
 // A pending claim that matched the listing at submit (Account.claimMatch). It
@@ -227,7 +228,7 @@ function MembershipTierFields({ business, onSetMembershipTier }) {
             disabled={membershipTier === "free"}
             onChange={(e) => setPaid(e.target.checked)}
           />
-          Paid — a year from SSM verification
+          Paid — a year from ABRI verification
         </label>
         <Button size="sm" disabled={!dirty || saving} onClick={handleSave}>
           {saving ? "Saving…" : paid ? "Record payment" : "Save tier"}
@@ -236,7 +237,7 @@ function MembershipTierFields({ business, onSetMembershipTier }) {
       {business.pendingMembershipTier && (
         <p className="mt-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
           Paid for {membershipTierLabel[business.pendingMembershipTier] ?? business.pendingMembershipTier}
-          {" "}— starts when SSM is verified. Refund it if verification fails.
+          {" "}— starts when the business is ABRI Verified. Refund it if verification fails.
         </p>
       )}
       <p className="mt-1.5 text-[11.5px] text-muted-foreground">
@@ -278,10 +279,10 @@ function ReviewTimeline({
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {/* One review (ABRI-launch-access-plan.md step 3): with an SSM
                 number on the claim, approving it says the number checked out
-                too, and the business lands on SSM-Verified. A number that
+                too, and the business lands on ABRI Verified. A number that
                 doesn't check out is a reason to deny the claim. */}
             <Button size="sm" onClick={() => onApprove(account.id)}>
-              {account.claimSsm ? "Approve claim + SSM" : "Approve claim"}
+              {account.claimSsm ? "Approve claim + verify" : "Approve claim"}
             </Button>
             {/* For a claimant our email can't reach (a company filter
                 bouncing it): approve and confirm their email in one go, so
@@ -329,12 +330,12 @@ function ReviewTimeline({
       </BreadcrumbStep>
 
       <BreadcrumbStep
-        label="SSM-Verified"
+        label="ABRI Verified"
         sublabel={
           ssmStatus === "locked"
             ? "Waiting on claim"
             : ssmStatus === "current"
-              ? "Pending SSM check"
+              ? "Pending verification"
               : "Verified"
         }
         status={ssmStatus}
@@ -342,13 +343,13 @@ function ReviewTimeline({
         {ssmStatus === "current" && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={() => onVerifySsm(business.id)}>
-              Mark as SSM-Verified
+              Mark as ABRI Verified
             </Button>
           </div>
         )}
         {ssmStatus === "done" && (
           <UndoAction onClick={() => onRevokeSsm(business.id)}>
-            Remove SSM verification
+            Remove ABRI verification
           </UndoAction>
         )}
       </BreadcrumbStep>
@@ -395,7 +396,7 @@ function claimQueue(account, business) {
 
 const STAGE_LABEL = {
   pendingClaim: "Claim pending",
-  pendingSsm: "SSM pending",
+  pendingSsm: "Verification pending",
   verified: "Verified",
 };
 
@@ -625,12 +626,12 @@ function AdminReview() {
         Claim &amp; verification review
       </h1>
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-        Claimants can log in while they wait, but own nothing until approved. One review covers
-        the claim and its SSM number: approving lands the business on SSM-Verified, and a number
-        that doesn't check out is a reason to deny. Claims approved by an email code arrive in the
-        SSM queue instead. Removing an approved claim reverts the listing to unclaimed. A claim
-        tagged &ldquo;Domain matches&rdquo; approves itself once the claimant confirms their email;
-        if our email can&rsquo;t reach them, approve it here with &ldquo;Approve + let them log in&rdquo;.
+        A claim approves itself when the claimant confirms their email, so the claims waiting here
+        are ones whose confirmation hasn&rsquo;t been clicked yet (or claims from before 11 Dec 2026).
+        If our email can&rsquo;t reach them, approve it here with &ldquo;Approve + let them log in&rdquo;.
+        Approving a claim that has a registration number also lands the business on ABRI Verified;
+        self-approved claims arrive in the verification queue instead. Removing an approved claim
+        reverts the listing to unclaimed.
       </p>
       <FoundingSettings />
       {allClaims.length === 0 ? (
@@ -653,7 +654,7 @@ function AdminReview() {
                 Pending claim ({queues.pendingClaim.length})
               </TabsTrigger>
               <TabsTrigger value="pendingSsm">
-                Pending SSM ({queues.pendingSsm.length})
+                Pending verification ({queues.pendingSsm.length})
               </TabsTrigger>
               <TabsTrigger value="verified">Verified ({queues.verified.length})</TabsTrigger>
             </TabsList>

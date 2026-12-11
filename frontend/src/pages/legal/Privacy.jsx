@@ -57,8 +57,8 @@ function Privacy() {
         <li>your name, email address, phone number and role in the business;</li>
         <li>a password, which we store only in a scrambled (hashed) form we cannot read back;</li>
         <li>
-          the business you claim and the SSM registration number you give us, which we check
-          against the SSM register;
+          the business you claim, the SSM registration number you give us and the documents you
+          upload, which our team reviews to verify the business;
         </li>
         <li>anything you add to your business profile.</li>
       </ul>

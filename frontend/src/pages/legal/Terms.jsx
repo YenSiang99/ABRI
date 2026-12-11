@@ -33,12 +33,12 @@ function Terms() {
       <h2>3. Claims and verification</h2>
       <ul>
         <li>
-          We review claims. We may approve a claim when the business confirms it by a code sent
-          to the email address on its listing, or after our own review.
+          A claim is approved once you confirm your email address. Claiming a listing does not
+          make it ABRI Verified; that needs our own review.
         </li>
         <li>
-          &ldquo;SSM-Verified&rdquo; means we checked the registration number against the SSM
-          register. It is earned, never sold.
+          &ldquo;ABRI Verified&rdquo; means our team reviewed the documents the business sent and
+          did its own research to confirm the business is real. It is earned, never sold.
         </li>
         <li>
           We may reject a claim, or later remove a claim or a verification, if the information
@@ -63,7 +63,7 @@ function Terms() {
           founding discount.
         </li>
         <li>
-          <b>Paid plans</b> run for a year. If you pay before your SSM registration is verified,
+          <b>Paid plans</b> run for a year. If you pay before your business is ABRI Verified,
           your year starts on the day it is verified.
         </li>
         <li>

@@ -72,7 +72,7 @@ function Footer() {
           <div className="flex flex-wrap items-center gap-6">
             <span className="flex items-center gap-2">
               <VerificationIcon mark="verified" size="small" />
-              Verified against SSM records
+              Every business checked by the ABRI team
             </span>
             <Link to="/privacy" className="font-semibold text-white hover:text-yellow">
               Privacy

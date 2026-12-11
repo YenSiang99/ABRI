@@ -159,7 +159,7 @@ function Directory() {
       </h1>
       <p className="mt-2 max-w-[36rem] text-[15px] text-grey-600 dark:text-muted-foreground">
         Browse businesses seeded from public registry data, claimed by their
-        owners, and SSM-verified.
+        owners, and ABRI Verified.
       </p>
 
       <div className="relative mt-8 max-w-md">

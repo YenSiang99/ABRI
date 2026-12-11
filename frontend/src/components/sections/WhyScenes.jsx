@@ -41,7 +41,7 @@ function Profile({ meta = "Roaster · Penang" }) {
   );
 }
 
-// ---- 01 Get verified: the owner sends the SSM document from the profile,
+// ---- 01 Get verified: the owner sends their documents from the profile,
 // and the badge turns from "Claimed" to "ABRI Verified".
 const verify = {
   Screen: () => (
@@ -65,7 +65,7 @@ const verify = {
         <span className="ws-tap v-tap" />
       </div>
       <div className="ws-sheet v-sheet">
-        <b>Upload your SSM document</b>
+        <b>Upload your documents</b>
         <div className="ws-doc">
           <FileText className="size-4" />
           <span>SSM e-Info.pdf</span>
@@ -91,8 +91,8 @@ const verify = {
           <Check className="size-3.5" strokeWidth={3} />
         </span>
         <div>
-          <b>SSM record matched</b>
-          <small>Registered · Active</small>
+          <b>Checked by ABRI</b>
+          <small>Documents · Research done</small>
         </div>
       </div>
     </>

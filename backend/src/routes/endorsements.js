@@ -97,7 +97,7 @@ router.post(
     const fromBusiness = await loadOwnBusiness(req);
 
     if (!ENDORSABLE_VERIFICATION_LEVELS.has(fromBusiness.verificationLevel)) {
-      fail(403, "Your business must be SSM-verified before you can endorse.");
+      fail(403, "Your business must be ABRI Verified before you can endorse.");
     }
 
     // Before the cap, not folded into it. Free's cap is 0, so the count
@@ -136,7 +136,7 @@ router.post(
     const toBusiness = await prisma.business.findUnique({ where: { id: toBusinessId } });
     if (!toBusiness) fail(404, "Business not found.");
     if (!ENDORSABLE_VERIFICATION_LEVELS.has(toBusiness.verificationLevel)) {
-      fail(400, "This business isn't SSM-verified yet.");
+      fail(400, "This business isn't ABRI Verified yet.");
     }
 
     // Required: it's the body of the endorsement's first EndorsementRevision, which is

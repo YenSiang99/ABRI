@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
 
-import { fetchBusinesses, fetchBusiness, sendSignupClaimCode, verifySignupClaimCode } from "@/lib/api/businesses";
+import { fetchBusinesses, fetchBusiness } from "@/lib/api/businesses";
 import { resolveCard } from "@/lib/api/cards";
-import { CodeClaim } from "@/components/app/CodeClaim";
 import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
 import { matchesBusinessDomain } from "@/lib/domainVerification";
 import { useAuth } from "@/context/AuthContext";
@@ -59,17 +58,9 @@ function Register() {
 
   const [step, setStep] = useState("search");
   const [submittedName, setSubmittedName] = useState("");
-  // Set when the claimant's email matched the business's domain
-  // ("domain-auto") or is the listing's own email ("email-match"): the
-  // confirm link they're sent approves the claim on its own. null otherwise.
-  const [instantClaim, setInstantClaim] = useState(null);
-  // The admin path's confirm-email link, only in local dev (no mail
-  // provider) — the same simulated-inbox affordance the domain path has.
+  // The confirm-email link, only in local dev (no mail provider): the
+  // simulated-inbox affordance on the "check your email" screen.
   const [confirmToken, setConfirmToken] = useState(null);
-  // Admin path only, when the listing has an inbox of its own: the masked
-  // address and the handle that lets the submitted screen send it a code
-  // before they've logged in. null otherwise.
-  const [codeClaim, setCodeClaim] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(baseForm);
   const [errors, setErrors] = useState({});
@@ -201,10 +192,8 @@ function Register() {
       setErrors({ submit: result.error });
       return;
     }
-    setInstantClaim(result.requiresAdminApproval ? null : result.verificationMethod);
     setSubmittedName(form.businessName);
     setConfirmToken(result.token ?? null);
-    setCodeClaim(result.codeEmail && result.claimHandle ? { codeEmail: result.codeEmail, claimHandle: result.claimHandle } : null);
     setStep("submitted");
   }
 
@@ -265,8 +254,6 @@ function Register() {
             email={form.repEmail}
             connectBusinessName={connectBusinessInfo?.name}
             confirmToken={confirmToken}
-            instant={instantClaim}
-            codeClaim={codeClaim}
           />
         )}
       </div>
@@ -386,7 +373,7 @@ function DetailsStep({ form, errors, onChange, onSubmit }) {
       <p className="mt-2 text-[14px] text-grey-600 dark:text-muted-foreground">
         {form.businessId
           ? "Confirm your business details below."
-          : "Tell us about your business. We'll verify these details against SSM records."}
+          : "Tell us about your business. Our team will check these details."}
       </p>
 
       <div className="mt-6 flex flex-col gap-4">
@@ -450,9 +437,9 @@ function DetailsStep({ form, errors, onChange, onSubmit }) {
           />
           {errors.regNumber && <p className={errorClass}>{errors.regNumber}</p>}
           <p className="mt-1 text-[12.5px] text-grey-500 dark:text-muted-foreground">
-            The new 12-digit number or the old one (e.g. 1234567-A). An admin
-            checks it against SSM records — it's how we know the business is
-            yours.
+            The new 12-digit number or the old one (e.g. 1234567-A). Our team
+            uses it, with your documents, to check that the business is real
+            and yours.
           </p>
         </div>
       </div>
@@ -572,11 +559,9 @@ function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
   );
 }
 
-function SubmittedStep({ businessName, email, connectBusinessName, confirmToken, instant, codeClaim }) {
-  // A right listing-email code logs them in as the owner; Register's
-  // logged-in redirect then takes them to /app.
-  const { applySession } = useAuth();
-
+// Opening the link confirms the email and approves the claim (since 11 Dec
+// 2026 no match with the listing is needed); ABRI Verified comes after, by hand.
+function SubmittedStep({ businessName, email, connectBusinessName, confirmToken }) {
   return (
     <div>
       <span className="text-[11px] font-bold tracking-[0.14em] text-grey-500 uppercase dark:text-muted-foreground">
@@ -587,8 +572,7 @@ function SubmittedStep({ businessName, email, connectBusinessName, confirmToken,
       </h1>
       <p className="mt-2 text-[14px] text-grey-600 dark:text-muted-foreground">
         We've sent a link to <strong>{email || "your email"}</strong>. Open it to confirm
-        your email and log in — you can browse the directory and see every listing's
-        details straight away.
+        your email and log in.
       </p>
       <MissingEmailHelp className="mt-3">
         <p className="mt-2">
@@ -596,32 +580,11 @@ function SubmittedStep({ businessName, email, connectBusinessName, confirmToken,
           this email and your password.
         </p>
       </MissingEmailHelp>
-      {instant ? (
-        <p className="mt-2 text-[14px] text-grey-600 dark:text-muted-foreground">
-          {instant === "email-match"
-            ? <>Your email is the one listed for {businessName || "this business"}, so opening the
-              link also approves your claim.</>
-            : <>Your email matches {businessName || "this business"}&rsquo;s website, so opening the
-              link also approves your claim.</>} We then check your SSM registration number, usually
-          within a couple of business days.
-        </p>
-      ) : (
-        <>
-          <p className="mt-2 text-[14px] text-grey-600 dark:text-muted-foreground">
-            Your claim for {businessName || "this business"} is with the ABRI team, who check it
-            against your SSM registration, usually within 1–3 business days. We&rsquo;ll email you
-            when it&rsquo;s decided.
-          </p>
-          {codeClaim && (
-            <CodeClaim
-              codeEmail={codeClaim.codeEmail}
-              send={() => sendSignupClaimCode(codeClaim.claimHandle)}
-              verify={(code) => verifySignupClaimCode(codeClaim.claimHandle, code).then(applySession)}
-              footnote="Can't reach that inbox? No problem — the admin review carries on either way, and you can still send a code once you've logged in."
-            />
-          )}
-        </>
-      )}
+      <p className="mt-2 text-[14px] text-grey-600 dark:text-muted-foreground">
+        Opening the link also makes you the owner of {businessName || "this business"} on ABRI.
+        To get the ABRI Verified badge, send us your registration documents from your dashboard
+        and our team will check your business, usually within a couple of business days.
+      </p>
       {confirmToken && (
         <div className="mt-4 rounded-md border border-grey-200 bg-surface-2 p-4 dark:border-border dark:bg-muted">
           <p className="text-[12.5px] font-bold text-ink dark:text-foreground">
@@ -690,8 +653,8 @@ function VerifyStep({ form, errors, domainMatch, submitting, connectBusinessName
           </li>
         )}
         <li>
-          We check your SSM registration number ({form.regNumber || "the one you gave"}) against the
-          SSM register before your business shows as SSM-Verified.
+          Our team checks your registration number ({form.regNumber || "the one you gave"}) and does
+          its own research on your business before it shows as ABRI Verified.
         </li>
         {connectBusinessName && (
           <li>You&rsquo;ll be connected with {connectBusinessName} once your claim is approved.</li>

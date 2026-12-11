@@ -66,7 +66,7 @@ const MEMBERSHIP_TIER_FEATURES = [
   // way to it. A Free business whose SSM number checks out is SSM-Verified
   // like anyone else (lib/businessClaim.js verifyBusinessSsm reads no plan).
   {
-    label: "SSM-verified badge, once we've checked your registration",
+    label: "ABRI Verified badge, once our team has checked your business",
     free: true,
     plus: true,
     pro: true,

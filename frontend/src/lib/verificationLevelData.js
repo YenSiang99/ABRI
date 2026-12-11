@@ -29,15 +29,15 @@ function buildVerificationLevelData(account, business) {
     {
       verificationLevel: VERIFICATION_LEVELS[2],
       blurb: ssmDone
-        ? "SSM records cross-checked against your registration."
+        ? "Our team reviewed your documents and researched your business."
         : business.ssm
           ? "Pending manual review by the ABRI team — usually within a couple of business days."
-          : "Submit your SSM registration number and the ABRI team checks it against the register.",
+          : "Send your registration number and documents, and the ABRI team checks your business by hand.",
       steps: [
-        { id: "ssm", label: "SSM entity match", done: ssmDone },
-        { id: "director", label: "Director-name match", done: ssmDone },
+        { id: "ssm", label: "Documents reviewed", done: ssmDone },
+        { id: "director", label: "Business checked by our team", done: ssmDone },
       ],
-      unlocks: "SSM-Verified badge · eligible to give and receive endorsements · NFC card unlocked.",
+      unlocks: "ABRI Verified badge · eligible to give and receive endorsements · NFC card unlocked.",
     },
     {
       verificationLevel: VERIFICATION_LEVELS[3],

@@ -44,8 +44,8 @@ const VERIFICATION_LEVEL_ICON = {
 };
 const VERIFICATION_LEVEL_SUBTITLE = {
   L0: "Not yet claimed by an owner",
-  L1: "Owner confirmed, pending SSM check",
-  L2: "Matched against official SSM records",
+  L1: "Owner confirmed, pending ABRI verification",
+  L2: "Checked by the ABRI team: documents reviewed and the business researched",
   L3: "Representative identity verified",
   L4: "Proven transaction history",
 };

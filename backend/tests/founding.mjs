@@ -57,8 +57,10 @@ const day = 24 * 60 * 60 * 1000;
 const inDays = (n) => new Date(Date.now() + n * day).toISOString();
 const setFounding = (body) => admin("/admin/settings/founding", { method: "PUT", body });
 
-// Claims a new business by the admin path and approves it. Returns the
-// owner's client and the business id.
+// Claims a new business and has the admin approve it before the claimant
+// opens their link (an approval with a number lands on L2, ABRI Verified),
+// confirming their email with it. Returns the owner's client and the
+// business id.
 async function founder(n) {
   let r = await anon("/businesses/claim", { method: "POST", body: {
     businessName: `E2E Founding ${n}`, category: "Law", location: "Petaling Jaya", ssm: `20240100090${n}`,
@@ -66,9 +68,8 @@ async function founder(n) {
   } });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const businessId = r.data.business.id;
-  assert.equal((await anon(`/auth/verify-claim/${r.data.token}`, { method: "POST" })).status, 200);
   const account = await db.account.findUnique({ where: { email: `${P}founding-${n}@e2e.test` } });
-  r = await admin(`/admin/claims/${account.id}/approve`, { method: "POST" });
+  r = await admin(`/admin/claims/${account.id}/approve`, { method: "POST", body: { confirmEmail: true } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   return { as: await login(`${P}founding-${n}@e2e.test`), businessId };
 }

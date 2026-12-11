@@ -1000,7 +1000,7 @@ function Profile() {
             </div>
             <div className="mt-1 text-sm text-foreground">
               {locked
-                ? "Unlocks after SSM verification"
+                ? "Unlocks after ABRI verification"
                 : `${business.endorsementCount} peers`}
             </div>
           </div>
@@ -1103,7 +1103,7 @@ function Profile() {
             <div className="md:col-span-2">
               <LockedFeature
                 title="Endorsements locked"
-                description="Endorsements you receive will appear here once your SSM verification is complete."
+                description="Endorsements you receive will appear here once your ABRI verification is complete."
               />
             </div>
           ) : business.endorsementCount > 0 ? (
@@ -1128,7 +1128,7 @@ function Profile() {
           {locked ? (
             <LockedFeature
               title="NFC card locked"
-              description="Your physical trust token unlocks once your SSM verification is complete."
+              description="Your physical trust token unlocks once your ABRI verification is complete."
             />
           ) : (
             <div className="rounded-3xl border border-border bg-card p-6">

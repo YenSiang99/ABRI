@@ -142,7 +142,7 @@ const ADMIN_ITEMS = [
   // A third queue, and the one that makes L2 real: until it existed an
   // admin granted SSM-Verified from the claims screen with no number in front
   // of them. See pages/admin/AdminSsmReviews.jsx.
-  { title: "SSM review", url: "/app/admin/ssm-reviews", icon: ShieldCheck },
+  { title: "Verification review", url: "/app/admin/ssm-reviews", icon: ShieldCheck },
   // Add, edit and delete listings by hand, for setting up claim tests.
   { title: "Businesses", url: "/app/admin/businesses", icon: Building2 },
   // Delete stuck or unwanted accounts so the email can sign up again.
@@ -431,7 +431,7 @@ function SidebarNav({
                 alongside the verification level shown directly above it.
                 Both chips stay muted for the same reason: the yellow this
                 first used is VerificationIcon's "verified" colour, which one
-                line under "SSM-Verified" read as a second trust mark.
+                line under "ABRI Verified" read as a second trust mark.
 
                 The Aug 2026 rename made the shapes matter MORE, not less.
                 Two of the three axes are now both called levels, so the

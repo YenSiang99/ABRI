@@ -147,13 +147,14 @@ assert.equal(r.data.businesses[0].claimants[0].claimStatus, "approved");
 ok("the table shows who claimed it");
 
 // ─────────────────────────────────────────────────────────────────────────
-console.log("\n6. A claim whose email does not match waits for an admin");
+console.log("\n6. A claim whose email does not match waits only on its link");
 r = await claim(`${P}adminbiz-gmail@gmail.com`, other.id);
 assert.equal(r.status, 201, JSON.stringify(r.data));
-assert.equal(r.data.requiresAdminApproval, true);
+assert.equal(r.data.requiresAdminApproval, undefined, "no admin wait since 11 Dec 2026");
+assert.equal(r.data.verificationMethod, "email-confirmed");
 const acct = await db.account.findUnique({ where: { email: `${P}adminbiz-gmail@gmail.com` } });
-assert.equal(acct.claimStatus, "pending");
-ok("non-matching email: pending, needs an admin");
+assert.equal(acct.claimStatus, "pending", "pending until the link is opened");
+ok("non-matching email: pending until confirmed, no admin needed");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n7. Delete");

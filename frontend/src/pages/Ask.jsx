@@ -17,7 +17,7 @@ const DAILY_LIMIT = 10;
 const SUGGESTIONS = [
   "What is ABRI?",
   "How do I claim my business?",
-  "Can I pay for the SSM-Verified badge?",
+  "Can I pay for the ABRI Verified badge?",
   "What do the paid plans include?",
 ];
 

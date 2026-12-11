@@ -300,7 +300,7 @@ router.post(
       return res
         .status(400)
         .json({
-          error: "Business must be claimed (T1) before SSM verification.",
+          error: "Business must be claimed (T1) before ABRI verification.",
         });
     }
     // The announcement, the member's notice and the watchers' alerts all live
@@ -402,7 +402,7 @@ router.post(
     if (!business || business.verificationLevel !== SSM_VERIFIED) {
       return res
         .status(400)
-        .json({ error: "Business isn't currently SSM-verified." });
+        .json({ error: "Business isn't currently ABRI Verified." });
     }
     const updated = await prisma.business.update({
       where: { id: business.id },
