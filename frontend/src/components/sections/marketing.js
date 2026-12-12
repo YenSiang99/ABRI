@@ -8,6 +8,10 @@
 // on a phone, as the draft's .container-shell.
 const CONTAINER = "mx-auto w-full max-w-[1296px] px-5 sm:px-6 lg:px-12";
 
+// The wider page of "ABRI Website – Light BG" (Dec 2026): 1520px of content
+// at 1920, 100px either side.
+const WIDE = "mx-auto w-full max-w-[1720px] px-5 sm:px-8 lg:px-[60px] 2xl:px-[100px]";
+
 // Every section carries its own top and bottom padding, as in the draft.
 const SECTION_Y = "py-10 md:py-[72px]";
 const SECTION_HEAD = "mb-8";
@@ -57,6 +61,7 @@ const TEXT_LINK =
 
 export {
   CONTAINER,
+  WIDE,
   SECTION_Y,
   SECTION_HEAD,
   EYEBROW,

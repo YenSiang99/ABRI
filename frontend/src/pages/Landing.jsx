@@ -1,20 +1,22 @@
-import { Hero } from "@/components/sections/Hero";
-import { HowItWorks } from "@/components/sections/HowItWorks";
-import { OpportunityHub } from "@/components/sections/OpportunityHub";
-import { Pricing } from "@/components/sections/Pricing";
-import { FinalCta } from "@/components/sections/FinalCta";
+import { HomeHero } from "@/components/sections/HomeHero";
+import { WhyAbri } from "@/components/sections/WhyAbri";
+import { HomeOpportunities } from "@/components/sections/HomeOpportunities";
+import { HomePricing } from "@/components/sections/HomePricing";
+import { HomeCta } from "@/components/sections/HomeCta";
 
-// Order after Homepage v6, with a hero sized as blinq.me's (video running past
-// the first screen on a desktop), v5's floating cards on the video and a
-// moving row of ABRI's numbers and industries under the hero search.
+// "ABRI Website – Light BG" (R1, Dec 2026) in the landing palette: rounded
+// panels stacked on black, each overlapping the one before. The black behind
+// them is what shows at the corners, under the nav bar and above the footer.
+// The previous homepage's sections (Hero, HowItWorks, OpportunityHub,
+// Pricing, FinalCta) are kept in components/sections/.
 function Landing() {
   return (
-    <div className="overflow-x-clip">
-      <Hero />
-      <HowItWorks />
-      <OpportunityHub />
-      <Pricing />
-      <FinalCta />
+    <div className="overflow-x-clip bg-black">
+      <HomeHero />
+      <WhyAbri />
+      <HomeOpportunities />
+      <HomePricing />
+      <HomeCta />
     </div>
   );
 }

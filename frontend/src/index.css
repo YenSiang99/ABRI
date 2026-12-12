@@ -38,6 +38,9 @@
   --color-yellow-hi: var(--yellow-hi);
   --color-yellow-soft: var(--yellow-soft);
   --color-yellow-ink: var(--yellow-ink);
+  --color-gold-wash: var(--gold-wash);
+  --color-gold-text: var(--gold-text);
+  --color-verified: var(--verified);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
 
@@ -96,21 +99,30 @@
   --white: #ffffff;
   /* Warm cream, shared with the member app since the 28 Sep 2026 theme
      unification (it was #f8f7f4). */
-  --surface: oklch(0.985 0.008 90);
-  --surface-2: #f1f0ec;
+  --surface: #fbf9f5;
+  --surface-2: #f3f1ec;
   --grey-100: #eceae5;
-  --grey-200: #e2dfd9;
+  --grey-200: #e6e3db;
   --grey-300: #d2cfc8;
   --grey-400: #b1ada4;
   --grey-500: #8b877e;
-  --grey-600: #6c685f;
+  --grey-600: #5e5d59;
   --grey-700: #4b4842;
-  /* Gold, its hover and its tint, from the homepage v2 draft (Nov 2026;
-     were #f4b400 / #ffc21f / #fdf3d4). */
-  --yellow: #fbbf24;
-  --yellow-hi: #f59e0b;
-  --yellow-soft: #fef3c7;
-  --yellow-ink: #3a2c00;
+  /* Gold and its tint are the "ABRI Website – Light BG" design's own
+     (#ffd000 / #fff0bd, 12 Dec 2026, the owner's call to follow the design
+     exactly). The rest is the ABRI landing palette (design system, Dec 2026). Gold is a FILL:
+     as text on a light ground it is 1.5:1, so gold-coloured text uses
+     --gold-text. Text on gold is always ink (12:1). Green means ABRI
+     Verified and nothing else, always with the check and the method. No
+     blue: the core stays gold, black and cream. (Gold was #fbbf24, cream
+     oklch(0.985 0.008 90), Nov 2026.) */
+  --yellow: #ffd000;
+  --yellow-hi: #f2c400;
+  --yellow-soft: #fff0bd;
+  --yellow-ink: #141413;
+  --gold-wash: #fffbea;
+  --gold-text: #7a5a00;
+  --verified: #1e7f4f;
   --danger: #dc2626;
   --danger-soft: #fdecea;
 
@@ -151,6 +163,9 @@
 
 .dark {
   --background: var(--ink);
+  --gold-text: var(--yellow);
+  --gold-wash: #221f15;
+  --verified: #4cc38a;
   --foreground: var(--surface);
   --card: #1d1c19;
   --card-foreground: var(--surface);
@@ -327,6 +342,23 @@
     filter: blur(0);
   }
 }
+/* The pulse on the Live map's current node (LiveMapCard.jsx). */
+@keyframes abri-ribbon-drift {
+  from { transform: translate(0, 0) rotate(0deg); }
+  to { transform: translate(-24px, 14px) rotate(-1.2deg); }
+}
+
+@keyframes abri-live-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
 @keyframes abri-fade-in {
   from {
     opacity: 0;
