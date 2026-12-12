@@ -127,11 +127,13 @@ router.get("/share/business/:id", asyncHandler(async (req, res) => {
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:url" content="${escapeHtml(canonical)}">
-  <meta property="og:image" content="${escapeHtml(`${origin}/social-share.jpg`)}">
+  <meta property="og:image" content="${escapeHtml(`${origin}/social-card.jpg`)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
-  <meta name="twitter:image" content="${escapeHtml(`${origin}/social-share.jpg`)}">
+  <meta name="twitter:image" content="${escapeHtml(`${origin}/social-card.jpg`)}">
   <script type="application/ld+json">${jsonForHtml(schema)}</script>
 </head>
 <body>

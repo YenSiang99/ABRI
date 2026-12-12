@@ -2,7 +2,9 @@ import { useEffect } from "react";
 
 import { SITE_ORIGIN } from "@/lib/site";
 
-const DEFAULT_IMAGE = `${SITE_ORIGIN}/social-share.jpg`;
+// 1200x630 link-preview card (hero headline over the silk ribbon), shown by
+// WhatsApp, LinkedIn, Facebook etc. when someone shares an ABRI link.
+const DEFAULT_IMAGE = `${SITE_ORIGIN}/social-card.jpg`;
 
 function absoluteUrl(value) {
   if (!value) return SITE_ORIGIN;
@@ -42,7 +44,7 @@ function Seo({
   description,
   path,
   image = DEFAULT_IMAGE,
-  imageAlt = "ABRI verified business network",
+  imageAlt = "ABRI: Do business with people you can trust",
   type = "website",
   noindex = false,
   prev,
