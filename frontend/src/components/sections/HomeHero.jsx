@@ -4,7 +4,6 @@ import { CircleCheck, Search } from "lucide-react";
 
 import handshake from "@/assets/home/light/handshake.jpg";
 import { LiveMapCard } from "@/components/sections/LiveMapCard";
-import { HeroFacts } from "@/components/sections/HeroFacts";
 import { HeroWave } from "@/components/sections/HeroWave";
 import { cn } from "@/lib/utils";
 
@@ -12,9 +11,9 @@ import { cn } from "@/lib/utils";
 //  1. the hero, a cream section square to the black bar,
 //     headline and search on the left and the Live card on the right;
 //  2. in the same cream section (no separate panel, at the owner's request,
-//     12 Dec 2026): the facts row under the hero (HeroFacts: live listings
-//     count, Malaysia's MSMEs, checked by our team, free to claim), then the
-//     handshake photo. The design's black logo band was dropped.
+//     12 Dec 2026): the handshake photo. The design's black logo band was
+//     dropped, and so was the facts row (listings count, MSMEs, ...) that
+//     sat above the photo, at the owner's request the same day.
 //
 // "YOU CAN TRUST." is solid violet, the ribbon's colour. (A gradient
 // clipped to text read as template-made. The big tinted badge box above it
@@ -118,7 +117,6 @@ function HomeHero() {
 
         <div className="px-[17px] min-[480px]:px-[calc(var(--hr)*2)] min-[992px]:px-[calc(var(--hr)*8)]">
           <div className="mx-auto w-full max-w-[calc(var(--hr)*104)]">
-            <HeroFacts className="mb-7 min-[480px]:mb-[calc(var(--hr)*3)]" />
             <img
               src={handshake}
               alt="Two business owners shaking hands in a lounge overlooking Kuala Lumpur"
