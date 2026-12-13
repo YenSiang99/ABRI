@@ -66,7 +66,7 @@ function HomeHero() {
       <section
         style={HR}
         className={cn(
-          "relative bg-background pb-24 min-[480px]:pb-[calc(var(--hr)*11)]",
+          "relative bg-background pb-14 min-[480px]:pb-[calc(var(--hr)*6)]",
         )}
       >
         {/* The top block: headline, search and Live card. The ribbon is kept

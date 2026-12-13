@@ -397,3 +397,10 @@
     transform: translateY(-14px) scale(0.96);
   }
 }
+
+/* Logo strip (LogoStrip.jsx): the row holds three copies, so moving it by
+   a third of its width loops without a seam. */
+@keyframes abri-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-33.3333%); }
+}
