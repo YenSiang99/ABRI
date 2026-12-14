@@ -9,6 +9,7 @@ import {
 } from "./portfolio.js";
 import { verificationTimelineFor } from "./verificationTimeline.js";
 import { claimCodeTarget, maskEmail } from "./claimCode.js";
+import { ownerCompleteness } from "./profileCompleteness.js";
 
 // Shapes a Business row (with its endorsementsReceived relation loaded) into what
 // the frontend expects: endorsementCount/endorsementLevel derived at read time (never
@@ -155,12 +156,22 @@ function ssmIsPublic(business) {
   return ENDORSABLE_VERIFICATION_LEVELS.has(business.verificationLevel);
 }
 
+// The route that streams a business's logo, or null. Versioned by when the
+// logo last changed, so a replaced one isn't served from a stale cache.
+function logoUrlFor(business) {
+  if (!business.logoKey || !business.id) return null;
+  const v = business.logoCheckedAt ? new Date(business.logoCheckedAt).getTime().toString(36) : "1";
+  return `/businesses/${encodeURIComponent(business.id)}/logo?v=${v}`;
+}
+
 function publicBusinessView(business, { showContact = false } = {}) {
   const view = {};
   for (const key of PUBLIC_BUSINESS_FIELDS) {
     if (key in business) view[key] = business[key];
   }
   if (ssmIsPublic(business)) view.ssm = business.ssm;
+  const logoUrl = logoUrlFor(business);
+  if (logoUrl) view.logoUrl = logoUrl;
   if (showContact) {
     // Named here rather than spread from the raw row, so the contact group
     // is as explicit as everything else above it.
@@ -187,6 +198,7 @@ function serializeBusiness(business) {
   const endorsementsGivenPublished = (endorsementsGiven ?? []).filter((v) => v.status === "published").length;
   return {
     ...rest,
+    logoUrl: logoUrlFor(business),
     endorsementCount,
     endorsementLevel: endorsementLevelFor({ received: endorsementCount, given: endorsementsGivenPublished }),
     // Who this business already has an endorsement OUT to, and where it stands.
@@ -302,6 +314,9 @@ async function loadAccountView(accountId) {
     account: serializeAccount(accountFields),
     business: {
       ...serializeBusiness(business),
+      // The owner's own percentage and what's missing. The directory sorts
+      // on the same score, but the weights never leave the server.
+      profileCompleteness: ownerCompleteness(business),
       entries: portfolioRows.map((e) => serializePortfolioEntry(e, business.id)),
       portfolioSummary,
       verificationTimeline,

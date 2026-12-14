@@ -79,6 +79,12 @@ const SUITES = [
   // Card links and the token a tap needs. Its own e2e-card-* businesses and
   // claimants; clears last run's at its start.
   "cards.mjs",
+  // Post → reply → pick → project → timeline → complete/close. Its own
+  // e2e-opp-* businesses and accounts; clears last run's at its start.
+  "opportunities.mjs",
+  // The logo route and an owner's upload / removal. Its own e2e-logo-*
+  // business; clears last run's at its start.
+  "logos.mjs",
 ];
 
 function run(file) {

@@ -23,7 +23,8 @@ import { loadAccountView } from "../lib/accountView.js";
 import { UNCLAIMED, CLAIMED, SSM_VERIFIED, verificationLevelsAtOrAbove } from "../lib/verificationLevels.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { resolveCard } from "../lib/cards.js";
-import { documentStoreReady, putObject, deleteObject } from "../lib/documentStore.js";
+import { documentStoreReady, putObject, deleteObject, getObjectStream } from "../lib/documentStore.js";
+import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import {
   MAX_DOCUMENT_BYTES,
   DOCUMENT_LIMITS,
@@ -860,6 +861,7 @@ router.get(
         type: e.type,
         actorId: e.actorBusinessId,
         actorName: e.actorBusiness?.name ?? null,
+        opportunityId: e.opportunityId,
         message: messageFor(e.type, e.actorBusiness?.name),
         date: e.createdAt,
         // Sent so the feed can mark which lines are new. Deliberately not
@@ -1538,6 +1540,112 @@ router.post(
     } catch (err) {
       return claimCodeFailure(res, err);
     }
+    res.json(await loadAccountView(req.account.id));
+  }),
+);
+
+// A business's logo. Public, like the listing it sits on. The bucket is
+// private (see lib/documentStore.js), so the bytes come through here rather
+// than from a bucket URL. logoUrl carries a version, so the file can be
+// cached for a long time. The key is read from the row, never from the
+// request, and only the types fetch-logos.mjs accepts are ever stored.
+router.get(
+  "/:id/logo",
+  asyncHandler(async (req, res) => {
+    const business = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { logoKey: true },
+    });
+    const ext = business?.logoKey?.split(".").pop();
+    if (!business?.logoKey || !LOGO_CONTENT_TYPES[ext]) return res.status(404).end();
+
+    let stream;
+    try {
+      stream = await getObjectStream(business.logoKey);
+    } catch {
+      return res.status(404).end();
+    }
+    res.set({
+      "Content-Type": LOGO_CONTENT_TYPES[ext],
+      "Cache-Control": "public, max-age=604800, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+    });
+    stream.on("error", () => res.destroy());
+    stream.pipe(res);
+  }),
+);
+
+// The owner's own logo. Any approved claim, verified or not: a logo is the
+// owner's to set like the description is (an edit, not a trust claim), and it
+// replaces whatever scripts/fetch-logos.mjs found. logoSource "owner" /
+// "owner-removed" tells that script never to touch this row again.
+const OWNER_LOGO_MAX_BYTES = 1024 * 1024;
+const OWNER_LOGO_MIN_PX = 64;
+
+async function ownedBusinessForLogo(req, res) {
+  if (!req.account.businessId || req.account.claimStatus !== "approved") {
+    res.status(403).json({ error: "Claim this business before changing its logo." });
+    return null;
+  }
+  return prisma.business.findUnique({
+    where: { id: req.account.businessId },
+    select: { id: true, logoKey: true, logoSource: true },
+  });
+}
+
+// Only the owner's own earlier upload is deleted. A fetched logo is one file
+// shared by every branch on that website, so it stays for the others.
+async function dropOwnerFile(business) {
+  if (business.logoSource === "owner" && business.logoKey?.startsWith(`logos/owner/${business.id}/`)) {
+    await deleteObject(business.logoKey).catch(() => {});
+  }
+}
+
+router.post(
+  "/me/logo",
+  requireAuth,
+  rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many uploads. Wait a few minutes and try again." }),
+  express.raw({ type: () => true, limit: OWNER_LOGO_MAX_BYTES }),
+  asyncHandler(async (req, res) => {
+    const business = await ownedBusinessForLogo(req, res);
+    if (!business) return;
+    if (!documentStoreReady()) {
+      return res.status(503).json({ error: "Logo upload isn't set up yet. Please try again later." });
+    }
+
+    const buf = Buffer.isBuffer(req.body) ? req.body : null;
+    const info = buf ? inspectImage(buf) : null;
+    if (!info || info.ext === "ico") {
+      return res.status(400).json({ error: "Upload a PNG, JPG, WebP or GIF image." });
+    }
+    if (Math.min(info.w, info.h) < OWNER_LOGO_MIN_PX) {
+      return res.status(400).json({ error: `That image is too small. Use one at least ${OWNER_LOGO_MIN_PX}×${OWNER_LOGO_MIN_PX} pixels.` });
+    }
+
+    const key = `logos/owner/${business.id}/${randomUUID()}.${info.ext}`;
+    await putObject(key, buf, LOGO_CONTENT_TYPES[info.ext]);
+    await dropOwnerFile(business);
+    await prisma.business.update({
+      where: { id: business.id },
+      data: { logoKey: key, logoSource: "owner", logoCheckedAt: new Date() },
+    });
+    res.json(await loadAccountView(req.account.id));
+  }),
+);
+
+router.delete(
+  "/me/logo",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const business = await ownedBusinessForLogo(req, res);
+    if (!business) return;
+    await dropOwnerFile(business);
+    await prisma.business.update({
+      where: { id: business.id },
+      data: { logoKey: null, logoSource: "owner-removed", logoCheckedAt: new Date() },
+    });
     res.json(await loadAccountView(req.account.id));
   }),
 );

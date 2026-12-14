@@ -31,7 +31,8 @@ import { EndorsementBadge } from "@/components/badge/EndorsementBadge";
 import { EndorsementListItem } from "@/components/app/EndorsementListItem";
 import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
-import { updateMyBusiness, fetchBusinesses } from "@/lib/api/businesses";
+import { updateMyBusiness, fetchBusinesses, uploadMyLogo, removeMyLogo } from "@/lib/api/businesses";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 import { updateMe } from "@/lib/api/auth";
 import { proposePortfolioEntry } from "@/lib/api/portfolio";
 import { linkClass } from "@/lib/contactDisplay";
@@ -922,6 +923,127 @@ function ContactEditor({ business, onSaved }) {
   );
 }
 
+// The logo tile, with Change / Remove under it. Whatever was fetched from the
+// business's website is replaced by the owner's upload, and removing it shows
+// initials. Neither is ever overwritten by the fetch script afterwards.
+function LogoEditor({ business, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const inputId = "profile-logo-input";
+
+  async function run(fn, success) {
+    setBusy(true);
+    try {
+      await fn();
+      await onChanged();
+      toast.success(success);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <BusinessLogo
+        business={business}
+        className="flex h-16 w-16 items-center justify-center rounded-2xl bg-foreground text-2xl font-semibold text-background"
+      >
+        {business.name.charAt(0)}
+      </BusinessLogo>
+      <input
+        id={inputId}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="sr-only"
+        disabled={busy}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          if (file.size > 1024 * 1024) {
+            toast.error("That image is over 1 MB. Use a smaller one.");
+            return;
+          }
+          run(() => uploadMyLogo(file), "Logo updated");
+        }}
+      />
+      <label
+        htmlFor={inputId}
+        className="cursor-pointer text-xs font-medium text-foreground underline-offset-4 hover:underline"
+      >
+        {busy ? "Saving…" : business.logoUrl ? "Change logo" : "Add logo"}
+      </label>
+      {business.logoUrl && !busy && (
+        <button
+          type="button"
+          onClick={() => run(removeMyLogo, "Logo removed")}
+          className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+        >
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
+
+// How complete the profile is, and what's still missing. A percentage and a
+// list, never the weights behind it: the server keeps those (backend
+// lib/profileCompleteness.js). Complete profiles also sort higher in the
+// directory, which is the one hint given about why.
+function ProfileCompletenessCard({ completeness }) {
+  if (!completeness) return null;
+  const { percent, missing } = completeness;
+  const done = missing.length === 0;
+
+  return (
+    <div className="mt-6 rounded-3xl border border-border bg-card p-6 md:p-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Your profile
+          </div>
+          <div className="mt-1 text-3xl font-semibold tracking-tight text-foreground">{percent}% complete</div>
+        </div>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {done
+            ? "Everything's filled in. Nice work."
+            : "Complete profiles appear higher in the directory and get more attention."}
+        </p>
+      </div>
+      <div
+        className="mt-4 h-2 overflow-hidden rounded-full bg-secondary"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-label="Profile completeness"
+      >
+        <div
+          className={`h-full rounded-full transition-all ${done ? "bg-emerald-500" : "bg-foreground"}`}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+
+      {!done && (
+        <>
+          <div className="mt-5 text-sm font-medium text-foreground">Still to add</div>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            {missing.map((item) => (
+              <li
+                key={item.key}
+                className="rounded-xl border border-dashed border-border px-3.5 py-2.5 text-sm text-foreground"
+              >
+                {item.label}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Profile() {
   const { account, business, refreshAccount } = useAuth();
   const locked = business.verificationLevel === CLAIMED;
@@ -936,9 +1058,7 @@ function Profile() {
       <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-foreground text-2xl font-semibold text-background">
-              {business.name.charAt(0)}
-            </div>
+            <LogoEditor business={business} onChanged={refreshAccount} />
             <div>
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Member profile
@@ -1014,6 +1134,8 @@ function Profile() {
           </div>
         </div>
       </div>
+
+      <ProfileCompletenessCard completeness={business.profileCompleteness} />
 
       <Tabs defaultValue="overview" className="mt-8">
         <TabsList>

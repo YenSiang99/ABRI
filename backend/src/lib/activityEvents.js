@@ -107,6 +107,12 @@ const ACTIVITY_MESSAGES = {
     "A business you're watching has lost a verification level. Worth a look before you deal with them.",
   watched_business_unclaimed: () =>
     "A business you're watching is unclaimed again — its owner's claim was revoked.",
+
+  opportunity_reply: (actorName) => `${actorName} replied to your opportunity — they'd like to work with you.`,
+  opportunity_picked: (actorName) => `${actorName} picked you for their opportunity. The project has started.`,
+  project_update: (actorName) => `${actorName} posted a progress update on your project.`,
+  project_completed: (actorName) => `${actorName} marked your project complete.`,
+  project_cancelled: (actorName) => `${actorName} cancelled your project.`,
 };
 
 function messageFor(type, actorName) {
@@ -118,8 +124,10 @@ function messageFor(type, actorName) {
 // client inside an interactive transaction, so callers can bundle this
 // into the same prisma.$transaction([...]) as the Endorsement update it
 // accompanies and the two can never drift apart.
-function createActivityEvent(client, { businessId, actorBusinessId, type }) {
-  return client.activityEvent.create({ data: { businessId, actorBusinessId, type } });
+// opportunityId is optional and only set on opportunity_* / project_* events,
+// so the notification can open the opportunity it is about.
+function createActivityEvent(client, { businessId, actorBusinessId, type, opportunityId = null }) {
+  return client.activityEvent.create({ data: { businessId, actorBusinessId, type, opportunityId } });
 }
 
 // How many events we retain per business. Deliberately larger than the 20

@@ -1,4 +1,9 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
+import { COMPLETENESS_SQL, STRONG, GOOD } from "./profileCompleteness.js";
+
+// 0 strong, 1 good, 2 basic: the completeness tier of the row being updated.
+const TIER_SQL = Prisma.sql`(CASE WHEN (${COMPLETENESS_SQL}) >= ${STRONG} THEN 0 WHEN (${COMPLETENESS_SQL}) >= ${GOOD} THEN 1 ELSE 2 END)`;
 
 // The directory's browse order: members first, then everyone else in an order
 // that changes once a day.
@@ -13,16 +18,24 @@ import { prisma } from "../prisma.js";
 // skip others. Seeded by the date, the order holds all day — every page of it
 // consistent — and moves on tomorrow.
 //
-// THE THREE BANDS, in order:
-//   0  claimed or verified members (not L0) — the network the product sells
-//   1  names starting with a Latin letter or digit
-//   2  names starting in another script (Chinese, Tamil, Arabic…) — kept,
-//      but after the rest: agreed 27 Sep 2026, page one opens on names most
-//      visitors can read
-// Within a band, a hash of id + date. Stored as one indexed integer
-// (band * 2^28 + a 28-bit hash — a plain Int, so the raw row still
-// serialises to JSON) so every page, the last one included, is an index
-// read rather than a sort of the whole table.
+// THE BANDS, in order (14 Dec 2026: profile completeness added, see
+// lib/profileCompleteness.js for the score and its tiers):
+//   0–2  claimed or verified members (not L0), strong → good → basic. The
+//        network the product sells stays first; a fuller member profile
+//        comes before a thinner one.
+//   3–8  everyone else, strong → good → basic, and within each tier names
+//        starting with a Latin letter or digit before names in another
+//        script (Chinese, Tamil, Arabic…), as agreed 27 Sep 2026: page one
+//        opens on names most visitors can read.
+// Within a band, a hash of id + date: the daily shuffle, so every complete
+// listing gets its turn on page one rather than the same 24 holding it.
+// Stored as one indexed integer (band * 2^24 + a 24-bit hash; 2^24 rather
+// than the earlier 2^28 so nine bands still fit a 32-bit Int) so every page,
+// the last one included, is an index read rather than a sort of the table.
+//
+// A change to a profile (a new logo, a description) moves it at the next
+// daily refresh, not instantly. Fine for a browse order, and it is what the
+// Profile page tells owners.
 //
 // NO CRON, the same as endorsementExpiry.js: the first browse of the day pays for
 // the refresh (one UPDATE over the table, a second or two), and every other
@@ -48,11 +61,11 @@ async function ensureDirectoryOrder() {
     .$executeRaw`
       UPDATE "Business" SET "directoryKey" =
         (CASE
-           WHEN "verificationLevel" <> 'L0' THEN 0
-           WHEN substring(name from '[[:alpha:][:digit:]]') ~ '^[A-Za-z0-9]' THEN 1
-           ELSE 2
-         END) * 268435456
-        + ('x' || substr(md5(id || ${day}), 1, 7))::bit(28)::int`
+           WHEN "verificationLevel" <> 'L0' THEN ${TIER_SQL}
+           ELSE 3 + ${TIER_SQL} * 2
+                + (CASE WHEN substring(name from '[[:alpha:][:digit:]]') ~ '^[A-Za-z0-9]' THEN 0 ELSE 1 END)
+         END) * 16777216
+        + ('x' || substr(md5(id || ${day}), 1, 6))::bit(24)::int`
     .then(() => {
       refreshedFor = day;
     })

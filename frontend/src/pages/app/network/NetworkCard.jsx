@@ -4,6 +4,7 @@ import { ArrowUpRight, Radio, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { SOURCE_NFC_SCAN } from "@/lib/connectionSources";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 
 // The furniture the three Network pages share. Extracted here when Network
 // split from one tabbed page into Requests / Connections / Following — three
@@ -21,9 +22,12 @@ function NetworkBusinessCard({ business, badges, actions, from }) {
   return (
     <div className="flex flex-col rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/20">
       <div className="flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-foreground text-lg font-semibold text-background">
+        <BusinessLogo
+          business={business}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-foreground text-lg font-semibold text-background"
+        >
           {business.name.charAt(0)}
-        </div>
+        </BusinessLogo>
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-semibold text-foreground">{business.name}</div>
           <div className="mt-0.5 truncate text-sm text-muted-foreground">

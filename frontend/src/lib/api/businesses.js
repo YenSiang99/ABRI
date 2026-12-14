@@ -74,6 +74,29 @@ function fetchSsmDocuments() {
 // One file per request, its bytes as the body: apiFetch only sends JSON.
 // `kind` is "registration" or "supporting". The server reads the type from
 // the bytes, so the browser's guess at it doesn't matter.
+// Your business's logo. Raw bytes, like the SSM documents. Both return the
+// same shape as GET /auth/me, so the caller refreshes from it.
+async function uploadMyLogo(file) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}/businesses/me/logo`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error ?? "That image couldn't be uploaded. Please try again.");
+  return data;
+}
+
+function removeMyLogo() {
+  return apiFetch("/businesses/me/logo", { method: "DELETE" });
+}
+
 async function uploadSsmDocument(kind, file) {
   const query = `kind=${encodeURIComponent(kind)}&filename=${encodeURIComponent(file.name)}`;
   let res;
@@ -173,6 +196,8 @@ export {
   submitSsm,
   fetchSsmDocuments,
   uploadSsmDocument,
+  uploadMyLogo,
+  removeMyLogo,
   deleteSsmDocument,
   fetchBusiness,
   submitBusinessClaim,

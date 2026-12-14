@@ -19,6 +19,7 @@ import {
   Eye,
   Building2,
   UserCog,
+  Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -76,6 +77,7 @@ const TOP_ITEMS = [
   // is a real page with more than the dashboard shows, and dropping the row
   // would leave it reachable only by typing the URL.
   { title: "Feed", url: "/app/feed", icon: Radio },
+  { title: "Opportunities", url: "/app/opportunities", icon: Briefcase },
 ];
 
 // Outward-facing: the three ways to find or check somebody else.

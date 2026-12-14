@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,7 +77,11 @@ async function getObjectStream(key) {
     const out = await client.send(new sdk.GetObjectCommand({ Bucket: bucket, Key: fullKey(key) }));
     return out.Body;
   }
-  return createReadStream(diskPath(key));
+  // Checked first so a missing file fails here, where the caller can still
+  // answer 404, rather than mid-response once the stream has started.
+  const p = diskPath(key);
+  await stat(p);
+  return createReadStream(p);
 }
 
 async function deleteObject(key) {

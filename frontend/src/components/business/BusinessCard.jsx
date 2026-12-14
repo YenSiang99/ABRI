@@ -4,6 +4,7 @@ import { ArrowUpRight, Clock } from "lucide-react";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { Button } from "@/components/ui/button";
 import { CLAIMED } from "@/lib/verificationLevels";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 
 // `connectionState` is the four-state answer from connectionStateWith in
 // ConnectionsContext, not a boolean. A connection has had a middle since
@@ -62,9 +63,12 @@ function BusinessCard({
       <div
         className={`flex items-start gap-4${reserveTopRight ? " pr-6" : ""}`}
       >
-        <div className="grid size-12 flex-none place-items-center rounded-xl bg-ink text-lg font-extrabold text-yellow dark:bg-grey-700">
+        <BusinessLogo
+          business={business}
+          className="grid size-12 flex-none place-items-center rounded-xl bg-ink text-lg font-extrabold text-yellow dark:bg-grey-700"
+        >
           {business.name.charAt(0)}
-        </div>
+        </BusinessLogo>
         <div className="min-w-0">
           {/* TWO LINES, NOT ONE ELLIPSIS. `truncate` cut most real names in
               half at three-up ("Bangsar Legal Pa…"), which is the one string

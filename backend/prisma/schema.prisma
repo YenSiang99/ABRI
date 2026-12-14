@@ -96,6 +96,17 @@ model Business {
   whatsapp     String?
   email        String?
   website      String?
+
+  // The business's logo, fetched from its own website by
+  // scripts/fetch-logos.mjs (never from an image search). logoKey is the
+  // document-store key (S3 on dev/prod, backend/.uploads locally); one file
+  // per website host, shared by every branch on that host. logoSource is the
+  // URL it was downloaded from. logoCheckedAt is set on every attempt, found
+  // or not, so a rerun skips hosts already tried. Served by
+  // GET /businesses/:id/logo because the bucket is private.
+  logoKey       String?
+  logoSource    String?
+  logoCheckedAt DateTime?
   address      String?
   // Where the pin goes on the profile map. Public, like address. Filled from
   // the seed source's own point (Overture, OSM) — never geocoded from the
@@ -254,6 +265,13 @@ model Business {
   claimCodes    ClaimCode[]
   cards         Card[]
   ssmDocuments  SsmDocument[]
+
+  // Opportunities: needs this business posted, replies it sent, projects it
+  // is part of and the timeline entries it wrote. See model Opportunity.
+  opportunitiesPosted  Opportunity[]        @relation("OpportunityPoster")
+  opportunityReplies   OpportunityReply[]   @relation("OpportunityReplier")
+  projectParticipation ProjectParticipant[] @relation("ProjectParticipantBusiness")
+  projectUpdates       ProjectUpdate[]      @relation("ProjectUpdateAuthor")
 
   // The first indexes this model has ever carried, added with the
   // check-a-business lookup (GET /businesses/lookup) that queries both.
@@ -591,6 +609,12 @@ model ActivityEvent {
   // so "when did they see it" is answerable later (a digest needs to know
   // what's still unseen since the last send) without a second migration.
   readAt DateTime?
+
+  // Set on opportunity_* and project_* events so the notification can open
+  // the opportunity it is about. Null on every other type. Cascades: an
+  // opportunity removed with its business takes its notifications with it.
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
 
   // Matches the dashboard feed's `where businessId ... orderBy createdAt desc`.
   @@index([businessId, createdAt])
@@ -1349,4 +1373,122 @@ model MailEvent {
   createdAt DateTime @default(now())
 
   @@index([email, createdAt])
+}
+
+// OPPORTUNITIES — a business posts a need, others reply that they'd like to
+// work on it, and the poster picks partners from those replies. Picking
+// starts the opportunity's Project, where everyone on it reports progress as
+// a timeline. Revived from the shelved Asks/Requests board (branch
+// feat/requests-and-projects) in a smaller shape: a reply is the replier
+// offering THEMSELVES (no recommending a third party), and a project only
+// ever exists under an opportunity.
+//
+// Status, one direction only:
+//   open        — taking replies, no project yet
+//   in_progress — the poster picked partners; the project is active. New
+//                 replies stop; the poster can still pick from earlier ones.
+//   completed   — the poster marked the project done
+//   closed      — the poster closed it without a project, or cancelled the project
+model Opportunity {
+  id String @id @default(cuid())
+
+  postedById String
+  postedBy   Business @relation("OpportunityPoster", fields: [postedById], references: [id])
+
+  title    String
+  detail   String
+  // Optional; from the same closed vocabulary as Business.category, so the
+  // board can filter on it by equality.
+  category String?
+
+  status String @default("open")
+
+  createdAt      DateTime  @default(now())
+  // Bumped by a reply, a pick and a project update — the board's sort key.
+  lastActivityAt DateTime  @default(now())
+  closedAt       DateTime?
+
+  replies        OpportunityReply[]
+  project        Project?
+  activityEvents ActivityEvent[]
+
+  @@index([status, lastActivityAt])
+  @@index([postedById])
+}
+
+// One per business per opportunity. "picked" once the poster chose it, and
+// a picked reply's business is a ProjectParticipant. A reply is the consent
+// to join: nobody is put on a project they didn't ask to be on.
+model OpportunityReply {
+  id String @id @default(cuid())
+
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  businessId String
+  business   Business @relation("OpportunityReplier", fields: [businessId], references: [id])
+
+  message String
+  status  String @default("pending") // "pending" | "picked"
+
+  createdAt DateTime  @default(now())
+  pickedAt  DateTime?
+
+  @@unique([opportunityId, businessId])
+  @@index([businessId])
+}
+
+// The work under an opportunity, created the first time the poster picks
+// partners. Exactly one per opportunity.
+model Project {
+  id String @id @default(cuid())
+
+  opportunityId String      @unique
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  status String @default("active") // "active" | "completed" | "cancelled"
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  cancelledAt DateTime?
+
+  participants ProjectParticipant[]
+  updates      ProjectUpdate[]
+}
+
+// The poster ("owner") and every picked replier ("partner").
+model ProjectParticipant {
+  id String @id @default(cuid())
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  businessId String
+  business   Business @relation("ProjectParticipantBusiness", fields: [businessId], references: [id])
+
+  role     String   @default("partner") // "owner" | "partner"
+  joinedAt DateTime @default(now())
+
+  @@unique([projectId, businessId])
+  @@index([businessId])
+}
+
+// The timeline. "update" rows are written by a participant and carry a body;
+// the rest are written by the server as things happen.
+//   started | joined | update | completed | cancelled
+model ProjectUpdate {
+  id String @id @default(cuid())
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  authorBusinessId String?
+  author           Business? @relation("ProjectUpdateAuthor", fields: [authorBusinessId], references: [id])
+
+  type String
+  body String?
+
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
 }

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { EndorsementBadge } from "@/components/badge/EndorsementBadge";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 
 // The dashboard's "Businesses to endorse" card.
 //
@@ -33,9 +34,12 @@ function AppBusinessCard({ business, onEndorse }) {
   return (
     <div className="flex flex-col rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/20">
       <div className="flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-foreground text-lg font-semibold text-background">
+        <BusinessLogo
+          business={business}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-foreground text-lg font-semibold text-background"
+        >
           {initial}
-        </div>
+        </BusinessLogo>
         <div className="min-w-0 flex-1">
           <Link
             to={`/app/business/${business.id}`}

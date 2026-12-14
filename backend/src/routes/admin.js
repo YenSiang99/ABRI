@@ -1004,10 +1004,13 @@ router.delete(
       prisma.activityEvent.count({
         where: { OR: [{ actorBusinessId: id }, { businessId: id, actorBusinessId: { not: null } }] },
       }),
+      prisma.opportunity.count({ where: { postedById: id } }),
+      prisma.opportunityReply.count({ where: { businessId: id } }),
+      prisma.projectParticipant.count({ where: { businessId: id } }),
     ]);
     if (counts.some((n) => n > 0)) {
       return res.status(409).json({
-        error: "This business has activity on the network (endorsements, connections or similar), so it can't be deleted.",
+        error: "This business has activity on the network (endorsements, connections, opportunities or similar), so it can't be deleted.",
       });
     }
 

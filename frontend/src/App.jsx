@@ -23,6 +23,8 @@ import { NetworkConnections } from "@/pages/app/network/NetworkConnections";
 import { NetworkFollowing } from "@/pages/app/network/NetworkFollowing";
 import { AppDirectory } from "@/pages/app/AppDirectory";
 import { Feed } from "@/pages/app/feed/Feed";
+import { Opportunities } from "@/pages/app/opportunities/Opportunities";
+import { OpportunityDetail } from "@/pages/app/opportunities/OpportunityDetail";
 import { CheckHistory } from "@/pages/app/CheckHistory";
 import { Inbox } from "@/pages/app/Inbox";
 import { Verify } from "@/pages/app/Verify";
@@ -117,6 +119,8 @@ function App() {
                 a scrape of the trust graph, which is the asset the product
                 sells. See backend/src/routes/feed.js. */}
             <Route path="feed" element={<Feed />} />
+            <Route path="opportunities" element={<Opportunities />} />
+            <Route path="opportunities/:id" element={<OpportunityDetail />} />
             <Route path="directory" element={<AppDirectory />} />
             {/* /app/check was the in-app twin of the public check-a-business
                 screen. It went when the directory learned to match

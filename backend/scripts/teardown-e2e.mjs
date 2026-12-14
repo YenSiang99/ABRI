@@ -49,6 +49,12 @@ const steps = [
   ["__nullRevisionPointers", null],
   ["endorsementRevision", { OR: [{ endorsementId: { in: endorsementIds } }, { createdById: { in: accIds } }] }],
   ["endorsement",         { id: { in: endorsementIds } }],
+  // Opportunities cascade to their replies, project, participants, timeline
+  // and notifications; the next three catch e2e rows on real opportunities.
+  ["opportunity",        { postedById: biz }],
+  ["projectUpdate",      { authorBusinessId: biz }],
+  ["projectParticipant", { businessId: biz }],
+  ["opportunityReply",   { businessId: biz }],
   ["activityEvent", { OR: [{ actorBusinessId: biz }, { businessId: biz }] }],
   ["connection",    { OR: [{ businessAId: biz }, { businessBId: biz }, { requestedById: biz }] }],
   ["follow",        { OR: [{ followerId: biz }, { followedId: biz }] }],

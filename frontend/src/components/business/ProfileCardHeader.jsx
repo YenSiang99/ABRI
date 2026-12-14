@@ -7,6 +7,7 @@ import { KeyFacts } from "@/components/business/ProfileSections";
 import { UNCLAIMED } from "@/lib/verificationLevels";
 import { cn } from "@/lib/utils";
 import { initialsOf } from "@/lib/initials";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 
 // The header card of a business profile, styled as the ABRI card itself
 // (from the Nov 2026 landing draft's member profile): a coloured wash with
@@ -122,9 +123,12 @@ function ProfileCardHeader({ business, tapped = false, actions = null, children 
   return (
     <CardSurface tapped={tapped} className="mt-6">
       <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-5 md:mt-14">
-        <div className="grid size-20 flex-none place-items-center rounded-2xl bg-ink font-display text-2xl font-bold text-yellow shadow-lg ring-4 ring-white md:size-24 md:text-3xl dark:ring-card">
+        <BusinessLogo
+          business={business}
+          className="grid size-20 flex-none place-items-center rounded-2xl bg-ink font-display text-2xl font-bold text-yellow shadow-lg ring-4 ring-white md:size-24 md:text-3xl dark:ring-card"
+        >
           {initialsOf(business.name)}
-        </div>
+        </BusinessLogo>
         <div className="min-w-0 sm:pb-1">
           <p className="text-xs font-semibold tracking-wider text-[#9c6e00] uppercase dark:text-yellow-hi">
             {business.verificationLevel === UNCLAIMED ? "Business profile" : "ABRI member profile"}

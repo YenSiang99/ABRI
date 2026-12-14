@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { ClaimHome } from "@/pages/app/ClaimHome";
+import { CompletenessPill } from "@/components/app/CompletenessPill";
 
 // Where an account with no approved business may go. A trailing slash means
 // "and everything under it".
@@ -57,7 +58,13 @@ function AppLayout() {
             <Menu className="h-4 w-4" />
           </button>
           <div className="text-sm text-muted-foreground">The verified business network</div>
-          <ThemeToggle className="ml-auto" />
+          <div className="ml-auto flex items-center gap-2">
+            {/* Home only: the nudge to finish the profile. */}
+            {business && pathname === "/app" && (
+              <CompletenessPill percent={business.profileCompleteness?.percent} />
+            )}
+            <ThemeToggle />
+          </div>
         </header>
         {/* Only reachable unconfirmed through the signup screen's listing-email
             code (routes/businesses.js), which logs them in before they've

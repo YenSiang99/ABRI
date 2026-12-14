@@ -39,6 +39,9 @@ const SETTLED_CONNECTION_TYPES = new Set([
 ]);
 
 function activityLink(event) {
+  // opportunity_* and project_* events carry the opportunity they're about.
+  if (event.opportunityId) return `/app/opportunities/${event.opportunityId}`;
+
   if (SETTLED_CONNECTION_TYPES.has(event.type)) {
     // The profile of whoever connected, since the message names them. Falls
     // back to the connections list if the actor has since been removed — the

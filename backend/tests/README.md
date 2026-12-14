@@ -39,6 +39,8 @@ prints the failing output at the end. It exits non-zero if any suite failed.
 | `claims.mjs` | claiming a business: the confirm link approves it (L1), rivals, the admin's part, the in-app claim, and that a pre-change pending claim owns nothing |
 | `admin-businesses.mjs` | the admin Businesses page: filters, paging, add / edit / delete, and a matching vs non-matching claim on a listing it made |
 | `mail-events.mjs` | signed Resend delivery webhooks, refusing bad signatures, and the admin Users "Last email" column |
+| `logos.mjs` | business logos: the public logo route, an owner replacing or removing theirs, and the marker that keeps the fetch script off it |
+| `opportunities.mjs` | opportunities: post, reply, pick partners → project, the members-only timeline, complete and close, and who sees which replies |
 | `founding.mjs` | the Founding programme (Pro until the end date, moving it, expiry, closing it) and paying before SSM verification |
 
 ## Two things about the order
