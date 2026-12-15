@@ -17,6 +17,7 @@ import { uniqueBusinessId } from "../lib/slug.js";
 import { CATEGORY_SERVICES } from "../lib/categoryServices.js";
 import { getFoundingSettings, setFoundingSettings, parseDate } from "../lib/founding.js";
 import { serializeAccount } from "../lib/serialize.js";
+import { dropPhotoFile } from "../lib/accountPhoto.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
 import { serializeEndorsement, ENDORSEMENT_INCLUDE, BUSINESS_SELECT } from "../lib/endorsementTurn.js";
@@ -1016,7 +1017,7 @@ router.delete(
 
     const accounts = await prisma.account.findMany({
       where: { businessId: id, isAdmin: false },
-      select: { id: true },
+      select: { id: true, photoKey: true },
     });
     const accountIds = accounts.map((a) => a.id);
     await prisma.$transaction([
@@ -1037,6 +1038,7 @@ router.delete(
       prisma.account.updateMany({ where: { businessId: id }, data: { businessId: null, claimStatus: null } }),
       prisma.business.delete({ where: { id } }),
     ]);
+    await Promise.all(accounts.map(dropPhotoFile));
     res.json({ deleted: id, accountsDeleted: accountIds.length });
   }),
 );
@@ -1195,6 +1197,7 @@ router.delete(
       await revokeApprovedClaim({ accountId: account.id, businessId: account.businessId });
     } else {
       await prisma.$transaction([tokens, prisma.account.delete({ where: { id: account.id } })]);
+      await dropPhotoFile(account);
     }
     res.json({ deleted: account.id, releasedBusiness: approved ? account.businessId : null });
   }),

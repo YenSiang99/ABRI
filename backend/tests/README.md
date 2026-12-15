@@ -40,6 +40,7 @@ prints the failing output at the end. It exits non-zero if any suite failed.
 | `admin-businesses.mjs` | the admin Businesses page: filters, paging, add / edit / delete, and a matching vs non-matching claim on a listing it made |
 | `mail-events.mjs` | signed Resend delivery webhooks, refusing bad signatures, and the admin Users "Last email" column |
 | `logos.mjs` | business logos: the public logo route, an owner replacing or removing theirs, and the marker that keeps the fetch script off it |
+| `photos.mjs` | a member's own photo: upload, replace, remove, who can fetch it (the owner, or a live card), and cleanup when the account is deleted |
 | `opportunities.mjs` | opportunities: post, reply, pick partners → project, the members-only timeline, complete and close, and who sees which replies |
 | `founding.mjs` | the Founding programme (Pro until the end date, moving it, expiry, closing it) and paying before SSM verification |
 

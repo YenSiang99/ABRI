@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { prisma } from "../prisma.js";
+import { photoVersion } from "./accountPhoto.js";
 
 // A business's NFC card / QR link — abri.asia/c/<token>. The token is the
 // proof of a tap (see the Card model in schema.prisma); the business id is
@@ -70,12 +71,21 @@ async function reissueCard(businessId, accountId = null) {
 // approved owner, else the business's earliest approved owner, else null (an
 // unclaimed listing, or an owner who has left). Re-checked on every tap, so a
 // card never keeps showing someone who no longer speaks for the business.
-async function cardHolder(card) {
+async function cardHolderAccount(card) {
   const approved = { businessId: card.businessId, claimStatus: "approved" };
-  const account =
+  return (
     (card.accountId && (await prisma.account.findFirst({ where: { id: card.accountId, ...approved } }))) ||
-    (await prisma.account.findFirst({ where: approved, orderBy: { createdAt: "asc" } }));
-  return account ? { name: account.name, role: account.role } : null;
+    (await prisma.account.findFirst({ where: approved, orderBy: { createdAt: "asc" } }))
+  );
+}
+
+// What a tap is told about that person. `photoUrl` only when they added one.
+async function cardHolder(card) {
+  const account = await cardHolderAccount(card);
+  if (!account) return null;
+  const person = { name: account.name, role: account.role };
+  if (account.photoKey) person.photoUrl = `/cards/${card.token}/photo?v=${photoVersion(account)}`;
+  return person;
 }
 
 // ── vCard (.vcf) ────────────────────────────────────────────────────────────
@@ -193,6 +203,7 @@ export {
   serializeCard,
   cardUrl,
   cardHolder,
+  cardHolderAccount,
   buildVCard,
   vCardFilename,
   dialable,

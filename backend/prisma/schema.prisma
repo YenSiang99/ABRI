@@ -309,6 +309,11 @@ model Account {
   // Replaces the old ADMIN_EMAILS env-var allowlist — flip this directly in
   // the DB (there's no admin UI for it yet) rather than editing env config.
   isAdmin       Boolean  @default(false)
+  // The member's own photo, the person on their ABRI card. Not the business's
+  // logo (Business.logoKey). A document-store key that never leaves the
+  // server; see lib/accountPhoto.js for who can fetch it.
+  photoKey       String?
+  photoUpdatedAt DateTime?
   createdAt     DateTime @default(now())
 
   // Not unique — several accounts can point at the same business while

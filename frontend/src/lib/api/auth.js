@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, API_URL } from "./client";
 
 // Mirrors backend/src/routes/auth.js.
 
@@ -17,6 +17,29 @@ function getMe() {
 // Your own name and job title: the person printed on your ABRI card.
 function updateMe(payload) {
   return apiFetch("/auth/me", { method: "PATCH", body: payload });
+}
+
+// Your own photo (not the business's logo). Raw bytes, like the logo. Both
+// return the same shape as GET /auth/me.
+async function uploadMyPhoto(blob) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}/auth/me/photo`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: blob,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error ?? "That photo couldn't be uploaded. Please try again.");
+  return data;
+}
+
+function removeMyPhoto() {
+  return apiFetch("/auth/me/photo", { method: "DELETE" });
 }
 
 function verifyClaimToken(token) {
@@ -38,4 +61,4 @@ function resetPassword(token, password) {
   return apiFetch(`/auth/reset-password/${token}`, { method: "POST", body: { password } });
 }
 
-export { login, logout, getMe, updateMe, verifyClaimToken, resendVerification, forgotPassword, resetPassword };
+export { login, logout, getMe, updateMe, uploadMyPhoto, removeMyPhoto, verifyClaimToken, resendVerification, forgotPassword, resetPassword };

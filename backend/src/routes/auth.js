@@ -1,4 +1,5 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { randomUUID } from "node:crypto";
 
 import { prisma } from "../prisma.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
@@ -12,6 +13,10 @@ import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
 import { findOrCreateClaimTarget, approveClaimAndRejectRivals } from "../lib/businessClaim.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { CLAIM_TOKEN_TTL_MS } from "../lib/tokens.js";
+import { documentStoreReady, putObject } from "../lib/documentStore.js";
+import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
+import { sendStoredImage } from "../lib/imageResponse.js";
+import { dropPhotoFile } from "../lib/accountPhoto.js";
 
 const router = Router();
 
@@ -285,6 +290,48 @@ router.patch("/me", requireAuth, asyncHandler(async (req, res) => {
     data[key] = value;
   }
   if (Object.keys(data).length) await prisma.account.update({ where: { id: req.account.id }, data });
+  res.json(await loadAccountView(req.account.id));
+}));
+
+// The member's own photo (lib/accountPhoto.js). The app crops and shrinks it
+// before sending, which also strips the location a phone writes into a photo,
+// so 1 MB is far more than a normal upload needs.
+const PHOTO_MAX_BYTES = 1024 * 1024;
+const PHOTO_MIN_PX = 64;
+const PHOTO_TYPES = new Set(["jpg", "png", "webp"]);
+
+router.get("/me/photo", requireAuth, asyncHandler(async (req, res) => {
+  await sendStoredImage(res, req.account.photoKey, "private, max-age=86400");
+}));
+
+router.post(
+  "/me/photo",
+  requireAuth,
+  rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many uploads. Wait a few minutes and try again." }),
+  express.raw({ type: () => true, limit: PHOTO_MAX_BYTES }),
+  asyncHandler(async (req, res) => {
+    if (!documentStoreReady()) {
+      return res.status(503).json({ error: "Photo upload isn't set up yet. Please try again later." });
+    }
+    const buf = Buffer.isBuffer(req.body) ? req.body : null;
+    const info = buf ? inspectImage(buf) : null;
+    if (!info || !PHOTO_TYPES.has(info.ext)) {
+      return res.status(400).json({ error: "Upload a JPG, PNG or WebP photo." });
+    }
+    if (Math.min(info.w, info.h) < PHOTO_MIN_PX) {
+      return res.status(400).json({ error: `That photo is too small. Use one at least ${PHOTO_MIN_PX}×${PHOTO_MIN_PX} pixels.` });
+    }
+    const key = `photos/${req.account.id}/${randomUUID()}.${info.ext}`;
+    await putObject(key, buf, LOGO_CONTENT_TYPES[info.ext]);
+    await prisma.account.update({ where: { id: req.account.id }, data: { photoKey: key, photoUpdatedAt: new Date() } });
+    await dropPhotoFile(req.account);
+    res.json(await loadAccountView(req.account.id));
+  }),
+);
+
+router.delete("/me/photo", requireAuth, asyncHandler(async (req, res) => {
+  await prisma.account.update({ where: { id: req.account.id }, data: { photoKey: null, photoUpdatedAt: null } });
+  await dropPhotoFile(req.account);
   res.json(await loadAccountView(req.account.id));
 }));
 

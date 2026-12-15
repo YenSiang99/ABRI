@@ -3,7 +3,7 @@ import { apiFetch, API_URL } from "./client";
 // Mirrors backend/src/routes/cards.js. A card link is /c/<token>; the token
 // is the proof of a tap, the business id it resolves to is not.
 
-// What a tap opens: { businessId, person: { name, role } | null, contact:
+// What a tap opens: { businessId, person: { name, role, photoUrl? } | null, contact:
 // { phone, whatsapp, email, website } }. `person` is null when nobody owns
 // the business on ABRI. Rejects with status 404 when the token is unknown or
 // the card was replaced.

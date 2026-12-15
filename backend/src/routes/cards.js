@@ -9,6 +9,7 @@ import {
   activeCardFor,
   buildVCard,
   cardHolder,
+  cardHolderAccount,
   cardUrl,
   cardWhatsapp,
   reissueCard,
@@ -16,6 +17,7 @@ import {
   serializeCard,
   vCardFilename,
 } from "../lib/cards.js";
+import { sendStoredImage } from "../lib/imageResponse.js";
 
 // NFC card / QR links, abri.asia/c/<token>. See the Card model in
 // schema.prisma for why the token, not the business id, is the evidence of a
@@ -112,6 +114,22 @@ router.get(
         website: business.website ?? null,
       },
     });
+  }),
+);
+
+// The photo of the person whose card it is. Same terms as the rest of the
+// card: whoever holds a live token sees it, and a replaced card or an owner
+// who has left is a 404. "private" so no shared cache keeps a face around
+// after that. Its own limit, so a tap (card + photo) isn't charged twice.
+const photoLimit = rateLimit({ windowMs: 60 * 1000, max: 60, message: "Too many requests. Wait a minute and try again." });
+
+router.get(
+  "/:token/photo",
+  photoLimit,
+  asyncHandler(async (req, res) => {
+    const card = await resolveCard(req.params.token);
+    const account = card && (await cardHolderAccount(card));
+    await sendStoredImage(res, account?.photoKey, "private, max-age=3600");
   }),
 );
 

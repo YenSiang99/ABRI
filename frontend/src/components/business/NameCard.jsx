@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { Building2, Globe, Mail, MapPin, Pencil, Phone, Plus, UserPlus } from "lucide-react";
 
 import { CardSurface } from "@/components/business/ProfileCardHeader";
-import { initialsOf, personInitials } from "@/lib/initials";
+import { PersonPhoto } from "@/components/app/PersonPhoto";
+import { initialsOf } from "@/lib/initials";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { ExplainBadge } from "@/components/badge/BadgeExplainer";
 import { LinkedinIcon, WhatsappIcon } from "@/components/icons/BrandIcons";
@@ -126,9 +127,11 @@ function QuickAction({ href, icon: Icon, label, external = false, ownCard, onMis
   );
 }
 
+const AVATAR_CLASS =
+  "size-16 bg-ink font-display text-xl font-bold text-yellow shadow-lg ring-4 ring-white md:size-20 md:text-2xl dark:ring-card";
+
 function NameCard({ business, person, contact, saveContactHref, tapped = true, ownCard = false, className }) {
   const headline = person?.name ?? business.name;
-  const initials = person ? personInitials(person.name) : initialsOf(business.name);
   const actions = reachActions(business, contact);
   const missingCount = actions.filter((a) => !a.href).length;
   // Which greyed icon a visitor last tapped, for the note under the row.
@@ -138,9 +141,11 @@ function NameCard({ business, person, contact, saveContactHref, tapped = true, o
     <CardSurface tapped={tapped} className={className}>
       {/* The front of the card: who. */}
       <div className="mt-8 flex items-center gap-4 md:mt-10">
-        <div className="grid size-16 flex-none place-items-center rounded-full bg-ink font-display text-xl font-bold text-yellow shadow-lg ring-4 ring-white md:size-20 md:text-2xl dark:ring-card">
-          {initials}
-        </div>
+        {person ? (
+          <PersonPhoto person={person} className={AVATAR_CLASS} />
+        ) : (
+          <div className={cn("grid flex-none place-items-center rounded-full", AVATAR_CLASS)}>{initialsOf(business.name)}</div>
+        )}
         <div className="min-w-0">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-ink md:text-4xl dark:text-foreground">
             {headline}

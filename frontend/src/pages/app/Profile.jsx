@@ -33,7 +33,9 @@ import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { updateMyBusiness, fetchBusinesses, uploadMyLogo, removeMyLogo } from "@/lib/api/businesses";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
-import { updateMe } from "@/lib/api/auth";
+import { updateMe, uploadMyPhoto, removeMyPhoto } from "@/lib/api/auth";
+import { squarePhoto } from "@/lib/photo";
+import { PersonPhoto } from "@/components/app/PersonPhoto";
 import { proposePortfolioEntry } from "@/lib/api/portfolio";
 import { linkClass } from "@/lib/contactDisplay";
 import { membershipTierAllows } from "@/lib/membershipTiers";
@@ -798,11 +800,64 @@ function OwnContactCard({ business, onSaved }) {
   );
 }
 
+// The member's own photo, separate from the business logo at the top of the
+// page. The label under each says which is which.
+function PhotoEditor({ account, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const inputId = "profile-photo-input";
+
+  async function run(fn, success) {
+    setBusy(true);
+    try {
+      await fn();
+      await onChanged();
+      toast.success(success);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-none flex-col items-center gap-1.5">
+      <PersonPhoto person={account} className="size-20 bg-foreground text-2xl font-semibold text-background" />
+      <input
+        id={inputId}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="peer sr-only"
+        disabled={busy}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) run(async () => uploadMyPhoto(await squarePhoto(file)), "Photo updated");
+        }}
+      />
+      <label
+        htmlFor={inputId}
+        className="cursor-pointer rounded text-xs font-medium text-foreground underline-offset-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:underline"
+      >
+        {busy ? "Saving…" : account.photoUrl ? "Change photo" : "Add your photo"}
+      </label>
+      {account.photoUrl && !busy && (
+        <button
+          type="button"
+          onClick={() => run(removeMyPhoto, "Photo removed")}
+          className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+        >
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
+
 function YouSection({ account, onSaved }) {
   return (
     <SectionCard
       title="Your name card"
-      subtitle="The name and role people see first when they tap your ABRI card."
+      subtitle="The photo, name and role people see first when they tap your ABRI card."
       action={
         <SectionEditDialog
           title="Edit your name card"
@@ -829,9 +884,12 @@ function YouSection({ account, onSaved }) {
         </SectionEditDialog>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Detail label="Name" empty={!account.name}>{account.name}</Detail>
-        <Detail label="Role" empty={!account.role}>{account.role}</Detail>
+      <div className="mt-4 flex items-start gap-6">
+        <PhotoEditor account={account} onChanged={onSaved} />
+        <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
+          <Detail label="Name" empty={!account.name}>{account.name}</Detail>
+          <Detail label="Role" empty={!account.role}>{account.role}</Detail>
+        </div>
       </div>
     </SectionCard>
   );

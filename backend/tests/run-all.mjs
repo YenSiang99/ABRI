@@ -85,6 +85,9 @@ const SUITES = [
   // The logo route and an owner's upload / removal. Its own e2e-logo-*
   // business; clears last run's at its start.
   "logos.mjs",
+  // A member's own photo. Its own e2e-photo-* business and accounts; clears
+  // last run's at its start.
+  "photos.mjs",
 ];
 
 function run(file) {

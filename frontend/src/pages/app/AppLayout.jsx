@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Outlet, Navigate, useLocation } from "react-router-dom";
+import { Link, Outlet, Navigate, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 
 import { AppSidebar } from "@/components/app/AppSidebar";
@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { ClaimHome } from "@/pages/app/ClaimHome";
 import { CompletenessPill } from "@/components/app/CompletenessPill";
+import { PersonPhoto } from "@/components/app/PersonPhoto";
 
 // Where an account with no approved business may go. A trailing slash means
 // "and everything under it".
@@ -64,6 +65,14 @@ function AppLayout() {
               <CompletenessPill percent={business.profileCompleteness?.percent} />
             )}
             <ThemeToggle />
+            {business && (
+              <Link to="/app/profile" aria-label="Your profile" title="Your profile" className="rounded-full">
+                <PersonPhoto
+                  person={account}
+                  className="size-8 bg-accent text-xs font-semibold text-accent-foreground"
+                />
+              </Link>
+            )}
           </div>
         </header>
         {/* Only reachable unconfirmed through the signup screen's listing-email

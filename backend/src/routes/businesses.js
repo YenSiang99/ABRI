@@ -23,8 +23,9 @@ import { loadAccountView } from "../lib/accountView.js";
 import { UNCLAIMED, CLAIMED, SSM_VERIFIED, verificationLevelsAtOrAbove } from "../lib/verificationLevels.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { resolveCard } from "../lib/cards.js";
-import { documentStoreReady, putObject, deleteObject, getObjectStream } from "../lib/documentStore.js";
+import { documentStoreReady, putObject, deleteObject } from "../lib/documentStore.js";
 import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
+import { sendStoredImage } from "../lib/imageResponse.js";
 import {
   MAX_DOCUMENT_BYTES,
   DOCUMENT_LIMITS,
@@ -1556,24 +1557,7 @@ router.get(
       where: { id: req.params.id },
       select: { logoKey: true },
     });
-    const ext = business?.logoKey?.split(".").pop();
-    if (!business?.logoKey || !LOGO_CONTENT_TYPES[ext]) return res.status(404).end();
-
-    let stream;
-    try {
-      stream = await getObjectStream(business.logoKey);
-    } catch {
-      return res.status(404).end();
-    }
-    res.set({
-      "Content-Type": LOGO_CONTENT_TYPES[ext],
-      "Cache-Control": "public, max-age=604800, immutable",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'",
-      "Cross-Origin-Resource-Policy": "cross-origin",
-    });
-    stream.on("error", () => res.destroy());
-    stream.pipe(res);
+    await sendStoredImage(res, business?.logoKey, "public, max-age=604800, immutable");
   }),
 );
 
