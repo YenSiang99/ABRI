@@ -118,7 +118,7 @@ function CardSurface({ tapped = false, className = "", children }) {
 
 // `actions`: the business page's Connect / Follow / Endorse buttons, shown
 // beside the verification badge. `children`: anything that belongs inside
-// the card under the key facts (the claim strip, the one-card layout).
+// the card under the key facts (the claim strip, the profile's sections).
 function ProfileCardHeader({ business, tapped = false, actions = null, children = null }) {
   return (
     <CardSurface tapped={tapped} className="mt-6">

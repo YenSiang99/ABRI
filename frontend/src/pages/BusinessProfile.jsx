@@ -3,7 +3,6 @@ import {
   Link,
   useLocation,
   useParams,
-  useSearchParams,
 } from "react-router-dom";
 import { ArrowLeft, Clock } from "lucide-react";
 
@@ -79,10 +78,7 @@ function useBackLink(inApp) {
 // viewer count.
 // `footer` is the card tap page's action bar, pinned to the bottom of the
 // screen; the page leaves room under the last section so it never covers it.
-// `header` replaces the standard header card (the tap page's card-style
-// header, ProfileCardHeader with `tapped`); the sections then always
-// render as separate cards, since there is no header card to hold them.
-function BusinessProfile({ inApp = false, business: preloaded = null, footer = null, header = null }) {
+function BusinessProfile({ inApp = false, business: preloaded = null, footer = null }) {
   const params = useParams();
   const id = preloaded?.id ?? params.id;
   const backLink = useBackLink(inApp);
@@ -90,17 +86,6 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
   const { connectionStateWith, connect, disconnect } = useConnections();
   const { isFollowing, follow, unfollow } = useFollows();
   const [endorsementOpen, setEndorsementOpen] = useState(false);
-  // Two designs of the same standard sections, being compared (28 Sep 2026):
-  // "cards" (each section its own card) and "single" (one card). ?layout=single
-  // picks the second; the switch that sets it only renders in development.
-  const [layoutParams, setLayoutParams] = useSearchParams();
-  const layout = !header && layoutParams.get("layout") === "single" ? "single" : "cards";
-  const setLayout = (value) => {
-    const next = new URLSearchParams(layoutParams);
-    if (value === "cards") next.delete("layout");
-    else next.set("layout", value);
-    setLayoutParams(next, { replace: true });
-  };
   const [business, setBusiness] = useState(preloaded);
   const [error, setError] = useState(null);
   const [loadedId, setLoadedId] = useState(preloaded ? preloaded.id : null);
@@ -365,12 +350,12 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
       {/* Contact first: finding or reaching the business is why most
           visitors land here, and on a seeded listing it's most of what
           there is. */}
-      <ContactSection layout={layout} business={business} first />
-      <AboutSection layout={layout} business={business} />
-      <VerificationSection layout={layout} business={business} />
-      <EndorsementsSection layout={layout} business={business} EndorsementCard={EndorsementCard} />
-      <PortfolioSection layout={layout} business={business} />
-      <CardSection layout={layout} business={business} />
+      <ContactSection business={business} first />
+      <AboutSection business={business} />
+      <VerificationSection business={business} />
+      <EndorsementsSection business={business} EndorsementCard={EndorsementCard} />
+      <PortfolioSection business={business} />
+      <CardSection business={business} />
     </>
   );
 
@@ -386,30 +371,10 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
         {backLink.label}
       </Link>
 
-
-      {import.meta.env.DEV && !header && (
-        <div className="float-right inline-flex rounded-full border border-grey-300 p-0.5 text-xs dark:border-border">
-          {[["cards", "Cards"], ["single", "One card"]].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setLayout(value)}
-              className={`rounded-full px-3 py-1 font-semibold ${layout === value ? "bg-ink text-yellow dark:bg-grey-700" : "text-grey-600 dark:text-muted-foreground"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {header ?? (
-        <ProfileCardHeader business={business} actions={actions}>
-          {isUnclaimed && <ClaimStrip business={business} />}
-          {layout === "single" && sections}
-        </ProfileCardHeader>
-      )}
-
-      {layout === "cards" && <div className="mt-6 space-y-6">{sections}</div>}
+      <ProfileCardHeader business={business} actions={actions}>
+        {isUnclaimed && <ClaimStrip business={business} />}
+        {sections}
+      </ProfileCardHeader>
 
       {canEndorse && (
         <>

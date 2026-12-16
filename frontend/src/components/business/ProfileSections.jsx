@@ -24,33 +24,20 @@ const SOCIALS = [
 // waiting for instead of disappearing. A visitor learns one page, and an owner
 // looking at their unclaimed listing sees exactly what claiming fills in.
 //
-// Two layouts render these same sections, for the user to compare: "cards"
-// (each section its own card) and "single" (one card, sections divided by
-// rules). `Section` is the only thing that knows which.
+// All of them sit inside the one profile card (ProfileCardHeader), divided by
+// rules. A version with each section in its own card was tried beside it and
+// dropped on 16 Dec 2026 as busier.
 
 
 function Missing({ children = "Not listed" }) {
   return <span className="text-grey-500 dark:text-muted-foreground">{children}</span>;
 }
 
-export function Section({ layout, title, subtitle, children, first = false }) {
-  const head = (
-    <>
+export function Section({ title, subtitle, children, first = false }) {
+  return (
+    <section className={`${first ? "mt-6" : "mt-8"} border-t border-grey-200 pt-6 dark:border-border`}>
       <h2 className="text-lg font-semibold tracking-tight text-ink dark:text-foreground">{title}</h2>
       {subtitle && <p className="mt-1 text-sm text-grey-500 dark:text-muted-foreground">{subtitle}</p>}
-    </>
-  );
-  if (layout === "single") {
-    return (
-      <section className={first ? "mt-6 border-t border-grey-200 pt-6 dark:border-border" : "mt-8 border-t border-grey-200 pt-6 dark:border-border"}>
-        {head}
-        <div className="mt-4">{children}</div>
-      </section>
-    );
-  }
-  return (
-    <section className="rounded-2xl border border-grey-200 bg-white p-6 dark:border-border dark:bg-card">
-      {head}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -126,10 +113,10 @@ export function KeyFacts({ business }) {
   );
 }
 
-export function AboutSection({ layout, business }) {
+export function AboutSection({ business }) {
   const services = business.services ?? [];
   return (
-    <Section layout={layout} title="About">
+    <Section title="About">
       <div className="grid gap-4">
         <ContactRow icon={FileText} label="Description">
           {business.description ? (
@@ -159,7 +146,7 @@ export function AboutSection({ layout, business }) {
   );
 }
 
-export function ContactSection({ layout, business, first }) {
+export function ContactSection({ business, first }) {
   const stage = profileStage(business);
   const { name, website, address, openingHours, lat, lng } = business;
   const hasPin = lat != null && lng != null;
@@ -175,7 +162,7 @@ export function ContactSection({ layout, business, first }) {
   const showGatedPlaceholders = !business.contactLocked && !hasGated;
 
   return (
-    <Section layout={layout} title="Contact & location" first={first}>
+    <Section title="Contact & location" first={first}>
       <div className="grid gap-4 sm:grid-cols-2">
         <ContactRow icon={Globe} label="Website">
           {website ? (
@@ -238,7 +225,7 @@ export function ContactSection({ layout, business, first }) {
 // Dated facts, oldest first, starting from the day the listing arrived, and
 // ending with the step it is waiting on — so a new listing's record is never
 // blank, and it says plainly what hasn't happened yet.
-export function VerificationSection({ layout, business }) {
+export function VerificationSection({ business }) {
   const stage = profileStage(business);
   const events = business.verificationTimeline ?? [];
   const next =
@@ -248,7 +235,7 @@ export function VerificationSection({ layout, business }) {
         ? "ABRI verification in progress"
         : null;
   return (
-    <Section layout={layout} title="Verification record" subtitle="What changed, and when. Including anything that was later withdrawn.">
+    <Section title="Verification record" subtitle="What changed, and when. Including anything that was later withdrawn.">
       <ol className="space-y-3">
         <TimelineRow date={formatDate(business.createdAt)} text="Listed on ABRI" />
         {events.map((entry) => {
@@ -298,7 +285,7 @@ function TimelineRow({ date, text, note, struck = false, muted = false }) {
   );
 }
 
-export function EndorsementsSection({ layout, business, EndorsementCard }) {
+export function EndorsementsSection({ business, EndorsementCard }) {
   const stage = profileStage(business);
   const { endorsementCount = 0, endorsementsReceived = [], testimonialsLocked } = business;
   let body;
@@ -323,17 +310,17 @@ export function EndorsementsSection({ layout, business, EndorsementCard }) {
     body = <p className="text-sm text-grey-500 dark:text-muted-foreground">No endorsements yet.</p>;
   }
   return (
-    <Section layout={layout} title={`Endorsements${stage === "verified" ? ` (${endorsementCount})` : ""}`} subtitle="Other verified businesses who have worked with them.">
+    <Section title={`Endorsements${stage === "verified" ? ` (${endorsementCount})` : ""}`} subtitle="Other verified businesses who have worked with them.">
       {body}
     </Section>
   );
 }
 
-export function PortfolioSection({ layout, business }) {
+export function PortfolioSection({ business }) {
   const entries = business.entries ?? [];
   const top = business.portfolioSummary?.services?.slice(0, 3) ?? [];
   return (
-    <Section layout={layout} title="Portfolio" subtitle="Work confirmed by the business on the other side, not self-reported.">
+    <Section title="Portfolio" subtitle="Work confirmed by the business on the other side, not self-reported.">
       {entries.length === 0 ? (
         <p className="text-sm text-grey-500 dark:text-muted-foreground">No confirmed work yet.</p>
       ) : (
@@ -364,10 +351,10 @@ export function PortfolioSection({ layout, business }) {
   );
 }
 
-export function CardSection({ layout, business }) {
+export function CardSection({ business }) {
   const verified = profileStage(business) === "verified";
   return (
-    <Section layout={layout} title="ABRI card" subtitle="A tap-to-verify NFC card that shows verification before contact details.">
+    <Section title="ABRI card" subtitle="A tap-to-verify NFC card that shows verification before contact details.">
       {!verified ? (
         <p className="flex items-center gap-2 text-sm text-grey-500 dark:text-muted-foreground">
           <BadgeCheck className="size-4" /> Available once this business is ABRI Verified.

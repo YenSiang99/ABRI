@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Building2, Globe, Mail, MapPin, Pencil, Phone, Plus, UserPlus } from "lucide-react";
 
 import { CardSurface } from "@/components/business/ProfileCardHeader";
@@ -131,6 +131,8 @@ const AVATAR_CLASS =
   "size-16 bg-ink font-display text-xl font-bold text-yellow shadow-lg ring-4 ring-white md:size-20 md:text-2xl dark:ring-card";
 
 function NameCard({ business, person, contact, saveContactHref, tapped = true, ownCard = false, className }) {
+  // The card's own page, so the profile can lead back to it.
+  const { pathname } = useLocation();
   const headline = person?.name ?? business.name;
   const actions = reachActions(business, contact);
   const missingCount = actions.filter((a) => !a.href).length;
@@ -163,6 +165,7 @@ function NameCard({ business, person, contact, saveContactHref, tapped = true, o
           {person && (
             <Link
               to={`/business/${business.id}`}
+              state={{ from: pathname, label: "Back to card" }}
               className="font-display text-lg leading-snug font-bold text-ink hover:underline hover:underline-offset-4 dark:text-foreground"
             >
               {business.name}

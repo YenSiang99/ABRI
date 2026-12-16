@@ -1,4 +1,4 @@
-import { Routes, Route, Outlet, Navigate } from "react-router-dom";
+import { Routes, Route, Outlet, Navigate, useLocation } from "react-router-dom";
 
 import { NavBar } from "@/components/layout/NavBar";
 import { Footer } from "@/components/layout/Footer";
@@ -43,9 +43,14 @@ import { Privacy } from "@/pages/legal/Privacy";
 import { Terms } from "@/pages/legal/Terms";
 
 function PublicLayout() {
+  // A business profile opened from a tapped card carries on from that card, so
+  // no site header, like the card itself (CardLayout). The same profile opened
+  // from the directory, a search engine or a shared link keeps it.
+  const { pathname, state } = useLocation();
+  const fromCard = pathname.startsWith("/business/") && String(state?.from ?? "").startsWith("/c/");
   return (
     <>
-      <NavBar />
+      {!fromCard && <NavBar />}
       <Outlet />
       <Footer />
     </>
@@ -58,6 +63,17 @@ function ChatLayout() {
     <>
       <NavBar />
       <Outlet />
+    </>
+  );
+}
+
+// What a card tap opens: the person's card comes first, so no site header
+// above it.
+function CardLayout() {
+  return (
+    <>
+      <Outlet />
+      <Footer />
     </>
   );
 }
@@ -75,11 +91,6 @@ function App() {
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/directory" element={<Directory />} />
           <Route path="/business/:id" element={<BusinessProfile />} />
-          {/* A card link carries the card's secret token, not the business
-              id: the id is public, and a tap connects without an approval
-              step. The old /m/:businessId route is gone on purpose — no
-              cards had been printed with it. */}
-          <Route path="/c/:token" element={<CardTap />} />
           {/* "Check a business" was taken off the site on 27 Sep 2026: with
               no ABRI Verified members yet, every check came back "unverified"
               and read as a warning about perfectly real businesses. The
@@ -93,6 +104,13 @@ function App() {
           <Route path="/faq" element={<Faq />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
+        </Route>
+        <Route element={<CardLayout />}>
+          {/* A card link carries the card's secret token, not the business
+              id: the id is public, and a tap connects without an approval
+              step. The old /m/:businessId route is gone on purpose — no
+              cards had been printed with it. */}
+          <Route path="/c/:token" element={<CardTap />} />
         </Route>
         <Route element={<ChatLayout />}>
           <Route path="/ask" element={<Ask />} />
