@@ -1,30 +1,32 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CircleCheck, Search } from "lucide-react";
 
 import handshake from "@/assets/home/light/handshake.jpg";
 import { LiveMapCard } from "@/components/sections/LiveMapCard";
-import { HeroWave } from "@/components/sections/HeroWave";
 import { cn } from "@/lib/utils";
+import { V11_WRAP } from "@/components/sections/marketing";
 
-// The top of "ABRI Website – Light BG" (Dec 2026), in the landing palette:
-//  1. the hero, a cream section square to the black bar,
-//     headline and search on the left and the Live card on the right;
-//  2. in the same cream section (no separate panel, at the owner's request,
-//     12 Dec 2026): the handshake photo. The design's black logo band was
-//     dropped, and so was the facts row (listings count, MSMEs, ...) that
-//     sat above the photo, at the owner's request the same day.
+// The top of the homepage. Since 19 Dec 2026 it follows the "Homepage v11"
+// design's LAYOUT (~/Downloads/Homepage v11): its widths, gaps, text sizes
+// and spacing, with our own fonts and colours (the owner: "copy its text
+// spacing and size, but keep our typography"). Two panels, as v11 has them:
+//  1. the hero: a warm-white sheet with rounded top corners over the black,
+//     headline, line and search on the left and the Live card on the right
+//     (under them on narrower screens, phones included);
+//  2. the photo, on a white panel that overlaps the hero's foot and has
+//     rounded bottom corners.
 //
-// "YOU CAN TRUST." is solid violet, the ribbon's colour. (A gradient
-// clipped to text read as template-made. The big tinted badge box above it
-// was rebuilt the same day as a plain one-line pill with the green verified
-// check: the message is a requirement, the boxed all-caps styling wasn't.)
+// Tighter than v11 top and bottom (owner, 19 Dec 2026): the top of the photo
+// (a brand video later) must show above the fold on a laptop, like
+// blinq.com, so people see there is more and scroll. The headline also
+// shrinks on short screens (9.5vh) for the same reason.
 //
-// Spacing is Blinq's (blinq.me), as the earlier hero had it: one fluid unit,
-// --hr, of clamp(11.2px, 7.2px + 0.46vw, 14.4px), about 13.8px on a 1440px
-// screen, and from 480px up every margin, gap and type size is a multiple of
-// it. Phones below 480px use fixed sizes.
-const HR = { "--hr": "clamp(11.2px, calc(7.2px + 0.46vw), 14.4px)" };
+// From v11 too: the headline "Is your business ___?" with its last word
+// rotating in gold, and the line "Claim your spot…". The purple ribbon was
+// removed (the owner: it looked tacky; HeroWave.jsx keeps the code). The
+// "Malaysia's verified business network" pill is ours and stays: the owner
+// calls it important.
 
 function HeroSearch() {
   const navigate = useNavigate();
@@ -37,22 +39,22 @@ function HeroSearch() {
         const q = query.trim();
         navigate(q ? `/directory?q=${encodeURIComponent(q)}` : "/directory");
       }}
-      className="flex w-full items-center gap-2 rounded-full border-2 border-yellow bg-white p-1.5 pl-4 shadow-[0_12px_40px_rgba(20,20,19,0.06)] sm:pl-5 dark:bg-card"
+      className="mt-8 flex max-w-[540px] items-center gap-2 rounded-full border-[1.5px] border-yellow bg-white py-1.5 pr-1.5 pl-[18px] shadow-[0_14px_36px_rgb(19_16_14/0.08)] transition-shadow focus-within:shadow-[0_0_0_4px_rgb(251_202_6/0.28),0_14px_36px_rgb(19_16_14/0.08)] max-[720px]:pl-[18px] dark:bg-card"
     >
-      <label className="flex min-w-0 flex-1 items-center gap-2.5">
-        <Search className="size-[18px] flex-none text-gold-text" aria-hidden />
+      <label className="flex min-w-0 flex-1 items-center gap-2">
+        <Search className="size-5 flex-none text-grey-500 max-[720px]:hidden" aria-hidden />
         <span className="sr-only">Search businesses</span>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Company or industry"
           autoComplete="off"
-          className="h-10 w-full min-w-0 border-0 bg-transparent text-[16px] text-ink outline-none placeholder:text-grey-500 sm:h-11 dark:text-foreground"
+          className="h-11 w-full min-w-0 border-0 bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-grey-500 max-[720px]:text-[15px] dark:text-foreground"
         />
       </label>
       <button
         type="submit"
-        className="inline-flex h-10 items-center rounded-full bg-yellow px-5 text-[16px] font-bold text-ink transition-all hover:-translate-y-px hover:bg-yellow-hi sm:h-11 sm:px-8 sm:text-[18px]"
+        className="inline-flex h-11 flex-none items-center rounded-full bg-yellow px-6 text-[15px] font-bold text-ink transition-colors hover:bg-yellow-hi max-[720px]:px-[18px]"
       >
         Search
       </button>
@@ -60,69 +62,82 @@ function HeroSearch() {
   );
 }
 
+const WORDS = ["trusted?", "verified?", "endorsed?", "recognised?", "credible?", "visible?"];
+
+// The headline's last word, changing every 2.5 s while it is on screen.
+// Still under reduced motion. Screen readers get one fixed sentence.
+function RotatingWord() {
+  const [index, setIndex] = useState(0);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    let onScreen = true;
+    const io = new IntersectionObserver(([e]) => (onScreen = e.isIntersecting), { threshold: 0.15 });
+    io.observe(ref.current);
+    const timer = setInterval(() => {
+      if (onScreen && !document.hidden) setIndex((i) => (i + 1) % WORDS.length);
+    }, 2500);
+    return () => {
+      clearInterval(timer);
+      io.disconnect();
+    };
+  }, []);
+  const prev = (index + WORDS.length - 1) % WORDS.length;
+  return (
+    <span ref={ref} className="rot">
+      {WORDS.map((w, i) => (
+        <span key={w} className={i === index ? "is-on" : i === prev ? "is-out" : undefined}>
+          {w}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function HomeHero() {
   return (
     <>
-      <section
-        style={HR}
-        className={cn(
-          "relative bg-background pb-14 min-[480px]:pb-[calc(var(--hr)*6)]",
-        )}
-      >
-        {/* The top block: headline, search and Live card. The ribbon is kept
-            to it and fades out above the facts row, so it never sits behind text. */}
-        <div className="relative px-[17px] min-[480px]:px-[calc(var(--hr)*2)] min-[992px]:px-[calc(var(--hr)*8)] pt-[50px] pb-9 min-[480px]:pt-[calc(var(--hr)*5)] min-[480px]:pb-[calc(var(--hr)*3.5)]">
-          {/* The hero's glass ribbon, ABRI's own Stripe-like flowing band. */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 hidden overflow-hidden [mask-image:linear-gradient(to_bottom,black_calc(100%-90px),transparent)] lg:block"
-          >
-            {/* Bleeds 60px past the top and right, so the moving folds never
-              show an edge. */}
-            <div className="absolute -top-[60px] -right-[60px] bottom-0 left-0">
-              <HeroWave className="absolute top-0 right-0 h-full w-full" />
-            </div>
+      <section className="v11 relative overflow-hidden rounded-t-[28px] bg-gradient-to-b from-[#fdfcfb] to-[#f9f5f2] pt-8 pb-[88px] min-[721px]:rounded-t-[48px] min-[721px]:pb-24 dark:from-background dark:to-background">
+        <div className={cn(V11_WRAP, "grid items-center gap-12 min-[1101px]:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] min-[1101px]:gap-14")}>
+          <div className="min-w-0">
+            <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-grey-300 bg-white/70 py-1.5 pr-4 pl-3 text-[14px] font-medium text-ink min-[480px]:text-[15px] dark:border-border dark:bg-transparent dark:text-foreground">
+              <CircleCheck className="size-[18px] flex-none text-verified" aria-hidden />
+              Malaysia&rsquo;s verified business network
+            </p>
+
+            <h1 className="font-display text-[clamp(38px,11.4vw,56px)] leading-[0.96] font-extrabold tracking-[-0.03em] text-balance text-ink uppercase min-[721px]:text-[clamp(46px,9vw,84px)] min-[1101px]:text-[clamp(46px,min(6vw,9.5vh),84px)] dark:text-foreground">
+              <span className="sr-only">Is your business trusted?</span>
+              <span aria-hidden>
+                Is your business{" "}
+                <span className="text-[#f2a900]">
+                  <RotatingWord />
+                </span>
+              </span>
+            </h1>
+
+            <p className="mt-6 max-w-[44ch] text-[17px] leading-[1.6] text-grey-700 min-[721px]:text-[19px] min-[1101px]:max-w-[34ch] dark:text-muted-foreground">
+              Claim your spot in the network and let your reputation speak for you.
+            </p>
+            <HeroSearch />
           </div>
 
-          <div className="relative mx-auto grid w-full max-w-[calc(var(--hr)*104)] items-center gap-7 min-[480px]:gap-[calc(var(--hr)*3)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-[calc(var(--hr)*4)]">
-            <div className="min-w-0">
-              <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-grey-300 bg-white/70 py-1.5 pr-4 pl-3 text-[14px] font-medium text-ink min-[480px]:mb-[calc(var(--hr)*2)] min-[480px]:text-[15px] dark:border-border dark:bg-transparent dark:text-foreground">
-
-                <CircleCheck className="size-[18px] flex-none text-verified" aria-hidden />
-
-                Malaysia&rsquo;s verified business network
-
-              </p>
-
-              <h1 className="font-display text-[clamp(30px,10.6vw,76px)] leading-[0.98] font-extrabold tracking-[-0.035em] whitespace-nowrap text-ink uppercase lg:text-[length:calc(var(--hr)*4.2)] dark:text-foreground">
-                <span className="block">Do business</span>
-                <span className="block">with people</span>
-                <span className="block text-[#7e34ed] dark:text-[#b79cff]">You can trust.</span>
-              </h1>
-
-              <p className="mt-7 max-w-[calc(var(--hr)*40)] text-[16px] leading-[1.45] text-grey-600 min-[480px]:mt-[calc(var(--hr)*2)] min-[480px]:text-[length:calc(var(--hr)*1.25)] dark:text-muted-foreground">
-                Look up any Malaysian business before you deal with it. See if our team has verified it, and who has vouched for it.
-              </p>
-              <div className="mt-6 max-w-[calc(var(--hr)*46)] min-[480px]:mt-[calc(var(--hr)*2)]">
-                <HeroSearch />
-              </div>
-            </div>
-
-            <div className="hidden lg:block">
-              <LiveMapCard />
-            </div>
+          <div className="w-full max-w-[620px]">
+            <LiveMapCard />
           </div>
-
         </div>
+      </section>
 
-        <div className="px-[17px] min-[480px]:px-[calc(var(--hr)*2)] min-[992px]:px-[calc(var(--hr)*8)]">
-          <div className="mx-auto w-full max-w-[calc(var(--hr)*104)]">
-            <img
-              src={handshake}
-              alt="Two business owners shaking hands in a lounge overlooking Kuala Lumpur"
-              className="aspect-[16/9] w-full rounded-[21px] object-cover min-[480px]:rounded-[calc(var(--hr)*3.125)] lg:aspect-[2.15/1]"
-            />
-          </div>
+      {/* The photo, on its own white panel over the hero's foot. */}
+      <section
+        aria-label="ABRI members meeting"
+        className="relative z-10 -mt-20 rounded-b-[28px] bg-white pt-8 pb-12 min-[721px]:-mt-24 min-[721px]:rounded-b-[48px] min-[721px]:pt-10 min-[721px]:pb-[72px] dark:bg-card"
+      >
+        <div className={V11_WRAP}>
+          <img
+            src={handshake}
+            alt="Two business owners shaking hands in a lounge overlooking Kuala Lumpur"
+            className="aspect-[4/3] w-full rounded-[20px] object-cover object-[center_40%] shadow-[0_30px_70px_rgb(19_16_14/0.14)] min-[721px]:aspect-[16/8.2] min-[721px]:rounded-[28px]"
+          />
         </div>
       </section>
     </>

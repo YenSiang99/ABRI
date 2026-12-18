@@ -22,7 +22,9 @@ function HomeCta() {
       />
       <div className={cn(WIDE, "relative text-center")}>
         <h2 className="font-display text-[36px] leading-[1.1] font-extrabold tracking-[-0.03em] text-white lg:text-[64px]">
-          Your business may already be here
+          {/* v11's heading (19 Dec 2026): "Your business may already be here"
+              now heads the steps section above (JoinSteps.jsx). */}
+          Make your next connection count
         </h2>
         <div className="relative mx-auto mt-9 max-w-[1400px] overflow-hidden rounded-[24px] bg-[#ffd33d] px-6 py-10 lg:mt-12 lg:rounded-[32px] lg:py-14">
           <img

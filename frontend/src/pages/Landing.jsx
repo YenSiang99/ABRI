@@ -2,6 +2,7 @@ import { HomeHero } from "@/components/sections/HomeHero";
 import { LogoStrip } from "@/components/sections/LogoStrip";
 import { WhyAbri } from "@/components/sections/WhyAbri";
 import { OpportunityGallery } from "@/components/sections/OpportunityGallery";
+import { JoinSteps } from "@/components/sections/JoinSteps";
 import { HomePricing } from "@/components/sections/HomePricing";
 import { HomeCta } from "@/components/sections/HomeCta";
 
@@ -11,7 +12,9 @@ import { HomeCta } from "@/components/sections/HomeCta";
 // The partners chose (13 Dec 2026) the colour-card carousel for Why ABRI
 // and the gallery for the Opportunity hub. The versions they passed over
 // (HowItWorks, HomeOpportunities) and the older homepage's sections are
-// kept in components/sections/.
+// kept in components/sections/. "Your business may already be here"
+// (JoinSteps) came from the Homepage v11 design on 19 Dec 2026, between the
+// Opportunity hub and pricing, where v11 has it.
 function Landing() {
   return (
     <div className="overflow-x-clip bg-black">
@@ -19,6 +22,7 @@ function Landing() {
       <LogoStrip />
       <WhyAbri />
       <OpportunityGallery />
+      <JoinSteps />
       <HomePricing />
       <HomeCta />
     </div>

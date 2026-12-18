@@ -71,7 +71,7 @@ function LogoStrip() {
   }, []);
 
   return (
-    <section aria-label="Businesses on ABRI" className="bg-background pt-4 pb-16 lg:pb-24">
+    <section aria-label="Businesses on ABRI" className="-mt-7 bg-background pt-[44px] pb-16 min-[721px]:-mt-12 min-[721px]:pt-16 lg:pb-24">
       <p className="mx-auto max-w-[460px] px-5 text-center font-display text-[22px] leading-[1.25] font-bold tracking-[-0.02em] text-ink lg:text-[26px] dark:text-foreground">
         {listed !== null ? `${roundedDown(listed)} Malaysian businesses` : "Malaysian businesses"}
         <br />

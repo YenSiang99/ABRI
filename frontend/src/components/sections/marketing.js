@@ -12,6 +12,11 @@ const CONTAINER = "mx-auto w-full max-w-[1296px] px-5 sm:px-6 lg:px-12";
 // at 1920, 100px either side.
 const WIDE = "mx-auto w-full max-w-[1720px] px-5 sm:px-8 lg:px-[60px] 2xl:px-[100px]";
 
+// The Homepage v11 design's .wrap (19 Dec 2026): 1200px of content, 48px
+// gutters (32px up to 1100px wide, 20px up to 720px). The hero and the
+// "Your business may already be here" steps follow it.
+const V11_WRAP = "mx-auto w-full max-w-[1296px] px-5 min-[721px]:px-8 min-[1101px]:px-12";
+
 // Every section carries its own top and bottom padding, as in the draft.
 const SECTION_Y = "py-10 md:py-[72px]";
 const SECTION_HEAD = "mb-8";
@@ -62,6 +67,7 @@ const TEXT_LINK =
 export {
   CONTAINER,
   WIDE,
+  V11_WRAP,
   SECTION_Y,
   SECTION_HEAD,
   EYEBROW,
