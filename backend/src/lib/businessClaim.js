@@ -8,7 +8,7 @@ import { normalizeSsm } from "./businessLookup.js";
 import { notifyWatchers } from "./businessWatch.js";
 import { sendVerificationEmail } from "./mailer.js";
 import { foundingGrantForApproval } from "./founding.js";
-import { dropPhotoFile } from "./accountPhoto.js";
+import { dropAccountImages } from "./accountPhoto.js";
 
 // Resolves the Business a claim is being submitted against — an existing
 // listing, or a brand new one. Deliberately does NOT touch the verification level or set any
@@ -235,7 +235,7 @@ async function emailRejectedClaimant(account, businessName) {
 // allows multiple approved accounts per business, this needs to stop
 // dropping the whole business's verification level unconditionally.
 async function revokeApprovedClaim({ accountId, businessId }) {
-  await dropPhotoFile(await prisma.account.delete({ where: { id: accountId } }));
+  await dropAccountImages(await prisma.account.delete({ where: { id: accountId } }));
 
   const business = await prisma.business.update({
     where: { id: businessId },

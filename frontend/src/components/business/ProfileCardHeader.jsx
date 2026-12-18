@@ -1,4 +1,4 @@
-import { Building2, Check, MapPin } from "lucide-react";
+import { Building2, MapPin } from "lucide-react";
 
 import { AbriMark } from "@/components/layout/AbriMark";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
@@ -16,14 +16,10 @@ import { BusinessLogo } from "@/components/business/BusinessLogo";
 // ONE SURFACE, NO SEAM. The wash is a background that fades into the card
 // rather than a band with an edge, so nothing cuts the card in two.
 //
-// One look, yellow, on both the business page and the card tap page (whose
-// name card, NameCard.jsx, is this same CardSurface with a person's face). On a
-// tap (`tapped`) green appears only on the OUTSIDE of the card, a border and
-// a halo, and on the "Card tapped" pill: the page's signal that something
-// just happened. Inside, the yellow wash spreads across the card from that
-// pill like a ripple from the tap, then settles. Under reduced motion it is
-// simply there. (A green card was tried on 29 Nov 2026 and the owner chose
-// the yellow.)
+// The card tap page's name card (NameCard.jsx) shares CardFrame and the
+// network lines, but splits into a banner and a plain lower half. The green
+// "Card tapped" pill and halo were removed on 19 Dec 2026: the card must not
+// look too fancy.
 
 // Light: a warm yellow wash on white. Dark: ink with a gold glow. Both fade
 // into the card.
@@ -63,65 +59,49 @@ function NetworkLines({ color }) {
   );
 }
 
-// The card itself, without what's printed on it: the outline (green on a
-// tap), the wash, the network lines and the top row (the "Card tapped" pill,
-// or the ABRI line, and the ABRI mark). The business profile header and the
-// tap page's name card (NameCard.jsx) are both this card with different
-// faces. `className` sizes and places it.
-function CardSurface({ tapped = false, className = "", children }) {
+// The card's outline, empty. `className` sizes and places it.
+function CardFrame({ className = "", children }) {
   return (
     <div
       className={cn(
-        "relative isolate overflow-hidden rounded-3xl border bg-white dark:bg-card",
-        // Tapped: green around the OUTSIDE only, a border and a soft halo,
-        // pulsing out once as the page opens. The inside stays yellow.
-        tapped
-          ? "border-emerald-500/70 shadow-[0_0_0_1px_rgb(16_185_129/0.35),0_0_36px_rgb(16_185_129/0.28)] motion-safe:animate-[abri-tap-glow_1400ms_cubic-bezier(0.22,1,0.36,1)_both] dark:border-emerald-400/60"
-          : "border-grey-200 dark:border-border",
+        "relative isolate overflow-hidden rounded-3xl border border-grey-200 bg-white dark:border-border dark:bg-card",
         className,
       )}
     >
-      {/* The wash. On a tap it arrives as a ripple from the pill's corner. */}
-      <div
-        className={cn(
-          "absolute inset-0 -z-10",
-          WASH,
-          tapped && "motion-safe:animate-[abri-tap-engulf_1100ms_cubic-bezier(0.22,1,0.36,1)_both]",
-        )}
-        aria-hidden
-      />
+      {children}
+    </div>
+  );
+}
+
+// The card itself, without what's printed on it: the outline, the wash, the
+// network lines and the top row (the ABRI line and the ABRI mark).
+function CardSurface({ className = "", children }) {
+  return (
+    <CardFrame className={className}>
+      <div className={cn("absolute inset-0 -z-10", WASH)} aria-hidden />
       <NetworkLines color="var(--yellow)" />
 
       <div className="relative px-5 pt-5 pb-6 md:px-8 md:pt-6 md:pb-8">
         <div className="flex items-start justify-between gap-3">
-          {tapped ? (
-            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500 py-1 pr-3.5 pl-1 text-[13px] font-semibold text-white shadow-[0_6px_20px_rgb(16_185_129/0.35)] motion-safe:animate-[abri-tap-pill_600ms_cubic-bezier(0.34,1.56,0.64,1)_300ms_both]">
-              <span className="grid size-5 place-items-center rounded-full bg-white text-emerald-600">
-                <Check className="size-3" strokeWidth={3.5} aria-hidden />
-              </span>
-              Card tapped
-            </span>
-          ) : (
-            <span className="text-[10px] font-medium tracking-[0.2em] text-grey-600 uppercase dark:text-muted-foreground">
-              ABRI · Verified business network
-            </span>
-          )}
+          <span className="text-[10px] font-medium tracking-[0.2em] text-grey-600 uppercase dark:text-muted-foreground">
+            ABRI · Verified business network
+          </span>
           <span className="grid size-10 flex-none place-items-center rounded-xl bg-white shadow-sm ring-1 ring-black/5">
             <AbriMark onLight className="h-5" />
           </span>
         </div>
         {children}
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
 // `actions`: the business page's Connect / Follow / Endorse buttons, shown
 // beside the verification badge. `children`: anything that belongs inside
 // the card under the key facts (the claim strip, the profile's sections).
-function ProfileCardHeader({ business, tapped = false, actions = null, children = null }) {
+function ProfileCardHeader({ business, actions = null, children = null }) {
   return (
-    <CardSurface tapped={tapped} className="mt-6">
+    <CardSurface className="mt-6">
       <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-5 md:mt-14">
         <BusinessLogo
           business={business}
@@ -162,4 +142,4 @@ function ProfileCardHeader({ business, tapped = false, actions = null, children 
   );
 }
 
-export { ProfileCardHeader, CardSurface };
+export { ProfileCardHeader, CardSurface, CardFrame, NetworkLines };

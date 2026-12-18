@@ -19,12 +19,13 @@ function updateMe(payload) {
   return apiFetch("/auth/me", { method: "PATCH", body: payload });
 }
 
-// Your own photo (not the business's logo). Raw bytes, like the logo. Both
-// return the same shape as GET /auth/me.
-async function uploadMyPhoto(blob) {
+// Your own photo (not the business's logo) and your card's banner: `kind`
+// is "photo" or "banner". Raw bytes, like the logo. All return the same
+// shape as GET /auth/me.
+async function uploadMyImage(kind, blob) {
   let res;
   try {
-    res = await fetch(`${API_URL}/auth/me/photo`, {
+    res = await fetch(`${API_URL}/auth/me/${kind}`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/octet-stream" },
@@ -34,12 +35,12 @@ async function uploadMyPhoto(blob) {
     throw new Error("Can't reach the server. Check your connection and try again.");
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error ?? "That photo couldn't be uploaded. Please try again.");
+  if (!res.ok) throw new Error(data?.error ?? "That picture couldn't be uploaded. Please try again.");
   return data;
 }
 
-function removeMyPhoto() {
-  return apiFetch("/auth/me/photo", { method: "DELETE" });
+function removeMyImage(kind) {
+  return apiFetch(`/auth/me/${kind}`, { method: "DELETE" });
 }
 
 function verifyClaimToken(token) {
@@ -61,4 +62,4 @@ function resetPassword(token, password) {
   return apiFetch(`/auth/reset-password/${token}`, { method: "POST", body: { password } });
 }
 
-export { login, logout, getMe, updateMe, uploadMyPhoto, removeMyPhoto, verifyClaimToken, resendVerification, forgotPassword, resetPassword };
+export { login, logout, getMe, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };

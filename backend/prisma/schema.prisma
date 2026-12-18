@@ -314,6 +314,10 @@ model Account {
   // server; see lib/accountPhoto.js for who can fetch it.
   photoKey       String?
   photoUpdatedAt DateTime?
+  // The banner across the top of their name card, behind their photo, name
+  // and role. Same rules as the photo. Null: the default ABRI banner.
+  bannerKey       String?
+  bannerUpdatedAt DateTime?
   createdAt     DateTime @default(now())
 
   // Not unique — several accounts can point at the same business while

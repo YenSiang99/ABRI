@@ -33,8 +33,9 @@ import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { updateMyBusiness, fetchBusinesses, uploadMyLogo, removeMyLogo } from "@/lib/api/businesses";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
-import { updateMe, uploadMyPhoto, removeMyPhoto } from "@/lib/api/auth";
-import { squarePhoto } from "@/lib/photo";
+import { updateMe, uploadMyImage, removeMyImage } from "@/lib/api/auth";
+import { ImagePositioner } from "@/components/app/ImagePositioner";
+import { API_URL } from "@/lib/api/client";
 import { PersonPhoto } from "@/components/app/PersonPhoto";
 import { proposePortfolioEntry } from "@/lib/api/portfolio";
 import { linkClass } from "@/lib/contactDisplay";
@@ -800,18 +801,34 @@ function OwnContactCard({ business, onSaved }) {
   );
 }
 
-// The member's own photo, separate from the business logo at the top of the
-// page. The label under each says which is which.
-function PhotoEditor({ account, onChanged }) {
-  const [busy, setBusy] = useState(false);
-  const inputId = "profile-photo-input";
+// Picking a picture opens ImagePositioner to drag it into place; only the
+// framed part is uploaded. `kind`: "photo" or "banner". maxBytes matches
+// the server's limits (backend/src/lib/accountPhoto.js).
+const IMAGE_KINDS = {
+  photo: { aspect: 1, round: true, outWidth: 512, minWidth: 64, maxBytes: 1024 * 1024, title: "Position your photo", noun: "Photo" },
+  banner: {
+    aspect: 2,
+    round: false,
+    outWidth: 1200,
+    minWidth: 600,
+    maxBytes: 2 * 1024 * 1024,
+    title: "Position your banner",
+    description: "Drag to move it, zoom to fill. On narrow phones the sides are trimmed slightly.",
+    noun: "Banner",
+  },
+};
 
-  async function run(fn, success) {
+function useImageEditor(kind, onChanged) {
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState(null);
+  const spec = IMAGE_KINDS[kind];
+
+  async function remove() {
     setBusy(true);
     try {
-      await fn();
+      await removeMyImage(kind);
       await onChanged();
-      toast.success(success);
+      toast.success(`${spec.noun} removed`);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -819,36 +836,90 @@ function PhotoEditor({ account, onChanged }) {
     }
   }
 
+  const input = (id) => (
+    <input
+      id={id}
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/avif,image/heic"
+      className="peer sr-only"
+      disabled={busy}
+      onChange={(e) => {
+        setFile(e.target.files?.[0] ?? null);
+        e.target.value = "";
+      }}
+    />
+  );
+
+  const dialog = (
+    <ImagePositioner
+      file={file}
+      aspect={spec.aspect}
+      round={spec.round}
+      outWidth={spec.outWidth}
+      minWidth={spec.minWidth}
+      maxBytes={spec.maxBytes}
+      title={spec.title}
+      description={spec.description}
+      onCancel={() => setFile(null)}
+      onSave={async (blob) => {
+        await uploadMyImage(kind, blob);
+        await onChanged();
+        setFile(null);
+        toast.success(`${spec.noun} updated`);
+      }}
+    />
+  );
+
+  return { busy, remove, input, dialog };
+}
+
+const LINK_CLASS =
+  "cursor-pointer rounded text-xs font-medium text-foreground underline-offset-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:underline";
+const REMOVE_CLASS = "text-xs text-muted-foreground underline-offset-4 hover:underline";
+
+// The member's own photo, separate from the business logo at the top of the
+// page. The label under each says which is which.
+function PhotoEditor({ account, onChanged }) {
+  const { busy, remove, input, dialog } = useImageEditor("photo", onChanged);
   return (
     <div className="flex flex-none flex-col items-center gap-1.5">
       <PersonPhoto person={account} className="size-20 bg-foreground text-2xl font-semibold text-background" />
-      <input
-        id={inputId}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="peer sr-only"
-        disabled={busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) run(async () => uploadMyPhoto(await squarePhoto(file)), "Photo updated");
-        }}
-      />
-      <label
-        htmlFor={inputId}
-        className="cursor-pointer rounded text-xs font-medium text-foreground underline-offset-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:underline"
-      >
+      {input("profile-photo-input")}
+      <label htmlFor="profile-photo-input" className={LINK_CLASS}>
         {busy ? "Saving…" : account.photoUrl ? "Change photo" : "Add your photo"}
       </label>
       {account.photoUrl && !busy && (
-        <button
-          type="button"
-          onClick={() => run(removeMyPhoto, "Photo removed")}
-          className="text-xs text-muted-foreground underline-offset-4 hover:underline"
-        >
+        <button type="button" onClick={remove} className={REMOVE_CLASS}>
           Remove
         </button>
       )}
+      {dialog}
+    </div>
+  );
+}
+
+// The banner across the top of their name card, behind the photo, name and
+// role. Without one the card shows the default ABRI yellow.
+function BannerEditor({ account, onChanged }) {
+  const { busy, remove, input, dialog } = useImageEditor("banner", onChanged);
+  return (
+    <div>
+      <p className="text-xs font-medium text-muted-foreground">Card banner</p>
+      <div className="mt-1.5 aspect-[2/1] w-full max-w-sm overflow-hidden rounded-xl border border-border bg-[#fdf5df] bg-[radial-gradient(120%_120%_at_85%_0%,rgb(251_191_36/0.35),transparent_65%)] dark:bg-[#1f1d18] dark:bg-[radial-gradient(120%_120%_at_85%_0%,rgb(251_191_36/0.20),transparent_65%)]">
+        {account.bannerUrl && <img src={`${API_URL}${account.bannerUrl}`} alt="" className="h-full w-full object-cover" />}
+      </div>
+      <div className="mt-2 flex items-center gap-4">
+        {input("profile-banner-input")}
+        <label htmlFor="profile-banner-input" className={LINK_CLASS}>
+          {busy ? "Saving…" : account.bannerUrl ? "Change banner" : "Add a banner"}
+        </label>
+        {account.bannerUrl && !busy && (
+          <button type="button" onClick={remove} className={REMOVE_CLASS}>
+            Use the default
+          </button>
+        )}
+      </div>
+      {dialog}
     </div>
   );
 }
@@ -857,7 +928,7 @@ function YouSection({ account, onSaved }) {
   return (
     <SectionCard
       title="Your name card"
-      subtitle="The photo, name and role people see first when they tap your ABRI card."
+      subtitle="The banner, photo, name and role people see first when they tap your ABRI card."
       action={
         <SectionEditDialog
           title="Edit your name card"
@@ -890,6 +961,9 @@ function YouSection({ account, onSaved }) {
           <Detail label="Name" empty={!account.name}>{account.name}</Detail>
           <Detail label="Role" empty={!account.role}>{account.role}</Detail>
         </div>
+      </div>
+      <div className="mt-6">
+        <BannerEditor account={account} onChanged={onSaved} />
       </div>
     </SectionCard>
   );

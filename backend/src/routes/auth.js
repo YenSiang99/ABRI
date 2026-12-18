@@ -16,7 +16,7 @@ import { CLAIM_TOKEN_TTL_MS } from "../lib/tokens.js";
 import { documentStoreReady, putObject } from "../lib/documentStore.js";
 import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
-import { dropPhotoFile } from "../lib/accountPhoto.js";
+import { ACCOUNT_IMAGES, ACCOUNT_IMAGE_KINDS, dropAccountImages } from "../lib/accountPhoto.js";
 
 const router = Router();
 
@@ -293,47 +293,48 @@ router.patch("/me", requireAuth, asyncHandler(async (req, res) => {
   res.json(await loadAccountView(req.account.id));
 }));
 
-// The member's own photo (lib/accountPhoto.js). The app crops and shrinks it
-// before sending, which also strips the location a phone writes into a photo,
-// so 1 MB is far more than a normal upload needs.
-const PHOTO_MAX_BYTES = 1024 * 1024;
-const PHOTO_MIN_PX = 64;
-const PHOTO_TYPES = new Set(["jpg", "png", "webp"]);
+// The member's own photo and card banner (lib/accountPhoto.js): the same
+// three routes for each, /auth/me/photo and /auth/me/banner.
+const IMAGE_TYPES = new Set(["jpg", "png", "webp"]);
 
-router.get("/me/photo", requireAuth, asyncHandler(async (req, res) => {
-  await sendStoredImage(res, req.account.photoKey, "private, max-age=86400");
-}));
+for (const kind of ACCOUNT_IMAGE_KINDS) {
+  const { keyField, atField, folder, minW, minH, maxBytes } = ACCOUNT_IMAGES[kind];
 
-router.post(
-  "/me/photo",
-  requireAuth,
-  rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many uploads. Wait a few minutes and try again." }),
-  express.raw({ type: () => true, limit: PHOTO_MAX_BYTES }),
-  asyncHandler(async (req, res) => {
-    if (!documentStoreReady()) {
-      return res.status(503).json({ error: "Photo upload isn't set up yet. Please try again later." });
-    }
-    const buf = Buffer.isBuffer(req.body) ? req.body : null;
-    const info = buf ? inspectImage(buf) : null;
-    if (!info || !PHOTO_TYPES.has(info.ext)) {
-      return res.status(400).json({ error: "Upload a JPG, PNG or WebP photo." });
-    }
-    if (Math.min(info.w, info.h) < PHOTO_MIN_PX) {
-      return res.status(400).json({ error: `That photo is too small. Use one at least ${PHOTO_MIN_PX}×${PHOTO_MIN_PX} pixels.` });
-    }
-    const key = `photos/${req.account.id}/${randomUUID()}.${info.ext}`;
-    await putObject(key, buf, LOGO_CONTENT_TYPES[info.ext]);
-    await prisma.account.update({ where: { id: req.account.id }, data: { photoKey: key, photoUpdatedAt: new Date() } });
-    await dropPhotoFile(req.account);
+  router.get(`/me/${kind}`, requireAuth, asyncHandler(async (req, res) => {
+    await sendStoredImage(res, req.account[keyField], "private, max-age=86400");
+  }));
+
+  router.post(
+    `/me/${kind}`,
+    requireAuth,
+    rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many uploads. Wait a few minutes and try again." }),
+    express.raw({ type: () => true, limit: maxBytes }),
+    asyncHandler(async (req, res) => {
+      if (!documentStoreReady()) {
+        return res.status(503).json({ error: "Picture upload isn't set up yet. Please try again later." });
+      }
+      const buf = Buffer.isBuffer(req.body) ? req.body : null;
+      const info = buf ? inspectImage(buf) : null;
+      if (!info || !IMAGE_TYPES.has(info.ext)) {
+        return res.status(400).json({ error: "Upload a JPG, PNG or WebP picture." });
+      }
+      if (info.w < minW || info.h < minH) {
+        return res.status(400).json({ error: `That picture is too small. Use one at least ${minW}×${minH} pixels.` });
+      }
+      const key = `${folder}/${req.account.id}/${randomUUID()}.${info.ext}`;
+      await putObject(key, buf, LOGO_CONTENT_TYPES[info.ext]);
+      await prisma.account.update({ where: { id: req.account.id }, data: { [keyField]: key, [atField]: new Date() } });
+      await dropAccountImages(req.account, [kind]);
+      res.json(await loadAccountView(req.account.id));
+    }),
+  );
+
+  router.delete(`/me/${kind}`, requireAuth, asyncHandler(async (req, res) => {
+    await prisma.account.update({ where: { id: req.account.id }, data: { [keyField]: null, [atField]: null } });
+    await dropAccountImages(req.account, [kind]);
     res.json(await loadAccountView(req.account.id));
-  }),
-);
-
-router.delete("/me/photo", requireAuth, asyncHandler(async (req, res) => {
-  await prisma.account.update({ where: { id: req.account.id }, data: { photoKey: null, photoUpdatedAt: null } });
-  await dropPhotoFile(req.account);
-  res.json(await loadAccountView(req.account.id));
-}));
+  }));
+}
 
 // Consumes a confirmation link (see EmailVerificationToken in schema.prisma
 // for the two shapes):

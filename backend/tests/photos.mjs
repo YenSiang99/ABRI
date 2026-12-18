@@ -1,5 +1,6 @@
-// A member's own photo (the person, not the business logo): upload, replace,
-// remove, who can fetch it, and that it goes when the account does.
+// A member's own photo (the person, not the business logo) and card banner:
+// upload, replace, remove, who can fetch them, and that they go when the
+// account does.
 //
 // Its own e2e-photo-* business and accounts; clears last run's at its start.
 import { PrismaClient } from "@prisma/client";
@@ -24,6 +25,18 @@ function png(w, h) {
   b.write("IHDR", 12, "ascii");
   b.writeUInt32BE(w, 16);
   b.writeUInt32BE(h, 20);
+  return b;
+}
+
+// The header of a lossy WebP ("VP8 "), what the app sends from browsers
+// that can write WebP: width and height at bytes 26 and 28.
+function webp(w, h) {
+  const b = Buffer.alloc(64);
+  b.write("RIFF", 0, "ascii");
+  b.writeUInt32LE(56, 4);
+  b.write("WEBPVP8 ", 8, "ascii");
+  b.writeUInt16LE(w, 26);
+  b.writeUInt16LE(h, 28);
   return b;
 }
 
@@ -122,13 +135,41 @@ assert.equal(await photoKey(), null);
 assert.ok(!onDisk(second));
 ok("removing it deletes the file and goes back to initials");
 
+const bannerKey = async () => (await db.account.findUnique({ where: { id: owner.id } })).bannerKey;
+assert.equal((await call("/auth/me", { cookie })).data.account.bannerUrl, null);
+assert.equal((await call("/auth/me/banner", { method: "POST", cookie, raw: png(256, 256) })).status, 400, "a photo-sized picture is too small for a banner");
+const banner = await call("/auth/me/banner", { method: "POST", cookie, raw: png(1200, 600) });
+assert.equal(banner.status, 200, JSON.stringify(banner.data));
+assert.match(banner.data.account.bannerUrl, /^\/auth\/me\/banner\?v=/);
+assert.equal(banner.data.account.photoUrl, null, "the banner doesn't touch the photo");
+assert.ok((await bannerKey()).startsWith(`banners/${owner.id}/`));
+assert.ok(!JSON.stringify(banner.data).includes("bannerKey"));
+const cardPerson = (await call(`/cards/${reissued}`)).data.person;
+assert.ok(cardPerson.bannerUrl.startsWith(`/cards/${reissued}/banner?v=`));
+assert.equal((await call(cardPerson.bannerUrl)).status, 200);
+assert.equal((await call(`/cards/${token}/banner`)).status, 404);
+assert.ok(!/banner(Url|Key|UpdatedAt)/.test(JSON.stringify((await call(`/businesses/${id}`)).data)));
+const asWebp = await call("/auth/me/banner", { method: "POST", cookie, raw: webp(1200, 600) });
+assert.equal(asWebp.status, 200, JSON.stringify(asWebp.data));
+assert.ok((await bannerKey()).endsWith(".webp"));
+assert.equal((await call(asWebp.data.account.bannerUrl, { cookie })).headers.get("content-type"), "image/webp");
+const oldBanner = await bannerKey();
+await call("/auth/me/banner", { method: "POST", cookie, raw: png(1500, 750) });
+assert.ok(!onDisk(oldBanner) && onDisk(await bannerKey()));
+const noBanner = await call("/auth/me/banner", { method: "DELETE", cookie });
+assert.equal(noBanner.data.account.bannerUrl, null);
+assert.ok(!("bannerUrl" in (await call(`/cards/${reissued}`)).data.person));
+ok("the card banner: WebP accepted, its own size floor, on the live card only, replaced and removed like the photo");
+
 await call("/auth/me/photo", { method: "POST", cookie, raw: png(200, 200) });
+await call("/auth/me/banner", { method: "POST", cookie, raw: png(1200, 600) });
 const last = await photoKey();
-assert.ok(onDisk(last));
+const lastBanner = await bannerKey();
+assert.ok(onDisk(last) && onDisk(lastBanner));
 const gone = await call(`/admin/accounts/${owner.id}`, { method: "DELETE", cookie: await login("admin"), body: { releaseBusiness: true } });
 assert.equal(gone.status, 200, JSON.stringify(gone.data));
-assert.ok(!onDisk(last));
-ok("deleting the account deletes their photo");
+assert.ok(!onDisk(last) && !onDisk(lastBanner));
+ok("deleting the account deletes their photo and banner");
 
 await clear();
 await db.$disconnect();

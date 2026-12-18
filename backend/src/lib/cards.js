@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { prisma } from "../prisma.js";
-import { photoVersion } from "./accountPhoto.js";
+import { imageVersion } from "./accountPhoto.js";
 
 // A business's NFC card / QR link — abri.asia/c/<token>. The token is the
 // proof of a tap (see the Card model in schema.prisma); the business id is
@@ -79,12 +79,14 @@ async function cardHolderAccount(card) {
   );
 }
 
-// What a tap is told about that person. `photoUrl` only when they added one.
+// What a tap is told about that person. `photoUrl` and `bannerUrl` only when
+// they added them.
 async function cardHolder(card) {
   const account = await cardHolderAccount(card);
   if (!account) return null;
   const person = { name: account.name, role: account.role };
-  if (account.photoKey) person.photoUrl = `/cards/${card.token}/photo?v=${photoVersion(account)}`;
+  if (account.photoKey) person.photoUrl = `/cards/${card.token}/photo?v=${imageVersion(account, "photo")}`;
+  if (account.bannerKey) person.bannerUrl = `/cards/${card.token}/banner?v=${imageVersion(account, "banner")}`;
   return person;
 }
 

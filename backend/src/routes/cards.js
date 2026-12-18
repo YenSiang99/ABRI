@@ -18,6 +18,7 @@ import {
   vCardFilename,
 } from "../lib/cards.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
+import { ACCOUNT_IMAGES, ACCOUNT_IMAGE_KINDS } from "../lib/accountPhoto.js";
 
 // NFC card / QR links, abri.asia/c/<token>. See the Card model in
 // schema.prisma for why the token, not the business id, is the evidence of a
@@ -117,21 +118,23 @@ router.get(
   }),
 );
 
-// The photo of the person whose card it is. Same terms as the rest of the
+// The photo and banner of the person whose card it is. Same terms as the rest of the
 // card: whoever holds a live token sees it, and a replaced card or an owner
 // who has left is a 404. "private" so no shared cache keeps a face around
 // after that. Its own limit, so a tap (card + photo) isn't charged twice.
 const photoLimit = rateLimit({ windowMs: 60 * 1000, max: 60, message: "Too many requests. Wait a minute and try again." });
 
-router.get(
-  "/:token/photo",
-  photoLimit,
-  asyncHandler(async (req, res) => {
-    const card = await resolveCard(req.params.token);
-    const account = card && (await cardHolderAccount(card));
-    await sendStoredImage(res, account?.photoKey, "private, max-age=3600");
-  }),
-);
+for (const kind of ACCOUNT_IMAGE_KINDS) {
+  router.get(
+    `/:token/${kind}`,
+    photoLimit,
+    asyncHandler(async (req, res) => {
+      const card = await resolveCard(req.params.token);
+      const account = card && (await cardHolderAccount(card));
+      await sendStoredImage(res, account?.[ACCOUNT_IMAGES[kind].keyField], "private, max-age=3600");
+    }),
+  );
+}
 
 // "Save contact": the card as a vCard. A plain GET on a real URL so a phone's
 // browser hands it straight to Contacts (see buildVCard in lib/cards.js).
