@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-import { login as apiLogin, logout as apiLogout, getMe } from "@/lib/api/auth";
+import { login as apiLogin, logout as apiLogout, getMe, googleSignIn } from "@/lib/api/auth";
 import { submitBusinessClaim, submitClaimAsMember } from "@/lib/api/businesses";
 import { markSignedIn } from "@/lib/returningVisitor";
 
@@ -106,6 +106,19 @@ function AuthProvider({ children }) {
   // A session some other call started — the signup screen's listing-email
   // code (Register's SubmittedStep) answers with the getMe() shape and the
   // cookie set, so there's nothing to fetch.
+  // "Continue with Google". { ok, needsSignup, email, name } when there is no
+  // ABRI account for it yet: the caller sends them to sign-up.
+  async function loginWithGoogle(credential) {
+    try {
+      const data = await googleSignIn(credential);
+      if (data.needsSignup) return { ok: false, needsSignup: true, email: data.email, name: data.name };
+      applySession(data);
+      return { ok: true, isAdmin: Boolean(data.account?.isAdmin) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
+
   function applySession(data) {
     setAccount(data.account);
     setBusiness(data.business);
@@ -136,6 +149,9 @@ function AuthProvider({ children }) {
     repPhone,
     repRole,
     password,
+    // Signed up with Google instead of a password: Google's ID token. The
+    // claim is then approved and they are signed in at once.
+    googleCredential,
     // The tapped card's token, when the claim started from a card tap while
     // logged out (/register?card=<token>). The backend parks it and connects
     // the two once this account's first session begins, which may be days
@@ -153,9 +169,14 @@ function AuthProvider({ children }) {
         repEmail,
         repPhone,
         repRole,
-        password,
+        password: googleCredential ? undefined : password,
+        googleCredential: googleCredential || undefined,
         connectCardToken: connectCard,
       });
+      if (result.signedIn) {
+        applySession(result);
+        return { ok: true, signedIn: true };
+      }
       // Every claim now waits only on the confirm link, which approves it.
       // `token` is only present in local dev, with no mail provider.
       return {
@@ -191,6 +212,7 @@ function AuthProvider({ children }) {
     isAdmin: Boolean(account?.isAdmin),
     loading,
     login,
+    loginWithGoogle,
     logout,
     claimOrRegister,
     claimAsMember,

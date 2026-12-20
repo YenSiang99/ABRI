@@ -4,9 +4,11 @@ import { imageVersion } from "./accountPhoto.js";
 // route that returns an account should go through this rather than spreading
 // the raw row.
 function serializeAccount(account) {
-  const { passwordHash, photoKey, photoUpdatedAt, bannerKey, bannerUpdatedAt, ...safe } = account;
+  const { passwordHash, photoKey, photoUpdatedAt, bannerKey, bannerUpdatedAt, googleSub, ...safe } = account;
   return {
     ...safe,
+    // Whether they can sign in with Google; the id itself stays here.
+    google: Boolean(googleSub),
     photoUrl: photoKey ? `/auth/me/photo?v=${imageVersion(account, "photo")}` : null,
     bannerUrl: bannerKey ? `/auth/me/banner?v=${imageVersion(account, "banner")}` : null,
   };

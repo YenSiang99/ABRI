@@ -43,4 +43,10 @@ const API = process.env.TEST_API_URL ?? "http://localhost:4000";
 // secret: it only ever signs requests to the test API.
 const TEST_WEBHOOK_SECRET = "whsec_" + Buffer.from("abri-e2e-webhook-secret-not-real").toString("base64");
 
-export { TEST_DATABASE_URL, API, TEST_WEBHOOK_SECRET };
+// "Continue with Google" in the test API: a made-up client ID, and Google's
+// signing keys swapped for a local key set that google.mjs serves on this
+// port, so the suite can sign its own ID tokens (lib/googleAuth.js).
+const TEST_GOOGLE_CLIENT_ID = "e2e-google-client.apps.googleusercontent.com";
+const TEST_GOOGLE_JWKS_PORT = 4019;
+
+export { TEST_DATABASE_URL, API, TEST_WEBHOOK_SECRET, TEST_GOOGLE_CLIENT_ID, TEST_GOOGLE_JWKS_PORT };

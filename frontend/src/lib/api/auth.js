@@ -43,6 +43,19 @@ function removeMyImage(kind) {
   return apiFetch(`/auth/me/${kind}`, { method: "DELETE" });
 }
 
+// "Continue with Google" (backend/src/lib/googleAuth.js). The client ID is
+// null while the feature is off.
+function getGoogleConfig() {
+  return apiFetch("/auth/google/config");
+}
+
+// Signs in with the ID token Google gave the page. Either a session (the
+// same shape as login) or { needsSignup, email, name } when no ABRI account
+// has that Google account or email yet.
+function googleSignIn(credential) {
+  return apiFetch("/auth/google", { method: "POST", body: { credential } });
+}
+
 function verifyClaimToken(token) {
   return apiFetch(`/auth/verify-claim/${token}`, { method: "POST" });
 }
@@ -62,4 +75,4 @@ function resetPassword(token, password) {
   return apiFetch(`/auth/reset-password/${token}`, { method: "POST", body: { password } });
 }
 
-export { login, logout, getMe, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };
+export { login, logout, getMe, getGoogleConfig, googleSignIn, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };

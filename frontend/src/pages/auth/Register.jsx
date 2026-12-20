@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
 
 import { fetchBusinesses, fetchBusiness } from "@/lib/api/businesses";
 import { resolveCard } from "@/lib/api/cards";
 import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { matchesBusinessDomain } from "@/lib/domainVerification";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,25 @@ const EMPTY_FORM = {
   password: "",
   confirmPassword: "",
   connectCard: null,
+  // Signed up with "Continue with Google": Google's ID token, which stands in
+  // for the email check and the password (backend POST /businesses/claim).
+  googleCredential: null,
 };
+
+// The email and name inside a Google ID token, to show on the form. Only
+// for display: the server checks the token itself before trusting any of it.
+function googleIdentity(credential) {
+  try {
+    const part = credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(
+      [...atob(part)].map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`).join(""),
+    );
+    const { email = "", name = "" } = JSON.parse(json);
+    return { email, name };
+  } catch {
+    return { email: "", name: "" };
+  }
+}
 
 // text-base (not text-sm) below md: inputs under 16px make iOS Safari
 // auto-zoom on focus, and the zoom tends to stick around after navigating
@@ -54,7 +73,15 @@ function Register() {
   // told, correctly, that no unclaimed listing matches it.
   const invitedName = searchParams.get("name");
   const [connectBusinessInfo, setConnectBusinessInfo] = useState(null);
-  const baseForm = { ...EMPTY_FORM, connectCard, businessName: invitedName ?? "" };
+  // Arrived from "Continue with Google" on the login page with no account
+  // yet: the Google sign-in comes along and fills the email and name.
+  const fromGoogle = useLocation().state?.google ?? null;
+  const baseForm = {
+    ...EMPTY_FORM,
+    connectCard,
+    businessName: invitedName ?? "",
+    ...(fromGoogle && { googleCredential: fromGoogle.credential, repEmail: fromGoogle.email, repName: fromGoogle.name ?? "" }),
+  };
 
   const [step, setStep] = useState("search");
   const [submittedName, setSubmittedName] = useState("");
@@ -151,6 +178,15 @@ function Register() {
     setStep("personal");
   }
 
+  // "Continue with Google" on the details step: fills the email (and the
+  // name, if empty) and drops the password fields.
+  const useGoogle = useCallback((credential) => {
+    const { email, name } = googleIdentity(credential);
+    setForm((f) => ({ ...f, googleCredential: credential, repEmail: email, repName: f.repName.trim() ? f.repName : name }));
+    setErrors({});
+  }, []);
+  const dropGoogle = useCallback(() => setForm((f) => ({ ...f, googleCredential: null, repEmail: "" })), []);
+
   function handlePersonalSubmit(e) {
     e.preventDefault();
     const nextErrors = {};
@@ -159,9 +195,11 @@ function Register() {
       nextErrors.repEmail = "Enter a valid email";
     if (!form.repPhone.trim()) nextErrors.repPhone = "Required";
     if (!form.repRole.trim()) nextErrors.repRole = "Required";
-    if (form.password.length < 8) nextErrors.password = "At least 8 characters";
-    if (form.confirmPassword !== form.password)
-      nextErrors.confirmPassword = "Passwords don't match";
+    if (!form.googleCredential) {
+      if (form.password.length < 8) nextErrors.password = "At least 8 characters";
+      if (form.confirmPassword !== form.password)
+        nextErrors.confirmPassword = "Passwords don't match";
+    }
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
       return;
@@ -192,6 +230,9 @@ function Register() {
       setErrors({ submit: result.error });
       return;
     }
+    // With Google they are signed in already; the isAuthenticated check
+    // below takes them into the app.
+    if (result.signedIn) return;
     setSubmittedName(form.businessName);
     setConfirmToken(result.token ?? null);
     setStep("submitted");
@@ -217,6 +258,12 @@ function Register() {
       </Link>
 
       <div className="mt-6 rounded-lg border border-grey-200 bg-white p-8 dark:border-border dark:bg-card">
+        {step === "search" && fromGoogle && form.googleCredential && (
+          <p className="mb-6 rounded-sm bg-surface-2 px-4 py-3 text-[13.5px] text-ink dark:bg-muted dark:text-foreground">
+            You&rsquo;re signing up with Google as <strong>{form.repEmail}</strong>. Find your business
+            to finish joining ABRI.
+          </p>
+        )}
         {step === "search" && (
           <SearchStep onSelect={selectBusiness} onManual={startManualEntry} />
         )}
@@ -233,6 +280,8 @@ function Register() {
             form={form}
             errors={errors}
             onChange={updateField}
+            onGoogle={useGoogle}
+            onDropGoogle={dropGoogle}
             onBack={() => setStep("details")}
             onSubmit={handlePersonalSubmit}
           />
@@ -454,7 +503,9 @@ function DetailsStep({ form, errors, onChange, onSubmit }) {
   );
 }
 
-function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
+function PersonalStep({ form, errors, onChange, onGoogle, onDropGoogle, onBack, onSubmit }) {
+  const [googleShown, setGoogleShown] = useState(false);
+  const onGoogleReady = useCallback((shown) => setGoogleShown(shown), []);
   return (
     <form onSubmit={onSubmit}>
       <span className="text-[11px] font-bold tracking-[0.14em] text-grey-500 uppercase dark:text-muted-foreground">
@@ -468,6 +519,28 @@ function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
         log in as {form.businessName || "your business"}.
       </p>
 
+      {form.googleCredential ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-sm bg-surface-2 px-4 py-3 text-[13.5px] text-ink dark:bg-muted dark:text-foreground">
+          <span>
+            Signed up with Google as <strong>{form.repEmail}</strong>. No password needed.
+          </span>
+          <button type="button" onClick={onDropGoogle} className="font-bold underline underline-offset-2">
+            Use a different email
+          </button>
+        </div>
+      ) : (
+        <div className="mt-6">
+          <GoogleButton onCredential={onGoogle} text="signup_with" onReady={onGoogleReady} />
+          {googleShown && (
+            <div className="mt-5 flex items-center gap-3 text-[12px] font-bold tracking-[0.1em] text-grey-500 uppercase dark:text-muted-foreground">
+              <span className="h-px flex-1 bg-grey-200 dark:bg-border" />
+              or with email
+              <span className="h-px flex-1 bg-grey-200 dark:bg-border" />
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mt-6 flex flex-col gap-4">
         <div>
           <label className={labelClass}>Full name</label>
@@ -480,16 +553,18 @@ function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
           {errors.repName && <p className={errorClass}>{errors.repName}</p>}
         </div>
 
-        <div>
-          <label className={labelClass}>Email</label>
-          <input
-            type="email"
-            value={form.repEmail}
-            onChange={(e) => onChange("repEmail", e.target.value)}
-            className={cn(fieldClass, "mt-1.5")}
-          />
-          {errors.repEmail && <p className={errorClass}>{errors.repEmail}</p>}
-        </div>
+        {!form.googleCredential && (
+          <div>
+            <label className={labelClass}>Email</label>
+            <input
+              type="email"
+              value={form.repEmail}
+              onChange={(e) => onChange("repEmail", e.target.value)}
+              className={cn(fieldClass, "mt-1.5")}
+            />
+            {errors.repEmail && <p className={errorClass}>{errors.repEmail}</p>}
+          </div>
+        )}
 
         <div>
           <label className={labelClass}>Phone number</label>
@@ -515,6 +590,8 @@ function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
           {errors.repRole && <p className={errorClass}>{errors.repRole}</p>}
         </div>
 
+        {!form.googleCredential && (
+        <>
         <div>
           <label className={labelClass}>Password</label>
           <input
@@ -538,6 +615,8 @@ function PersonalStep({ form, errors, onChange, onBack, onSubmit }) {
             <p className={errorClass}>{errors.confirmPassword}</p>
           )}
         </div>
+        </>
+        )}
       </div>
 
       <div className="mt-8 flex gap-3">
@@ -637,11 +716,18 @@ function VerifyStep({ form, errors, domainMatch, submitting, connectBusinessName
         What happens next
       </h1>
       <ul className="mt-4 flex list-disc flex-col gap-2 pl-5 text-[14px] text-grey-600 dark:text-muted-foreground">
-        <li>
-          We email a link to <strong>{form.repEmail}</strong>. Open it to confirm your email and
-          log in.
-        </li>
-        {domainMatch ? (
+        {form.googleCredential ? (
+          <li>
+            Google has confirmed <strong>{form.repEmail}</strong>, so your claim is approved as soon
+            as you submit, and you&rsquo;re logged in straight away.
+          </li>
+        ) : (
+          <li>
+            We email a link to <strong>{form.repEmail}</strong>. Open it to confirm your email and
+            log in.
+          </li>
+        )}
+        {form.googleCredential ? null : domainMatch ? (
           <li>
             Your email matches {form.businessName || "the business"}&rsquo;s website, so that
             link also approves your claim.

@@ -17,6 +17,7 @@ import { documentStoreReady, putObject } from "../lib/documentStore.js";
 import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
 import { ACCOUNT_IMAGES, ACCOUNT_IMAGE_KINDS, dropAccountImages } from "../lib/accountPhoto.js";
+import { googleClientId, verifyGoogleCredential, GoogleAuthError } from "../lib/googleAuth.js";
 
 const router = Router();
 
@@ -119,6 +120,61 @@ router.post("/login", asyncHandler(async (req, res) => {
 
   res.json(await startSession(res, account.id));
 }));
+
+// "Continue with Google" (lib/googleAuth.js). The page asks for the client
+// ID first: null means the feature is off and no button is drawn.
+router.get("/google/config", (req, res) => {
+  res.json({ clientId: googleClientId() });
+});
+
+// The page sends the ID token Google gave it. Google has just shown that
+// this person owns the email, the same proof our confirmation link gives, so:
+//  - an account already linked to this Google account signs in;
+//  - an account with the same email (a password account) is linked to it
+//    and signs in, its email counts as confirmed, and a claim waiting on that
+//    confirmation is approved, as POST /verify-claim does;
+//  - no account: nothing is created here. The answer says so, and the page
+//    takes them to sign-up with the token, where the claim form makes the
+//    account (POST /businesses/claim, googleCredential).
+router.post(
+  "/google",
+  rateLimit({ windowMs: 10 * 60 * 1000, max: 30, message: "Too many sign-in attempts. Wait a few minutes and try again." }),
+  asyncHandler(async (req, res) => {
+    let google;
+    try {
+      google = await verifyGoogleCredential(req.body?.credential);
+    } catch (err) {
+      if (err instanceof GoogleAuthError) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
+
+    const account =
+      (await prisma.account.findUnique({ where: { googleSub: google.sub } })) ??
+      (await prisma.account.findFirst({ where: { email: { equals: google.email, mode: "insensitive" } } }));
+    if (!account) {
+      return res.json({ needsSignup: true, email: google.email, name: google.name });
+    }
+    // The email matches but the account is already tied to another Google
+    // account (it changed hands, or was re-created on Google's side).
+    if (account.googleSub && account.googleSub !== google.sub) {
+      return res.status(409).json({ error: "This ABRI account is linked to a different Google account. Sign in with that one, or with your email and password." });
+    }
+
+    const linked = await prisma.account.update({
+      where: { id: account.id },
+      data: { googleSub: google.sub, emailVerified: true },
+    });
+    if (linked.claimStatus === "pending" && linked.businessId) {
+      await approveClaimAndRejectRivals({
+        accountId: linked.id,
+        businessId: linked.businessId,
+        verificationMethod:
+          { domain: "domain-auto", "listing-email": "email-match" }[linked.claimMatch] ?? "email-confirmed",
+      });
+    }
+    res.json(await startSession(res, linked.id));
+  }),
+);
 
 // "Send a new confirmation link", from two places a person gets stuck:
 //  - { email, password }: the login screen, after "please verify". The

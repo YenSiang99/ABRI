@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { resendVerification } from "@/lib/api/auth";
 import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 
 // text-base (not text-sm) below md: inputs under 16px make iOS Safari
 // auto-zoom on focus, and the zoom tends to stick around after navigating
@@ -33,7 +34,10 @@ function destinationAfterLogin(from, isAdmin) {
 function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
+  // Whether Google's button was drawn (it isn't while the feature is off).
+  const [googleShown, setGoogleShown] = useState(false);
+  const onGoogleReady = useCallback((shown) => setGoogleShown(shown), []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -50,6 +54,26 @@ function Login() {
     } catch (err) {
       setResend({ status: "error", message: err.message });
     }
+  }
+
+  // "Continue with Google": signs in, or, with no ABRI account for that
+  // Google account yet, goes to sign-up with it, where they pick their
+  // business and the Google sign-in stands in for a password.
+  async function handleGoogle(credential) {
+    setError("");
+    setUnverified(false);
+    setSubmitting(true);
+    const result = await loginWithGoogle(credential);
+    if (result.needsSignup) {
+      navigate("/register", { state: { google: { credential, email: result.email, name: result.name } } });
+      return;
+    }
+    if (!result.ok) {
+      setError(result.error);
+      setSubmitting(false);
+      return;
+    }
+    navigate(destinationAfterLogin(location.state?.from?.pathname, result.isAdmin), { replace: true });
   }
 
   async function handleSubmit(e) {
@@ -90,7 +114,18 @@ function Login() {
           Log in to manage your verified profile, endorsements, and network.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
+        <div className="mt-6">
+          <GoogleButton onCredential={handleGoogle} onReady={onGoogleReady} />
+          {googleShown && (
+            <div className="mt-5 flex items-center gap-3 text-[12px] font-bold tracking-[0.1em] text-grey-500 uppercase dark:text-muted-foreground">
+              <span className="h-px flex-1 bg-grey-200 dark:bg-border" />
+              or with email
+              <span className="h-px flex-1 bg-grey-200 dark:bg-border" />
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={handleSubmit} className={cn("flex flex-col gap-4", googleShown ? "mt-5" : "mt-0")}>
           <div>
             <label className={labelClass}>Email</label>
             <input

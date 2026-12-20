@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { TEST_DATABASE_URL, TEST_WEBHOOK_SECRET } from "./env.mjs";
+import { TEST_DATABASE_URL, TEST_WEBHOOK_SECRET, TEST_GOOGLE_CLIENT_ID, TEST_GOOGLE_JWKS_PORT } from "./env.mjs";
 
 // Runs every suite in this directory, in order, against a backend IT STARTS
 // ITSELF on TEST_PORT, pointed at TEST_DATABASE_URL.
@@ -88,6 +88,9 @@ const SUITES = [
   // A member's own photo. Its own e2e-photo-* business and accounts; clears
   // last run's at its start.
   "photos.mjs",
+  // "Continue with Google": sign-in, linking, sign-up through a claim. Serves
+  // its own key set; its own e2e-google-* rows, cleared at its start.
+  "google.mjs",
 ];
 
 function run(file) {
@@ -154,6 +157,9 @@ async function startApi() {
       GEMINI_API_KEY: "",
       // mail-events.mjs signs its webhook deliveries with this.
       RESEND_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      // google.mjs signs its own "Google" ID tokens with keys it serves here.
+      GOOGLE_CLIENT_ID: TEST_GOOGLE_CLIENT_ID,
+      GOOGLE_JWKS_URL: `http://127.0.0.1:${TEST_GOOGLE_JWKS_PORT}/certs`,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

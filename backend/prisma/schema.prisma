@@ -318,6 +318,10 @@ model Account {
   // and role. Same rules as the photo. Null: the default ABRI banner.
   bannerKey       String?
   bannerUpdatedAt DateTime?
+  // The Google account this one signs in with ("Continue with Google",
+  // lib/googleAuth.js): Google's stable user id, set the first time they use
+  // it. Null for password-only accounts.
+  googleSub       String?   @unique
   createdAt     DateTime @default(now())
 
   // Not unique — several accounts can point at the same business while

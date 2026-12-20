@@ -26,6 +26,8 @@ import { resolveCard } from "../lib/cards.js";
 import { documentStoreReady, putObject, deleteObject } from "../lib/documentStore.js";
 import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
+import { verifyGoogleCredential, GoogleAuthError } from "../lib/googleAuth.js";
+import { startSession } from "../lib/session.js";
 import {
   MAX_DOCUMENT_BYTES,
   DOCUMENT_LIMITS,
@@ -1253,12 +1255,26 @@ router.post(
       location,
       ssm,
       repName,
-      repEmail,
       repPhone,
       repRole,
       password,
       connectCardToken,
+      // Signed up with "Continue with Google" instead of a password: the ID
+      // token Google gave the page (lib/googleAuth.js). Its email is the
+      // account's, already confirmed, so the claim is approved and they are
+      // signed in on the spot, with no confirmation email.
+      googleCredential,
     } = req.body ?? {};
+    let google = null;
+    if (googleCredential) {
+      try {
+        google = await verifyGoogleCredential(googleCredential);
+      } catch (err) {
+        if (err instanceof GoogleAuthError) return res.status(err.status).json({ error: err.message });
+        throw err;
+      }
+    }
+    const repEmail = google ? google.email : req.body?.repEmail;
 
     if (!businessName?.trim() || !category?.trim() || !location?.trim()) {
       return res.status(400).json({ error: "Business name, category, and location are required." });
@@ -1281,13 +1297,18 @@ router.post(
     if (!repName?.trim() || !repPhone?.trim() || !repRole?.trim()) {
       return res.status(400).json({ error: "Your name, phone, and role are required." });
     }
-    if (!password || password.length < 8) {
+    if (!google && (!password || password.length < 8)) {
       return res.status(400).json({ error: "Password must be at least 8 characters." });
     }
     const ssmError = claimSsmError(ssm);
     if (ssmError) return res.status(400).json({ error: ssmError });
 
-    const existingAccount = await prisma.account.findUnique({ where: { email: repEmail } });
+    const existingAccount =
+      (google && (await prisma.account.findUnique({ where: { googleSub: google.sub } }))) ||
+      (await prisma.account.findFirst({ where: { email: { equals: repEmail, mode: "insensitive" } } }));
+    if (existingAccount && google) {
+      return res.status(409).json({ error: "You already have an ABRI account. Log in with Google instead." });
+    }
     if (existingAccount) {
       return res.status(409).json({
         error: "An account with this email already exists. Log in instead. You can resend the confirmation email or reset your password from there.",
@@ -1326,7 +1347,9 @@ router.post(
     // from registering their business.
     const connectCard = await resolveConnectCard(connectCardToken, businessId);
 
-    const passwordHash = await hashPassword(password);
+    // A Google account has no password of ours; this one is random and
+    // never shown, so it can't be guessed. "Forgot password" sets a real one.
+    const passwordHash = await hashPassword(google ? `${randomUUID()}${randomUUID()}` : password);
 
     // Either proves the claimant reads an inbox the business already had: a
     // company domain, or the listing's own email (lib/claimCode.js). Each is
@@ -1360,7 +1383,8 @@ router.post(
         claimSsm: ssm.trim(),
         verificationMethod: null,
         claimMatch,
-        emailVerified: false,
+        emailVerified: Boolean(google),
+        googleSub: google?.sub ?? null,
         // No SMS/OTP provider wired up yet — this stays false until that's
         // built (the frontend mock faked it by accepting any 4+ digit code).
         phoneVerified: false,
@@ -1375,6 +1399,12 @@ router.post(
       await prisma.deferredConnection
         .create({ data: { accountId: account.id, businessId: connectCard.businessId, cardId: connectCard.id } })
         .catch((err) => console.error("Failed to queue connect intent", err));
+    }
+
+    // Google already confirmed the email: approve and sign in now.
+    if (google) {
+      await approveClaimAndRejectRivals({ accountId: account.id, businessId: business.id, verificationMethod });
+      return res.status(201).json({ verificationMethod, signedIn: true, ...(await startSession(res, account.id)) });
     }
 
     // Confirms the claimant's OWN email, and opening it approves the claim
