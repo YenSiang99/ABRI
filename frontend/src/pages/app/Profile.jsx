@@ -794,11 +794,11 @@ function OwnContactCard({ business, onSaved }) {
       <p className="mt-6 border-t border-border pt-5 text-sm font-medium text-foreground">Seen by everyone</p>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         <Detail label="Website" empty={!website}>
-          <a href={website} target="_blank" rel="noreferrer noopener" className={linkClass}>{website && shortUrl(website)}</a>
+          <a href={website} title={website} target="_blank" rel="noreferrer noopener" className={`block truncate ${linkClass}`}>{website && shortUrl(website)}</a>
         </Detail>
         {SOCIAL_INPUTS.map(([key, label]) => (
           <Detail key={key} label={label} empty={!business[key]}>
-            <a href={business[key]} target="_blank" rel="noreferrer noopener" className={linkClass}>
+            <a href={business[key]} title={business[key]} target="_blank" rel="noreferrer noopener" className={`block truncate ${linkClass}`}>
               {business[key] && shortUrl(business[key])}
             </a>
           </Detail>
@@ -1117,7 +1117,7 @@ function LogoEditor({ business, onChanged }) {
       />
       <label
         htmlFor={inputId}
-        className="cursor-pointer text-xs font-medium text-foreground underline-offset-4 hover:underline"
+        className="cursor-pointer whitespace-nowrap text-xs font-medium text-foreground underline-offset-4 hover:underline"
       >
         {busy ? "Saving…" : business.logoUrl ? "Change logo" : "Add logo"}
       </label>
@@ -1138,15 +1138,16 @@ function LogoEditor({ business, onChanged }) {
 // card's own editor. Biggest gap first (the server's order), so the first row
 // gets the solid button.
 const STEPS = {
-  logo: { icon: ImagePlus },
-  description: { icon: FileText, editor: "about" },
-  services: { icon: ListChecks, editor: "services" },
-  phone: { icon: Phone, editor: "contact" },
-  website: { icon: Globe, editor: "contact" },
-  email: { icon: Mail, editor: "contact" },
-  address: { icon: MapPin, editor: "contact" },
-  openingHours: { icon: Clock, editor: "contact" },
-  social: { icon: AtSign, editor: "contact" },
+  // Short labels, so each fits on one line beside its button.
+  logo: { icon: ImagePlus, label: "Logo" },
+  description: { icon: FileText, editor: "about", label: "About your business" },
+  services: { icon: ListChecks, editor: "services", label: "Services" },
+  phone: { icon: Phone, editor: "contact", label: "Phone or WhatsApp" },
+  website: { icon: Globe, editor: "contact", label: "Website" },
+  email: { icon: Mail, editor: "contact", label: "Contact email" },
+  address: { icon: MapPin, editor: "contact", label: "Address" },
+  openingHours: { icon: Clock, editor: "contact", label: "Opening hours" },
+  social: { icon: AtSign, editor: "contact", label: "A social profile" },
 };
 
 function runStep(key) {
@@ -1220,7 +1221,7 @@ function ProfileCompletenessCard({ completeness }) {
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground group-hover:border-foreground/40 group-hover:text-foreground">
                   <Icon className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 flex-1 text-sm text-foreground">{item.label}</span>
+                <span className="min-w-0 flex-1 truncate text-sm text-foreground">{step.label ?? item.label}</span>
                 <span
                   className={cn(
                     "shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium",

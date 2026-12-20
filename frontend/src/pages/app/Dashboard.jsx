@@ -119,13 +119,10 @@ function Reach({ views, endorsements, pending }) {
   return (
     <div className={cn(CARD, "flex flex-col p-6 md:p-7")}>
       <h2 className="text-sm font-medium text-muted-foreground">Who&rsquo;s looking</h2>
-      <div className="mt-3 flex items-baseline gap-2">
-        <span className="text-5xl font-semibold tracking-tight text-foreground">{count ?? "–"}</span>
-        <span className="text-sm text-muted-foreground">
-          {count === 1 ? "business" : "businesses"} viewed you
-        </span>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">In the last {views?.windowDays ?? 30} days</p>
+      <div className="mt-3 text-5xl font-semibold tracking-tight text-foreground">{count ?? "–"}</div>
+      <p className="mt-1 whitespace-nowrap text-sm text-muted-foreground">
+        {count === 1 ? "business" : "businesses"} viewed you · {views?.windowDays ?? 30} days
+      </p>
       <div className="mt-auto flex items-center justify-between border-t border-border pt-4 text-sm">
         <span className="text-muted-foreground">
           {pending ? (
@@ -523,7 +520,7 @@ function Dashboard() {
         nearby.length > 0 && (
           <section className="mt-10">
             <SectionTitle
-              title={business.location ? `Businesses in ${business.location}` : "Businesses like yours"}
+              title={business.location ? "Businesses near you" : "Businesses like yours"}
               to="/app/directory"
               linkLabel="Open directory"
             />

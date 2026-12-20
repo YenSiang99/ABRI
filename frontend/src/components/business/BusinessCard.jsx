@@ -79,10 +79,13 @@ function BusinessCard({
 
               leading-tight because two lines at the default leading pushed
               the badge down enough to change the card's rhythm. */}
-          <div className="line-clamp-2 text-[17px] leading-tight font-extrabold break-words text-ink dark:text-foreground">
+          <div
+            title={business.name}
+            className="truncate text-[17px] leading-tight font-extrabold text-ink dark:text-foreground"
+          >
             {business.name}
           </div>
-          <div className="mt-[3px] text-[13.5px] text-grey-600 dark:text-muted-foreground">
+          <div className="mt-[3px] truncate text-[13.5px] text-grey-600 dark:text-muted-foreground">
             {[business.category, business.location].filter(Boolean).join(" · ")}
           </div>
           <div className="mt-2.5">

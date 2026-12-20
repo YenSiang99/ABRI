@@ -50,11 +50,12 @@ function Row({ entry, watching, onWatchChanged }) {
       <div className="min-w-0 flex-1">
         <Link
           to={`/app/business/${entry.business.id}`}
-          className="text-base font-semibold text-foreground underline-offset-4 hover:underline"
+          title={entry.business.name}
+          className="block truncate text-base font-semibold text-foreground underline-offset-4 hover:underline"
         >
           {entry.business.name}
         </Link>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 truncate text-sm text-muted-foreground">
           {[entry.business.category, entry.business.location].filter(Boolean).join(" · ")}
         </p>
 

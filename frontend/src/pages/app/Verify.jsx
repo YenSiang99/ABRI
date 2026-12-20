@@ -62,8 +62,32 @@ function LevelRail({ levels, currentIndex }) {
   const last = levels.length - 1;
 
   return (
-    <div className="overflow-x-auto">
-      <ol className="flex items-start">
+    <div>
+      {/* Phones: one row per level, so names like "Transaction-Trusted"
+          stay on one line. */}
+      <ol className="space-y-2 sm:hidden">
+        {levels.map((t, idx) => {
+          const status = statusFor(idx, currentIndex);
+          const Icon = STATUS_ICON[status];
+          return (
+            <li key={t.verificationLevel} className="flex items-center gap-3">
+              <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", STATUS_MARK_CLASS[status])}>
+                <Icon className="h-4 w-4" />
+              </span>
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-sm font-medium",
+                  status === "locked" ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                {verificationLevelLabel[t.verificationLevel]}
+              </span>
+              {status === "current" && <span className="shrink-0 text-xs text-muted-foreground">You&rsquo;re here</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <ol className="hidden items-start sm:flex">
         {levels.map((t, idx) => {
           const status = statusFor(idx, currentIndex);
           const Icon = STATUS_ICON[status];

@@ -146,7 +146,7 @@ export function AboutSection({ business }) {
   );
 }
 
-export function ContactSection({ business, first }) {
+export function ContactSection({ business, first, hideClaim = false }) {
   const stage = profileStage(business);
   const { name, website, address, openingHours, lat, lng } = business;
   const hasPin = lat != null && lng != null;
@@ -208,7 +208,7 @@ export function ContactSection({ business, first }) {
         )}
         {hasPin && <PinMap lat={lat} lng={lng} name={name} className="sm:col-span-2" />}
       </div>
-      {stage === "unclaimed" && (
+      {stage === "unclaimed" && !hideClaim && (
         <p className="mt-5 text-sm text-grey-600 dark:text-muted-foreground">
           {hasGated && "These details come from public sources, not the business. "}
           Wrong or missing info?{" "}

@@ -343,7 +343,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
       {/* Contact first: finding or reaching the business is why most
           visitors land here, and on a seeded listing it's most of what
           there is. */}
-      <ContactSection business={business} first />
+      <ContactSection business={business} first hideClaim={Boolean(inApp && actingBusiness)} />
       <AboutSection business={business} />
       <VerificationSection business={business} />
       <EndorsementsSection business={business} EndorsementCard={EndorsementCard} />

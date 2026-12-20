@@ -80,7 +80,40 @@ function EndorsementLadder({ levelKey, received, given, loading }) {
         </div>
       </div>
 
-      <ol className="mt-8 flex" aria-label="Endorsement levels">
+      {/* Phones: one row per level, so every name fits on one line. */}
+      <ol className="mt-6 space-y-2 sm:hidden" aria-label="Endorsement levels">
+        {ENDORSEMENT_LEVELS.map((level, i) => {
+          const reached = i <= currentIndex;
+          const isCurrent = i === currentIndex;
+          const Icon = ICONS[level.key];
+          return (
+            <li
+              key={level.key}
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2",
+                isCurrent ? "bg-yellow/10" : "",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2",
+                  reached ? "border-yellow bg-yellow text-yellow-ink" : "border-border bg-card text-muted-foreground",
+                )}
+              >
+                {reached && !isCurrent ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+              </span>
+              <span className={cn("min-w-0 flex-1 truncate text-sm font-medium", reached ? "text-foreground" : "text-muted-foreground")}>
+                {endorsementLevelLabel[level.key]}
+              </span>
+              <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                {isCurrent ? "You're here" : requirement(level)}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <ol className="mt-8 hidden sm:flex" aria-label="Endorsement levels">
         {ENDORSEMENT_LEVELS.map((level, i) => {
           const reached = i <= currentIndex;
           const isCurrent = i === currentIndex;
@@ -112,7 +145,7 @@ function EndorsementLadder({ levelKey, received, given, loading }) {
               >
                 {endorsementLevelLabel[level.key]}
               </div>
-              <div className="mt-0.5 hidden text-[11px] text-muted-foreground sm:block">{requirement(level)}</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">{requirement(level)}</div>
             </li>
           );
         })}
