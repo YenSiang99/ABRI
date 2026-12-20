@@ -63,13 +63,13 @@ function LevelRail({ levels, currentIndex }) {
 
   return (
     <div className="overflow-x-auto">
-      <ol className="flex min-w-[480px] items-start">
+      <ol className="flex items-start">
         {levels.map((t, idx) => {
           const status = statusFor(idx, currentIndex);
           const Icon = STATUS_ICON[status];
 
           return (
-            <li key={t.verificationLevel} className="flex flex-1 flex-col items-center">
+            <li key={t.verificationLevel} className="flex min-w-0 flex-1 flex-col items-center">
               <div className="flex w-full items-center">
                 {/* The segment entering this node is complete when the node
                     itself is reached; the one leaving it only when the NEXT

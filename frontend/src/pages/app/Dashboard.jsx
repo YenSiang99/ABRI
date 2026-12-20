@@ -77,10 +77,17 @@ function ProfileSetup({ account, business }) {
 
   return (
     <div className={cn(CARD, "flex flex-col gap-6 p-6 sm:flex-row sm:items-center md:p-7")}>
-      <ProgressRing percent={completeness.percent} />
+      {/* The big ring only where there's room beside the list; on a phone
+          the title carries the number instead. */}
+      <div className="hidden sm:block">
+        <ProgressRing percent={completeness.percent} />
+      </div>
       <div className="min-w-0 flex-1">
-        <h2 className="text-lg font-semibold text-foreground">
+        <h2 className="flex items-center justify-between gap-3 text-lg font-semibold text-foreground">
           {done ? "Your profile is complete" : "Finish your profile"}
+          <span className="rounded-full bg-yellow px-2.5 py-0.5 text-sm font-semibold text-yellow-ink sm:hidden">
+            {completeness.percent}%
+          </span>
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {done
@@ -159,7 +166,7 @@ function SectionTitle({ title, to, linkLabel }) {
     <div className="flex items-center justify-between gap-3">
       <h2 className="text-lg font-semibold text-foreground">{title}</h2>
       {to && (
-        <Link to={to} className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        <Link to={to} className="shrink-0 whitespace-nowrap text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           {linkLabel}
         </Link>
       )}
@@ -283,9 +290,9 @@ function BusinessTile({ business }) {
 
 // A member you could connect with: the tile opens their profile, the button
 // sends the request without leaving Home.
-function SuggestTile({ business, state, busy, onConnect }) {
+function SuggestTile({ business, state, busy, onConnect, className }) {
   return (
-    <div className={cn(CARD, "flex items-center gap-3 p-4")}>
+    <div className={cn(CARD, "flex items-center gap-3 p-4", className)}>
       <Link to={`/app/business/${business.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <BusinessLogo
           business={business}
@@ -498,9 +505,10 @@ function Dashboard() {
           <p className="mt-1 text-sm text-muted-foreground">
             Businesses on ABRI{business.location ? ` in ${business.location} and beyond` : ""}. Once connected, their news shows below.
           </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {suggestions.map((b) => (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {suggestions.map((b, i) => (
               <SuggestTile
+                className={i >= 3 ? "hidden sm:flex" : undefined}
                 key={b.id}
                 business={b}
                 state={connectionStateWith(b.id).state}
@@ -519,9 +527,11 @@ function Dashboard() {
               to="/app/directory"
               linkLabel="Open directory"
             />
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {nearby.map((b) => (
-                <BusinessTile key={b.id} business={b} />
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {nearby.map((b, i) => (
+                <div key={b.id} className={i >= 3 ? "hidden sm:block" : undefined}>
+                  <BusinessTile business={b} />
+                </div>
               ))}
             </div>
           </section>

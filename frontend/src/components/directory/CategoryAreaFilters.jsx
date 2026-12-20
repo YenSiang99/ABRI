@@ -26,7 +26,7 @@ function CategoryAreaFilters({ category, location, onChange, className = "" }) {
   }, [category, location]);
 
   const selectClass =
-    "rounded-lg border border-grey-300 bg-white px-3 py-1.5 text-[13px] text-ink outline-none focus:border-ink dark:border-border dark:bg-background dark:text-foreground dark:focus:border-ring";
+    "w-full min-w-0 rounded-lg border border-grey-300 bg-white px-3 py-1.5 text-[13px] text-ink outline-none focus:border-ink dark:border-border dark:bg-background dark:text-foreground dark:focus:border-ring";
 
   // The chosen value stays in its list even before counts arrive, so the
   // select never shows a blank for a filter that is actually on.
@@ -34,7 +34,7 @@ function CategoryAreaFilters({ category, location, onChange, className = "" }) {
     selected && !options.some((o) => o.value === selected) ? [{ value: selected }, ...options] : options;
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
+    <div className={`grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&>select]:sm:w-auto ${className}`}>
       <select
         aria-label="Category"
         value={category}

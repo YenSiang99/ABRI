@@ -1184,7 +1184,7 @@ function ProfileCompletenessCard({ completeness }) {
     <div className="rounded-2xl border border-border bg-card p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-2xl font-semibold tracking-tight text-foreground">Your profile is {percent}% complete</div>
+          <div className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Your profile is {percent}% complete</div>
         </div>
         <p className="max-w-sm text-sm text-muted-foreground">
           {done
