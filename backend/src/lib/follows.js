@@ -1,5 +1,6 @@
 import { prisma } from "../prisma.js";
 import { CONNECTION_BUSINESS_SELECT } from "./connections.js";
+import { withLogoUrl } from "./logoUrl.js";
 
 // Following, and how little there is to it. Deliberately the thinnest module
 // in lib/: no state machine, no approval, no notification, no counterpart in
@@ -41,7 +42,7 @@ function serializeFollow(follow, business) {
   return {
     id: follow.id,
     createdAt: follow.createdAt,
-    business: business ?? null,
+    business: withLogoUrl(business),
   };
 }
 

@@ -126,8 +126,7 @@ function NetworkRequests() {
   return (
     <div className="mx-auto max-w-7xl px-6 py-10">
       <PageHeader title="Requests">
-        Connections waiting on an answer. Accepting makes it mutual; declining leaves no record,
-        and nobody is told either way.
+        People who want to connect with you, and requests you&rsquo;ve sent.
       </PageHeader>
 
       <Tabs value={tab} onValueChange={handleTabChange} className="mt-8">
@@ -150,8 +149,7 @@ function NetworkRequests() {
           {notReady ??
             (incoming.length === 0 ? (
               <Empty icon={Inbox}>
-                No requests waiting on you. When someone asks to connect, it lands here to accept
-                or decline.
+                No new requests.
                 {/* Only worth saying when there is actually something on the
                     other tab — otherwise it points at a second empty list. */}
                 {outgoing.length > 0 &&
@@ -177,8 +175,7 @@ function NetworkRequests() {
           {notReady ??
             (outgoing.length === 0 ? (
               <Empty icon={Send}>
-                You haven't sent any requests that are still waiting. Ones that were accepted are
-                in Connections; declined and withdrawn ones leave no record.
+                No requests waiting on a reply.
               </Empty>
             ) : (
               <>

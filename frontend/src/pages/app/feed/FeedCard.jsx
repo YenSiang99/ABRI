@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Handshake, ShieldCheck, UserPlus } from "lucide-react";
+import { PageHeader as SharedPageHeader } from "@/components/app/PageHeader";
 
 import { Button } from "@/components/ui/button";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { useAuth } from "@/context/AuthContext";
-import { useFollows } from "@/context/FollowsContext";
+import { useConnections } from "@/context/ConnectionsContext";
+import { SOURCE_DIRECTORY } from "@/lib/connectionSources";
 import { isEndorsable, ENDORSABLE_VERIFICATION_LEVELS } from "@/lib/endorsementRules";
 import { CLAIMED } from "@/lib/verificationLevels";
 import { verificationLevelLabel } from "@/lib/trustLabels";
@@ -130,8 +132,8 @@ function Sentence({ event }) {
 // with nothing to tell them apart.
 function FeedActions({ event, onEndorse }) {
   const { business: viewer } = useAuth();
-  const { isFollowing, follow, unfollow } = useFollows();
-  const [followBusy, setFollowBusy] = useState(false);
+  const { connectionStateWith, connect } = useConnections();
+  const [connectBusy, setConnectBusy] = useState(false);
 
   const target = event.subject;
   // Your own business, on a row about you — someone endorsed you, or you
@@ -149,20 +151,21 @@ function FeedActions({ event, onEndorse }) {
   const viewerVerified = ENDORSABLE_VERIFICATION_LEVELS.has(viewer.verificationLevel);
   const awaitingVerification = viewer.verificationLevel === CLAIMED;
 
-  async function handleFollowToggle() {
-    setFollowBusy(true);
-    const wasFollowing = isFollowing(target.id);
-    // follow() takes the whole business; the object this row was rendering is
-    // the same shape the Following tab needs, so there is nothing to refetch.
-    const result = wasFollowing ? await unfollow(target.id) : await follow(target);
-    setFollowBusy(false);
+  const connectState = connectionStateWith(target.id).state;
+
+  // Connect from the row, so news about a business you know can become a
+  // connection without leaving Home. Pressing it on someone who already asked
+  // you accepts, same as on their profile.
+  async function handleConnect() {
+    setConnectBusy(true);
+    const wasIncoming = connectState === "incoming";
+    const result = await connect(target.id, SOURCE_DIRECTORY);
+    setConnectBusy(false);
     if (!result.ok) return toast.error(result.error);
-    // Says out loud that they aren't told, matching BusinessProfile.jsx. A
-    // follow looks like a social action and isn't one.
-    toast(
-      wasFollowing
-        ? `Unfollowed ${target.name}`
-        : `Following ${target.name} — they aren't notified`,
+    toast.success(
+      wasIncoming || result.connection?.status === "accepted"
+        ? `You're connected with ${target.name}`
+        : `Request sent. You'll be connected once ${target.name} accepts.`,
     );
   }
 
@@ -193,13 +196,17 @@ function FeedActions({ event, onEndorse }) {
           )
         ))}
 
-      {/* Never gated, on any plan. Uncapped, unannounced, and the one thing a
-          Free member can always do about a business they have just read about.
-          T0 listings cannot be followed, but no T0 ever reaches this row: a
-          claim is what puts a business in the feed in the first place. */}
-      <Button size="sm" variant="ghost" onClick={handleFollowToggle} disabled={followBusy}>
-        {isFollowing(target.id) ? "Following" : "Follow"}
-      </Button>
+      {connectState === "none" && (
+        <Button size="sm" variant="ghost" onClick={handleConnect} disabled={connectBusy}>
+          Connect
+        </Button>
+      )}
+      {connectState === "incoming" && (
+        <Button size="sm" variant="ghost" onClick={handleConnect} disabled={connectBusy}>
+          Accept request
+        </Button>
+      )}
+      {connectState === "requested" && <span className="text-xs text-muted-foreground">Requested</span>}
     </div>
   );
 }
@@ -246,31 +253,13 @@ function FeedRow({ event, onEndorse }) {
   );
 }
 
-function Empty({ icon: Icon, children }) {
-  return (
-    <div className="mt-6 rounded-2xl border border-dashed border-border p-12 text-center">
-      {Icon && <Icon className="mx-auto h-8 w-8 text-muted-foreground" />}
-      <div className="mt-3 text-sm text-muted-foreground">{children}</div>
-    </div>
-  );
+// `icon` is accepted from older call sites and ignored (see NetworkCard.jsx).
+// eslint-disable-next-line no-unused-vars
+function Empty({ icon, children }) {
+  return <div className="mt-6 rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">{children}</div>;
 }
 
-// Its own copy rather than a shared one, so a card elsewhere cannot change
-// what the feed renders. Same reason ENGAGEMENT_BUSINESS_SELECT is copied rather than
-// imported on the server: sharing it would mean the next change to one
-// section's header silently restyled the other's.
-function PageHeader({ title, eyebrow, children }) {
-  return (
-    <div>
-      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        {eyebrow}
-      </div>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-        {title}
-      </h1>
-      <p className="mt-2 max-w-xl text-sm text-muted-foreground">{children}</p>
-    </div>
-  );
-}
+// The app-wide header since 21 Dec 2026 (components/app/PageHeader.jsx).
+const PageHeader = SharedPageHeader;
 
 export { FeedRow, Empty, PageHeader, timeAgo };

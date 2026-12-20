@@ -87,9 +87,10 @@ async function notifyWatchers(businessId, { fromLevel, toLevel }) {
     ...watches.map((w) =>
       createActivityEvent(prisma, {
         businessId: w.watcherId,
-        // No actor. An admin moved this, and staff never appear as an actor
-        // in a member-facing feed.
-        actorBusinessId: null,
+        // The watched business, so the message can name it and link to it.
+        // Whoever moved the level (an admin, or the owner claiming) is never
+        // shown.
+        actorBusinessId: businessId,
         type,
       }),
     ),
@@ -116,4 +117,19 @@ function rankOf(level) {
   return VERIFICATION_LEVELS.indexOf(level);
 }
 
-export { WATCH_BUSINESS_SELECT, listWatches, notifyWatchers, serializeWatch };
+// Something the watched business DID (got endorsed, posted an opportunity),
+// as opposed to its level moving. Watchers only, never the business itself,
+// and the business is never told who has notifications on. Takes a client so
+// a caller can run it inside its own transaction.
+async function notifyWatchersOfActivity(client, businessId, type, { opportunityId = null } = {}) {
+  const watches = await client.businessWatch.findMany({
+    where: { watchedId: businessId, watcherId: { not: businessId } },
+    select: { watcherId: true },
+  });
+  for (const w of watches) {
+    await createActivityEvent(client, { businessId: w.watcherId, actorBusinessId: businessId, type, opportunityId });
+  }
+  return watches.length;
+}
+
+export { WATCH_BUSINESS_SELECT, listWatches, notifyWatchers, serializeWatch, notifyWatchersOfActivity };

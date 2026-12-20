@@ -55,16 +55,22 @@ function activityLink(event) {
   // owed, so it goes to the Requests page rather than to X's profile. Sending
   // the reader to a profile would make them find their way to the accept
   // button themselves, which is the trip this link exists to save.
-  if (event.type === "connection_requested") return "/app/network/requests";
+  if (event.type === "connection_requested") return "/app/inbox";
 
-  if (PORTFOLIO_TYPES.has(event.type)) return "/app/inbox?tab=portfolio";
+  // Notifications you turned on for a business (the bell). Its profile, since
+  // the message names it. A post carries its opportunity and is handled above.
+  if (event.type.startsWith("watched_business_")) {
+    return event.actorId ? `/app/business/${event.actorId}` : null;
+  }
 
-  if (GIVEN_TAB_TYPES.has(event.type)) return "/app/endorsements?tab=given";
+  if (PORTFOLIO_TYPES.has(event.type)) return "/app/inbox";
+
+  if (GIVEN_TAB_TYPES.has(event.type)) return "/app/network/endorsements?tab=given";
 
   // Everything else in the endorsement lifecycle is an in-flight negotiation, which
   // is exactly what the Requests tab holds — including the flagged ones, which
   // sit in its "Under review" section.
-  if (event.type.startsWith("endorsement_")) return "/app/endorsements";
+  if (event.type.startsWith("endorsement_")) return "/app/network/endorsements";
 
   return null;
 }

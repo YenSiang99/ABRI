@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Radio, Link2 } from "lucide-react";
+import { PageHeader as SharedPageHeader } from "@/components/app/PageHeader";
 
 import { Button } from "@/components/ui/button";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
@@ -94,30 +95,16 @@ function Grid({ children }) {
   return <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>;
 }
 
-function Empty({ icon: Icon, children }) {
-  return (
-    <div className="mt-6 rounded-2xl border border-dashed border-border p-12 text-center">
-      {Icon && <Icon className="mx-auto h-8 w-8 text-muted-foreground" />}
-      <div className="mt-3 text-sm text-muted-foreground">{children}</div>
-    </div>
-  );
+// A quiet line for loading and error states, and for empty lists that need
+// no action. `icon` is still accepted from older call sites and ignored: the
+// big centred icon is what made empty pages look like placeholders.
+// eslint-disable-next-line no-unused-vars
+function Empty({ icon, children }) {
+  return <div className="mt-6 rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">{children}</div>;
 }
 
-// Same eyebrow on all three pages, different title under it. The eyebrow is
-// what tells a member the three sidebar items are one place — without it,
-// three unrelated headings read as three unrelated screens.
-function PageHeader({ title, children }) {
-  return (
-    <div>
-      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Your network
-      </div>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-        {title}
-      </h1>
-      <p className="mt-2 max-w-xl text-sm text-muted-foreground">{children}</p>
-    </div>
-  );
-}
+// The app-wide header (components/app/PageHeader.jsx), re-exported so the
+// network pages keep their import.
+const PageHeader = SharedPageHeader;
 
 export { NetworkBusinessCard, Pill, SourceBadge, Grid, Empty, PageHeader };

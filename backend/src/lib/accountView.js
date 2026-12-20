@@ -1,3 +1,4 @@
+import { logoUrlFor } from "./logoUrl.js";
 import { prisma } from "../prisma.js";
 import { ENDORSABLE_VERIFICATION_LEVELS } from "./verificationLevels.js";
 import { serializeAccount } from "./serialize.js";
@@ -154,14 +155,6 @@ const PUBLIC_BUSINESS_FIELDS = [
 // admin routes — neither goes through this function.
 function ssmIsPublic(business) {
   return ENDORSABLE_VERIFICATION_LEVELS.has(business.verificationLevel);
-}
-
-// The route that streams a business's logo, or null. Versioned by when the
-// logo last changed, so a replaced one isn't served from a stale cache.
-function logoUrlFor(business) {
-  if (!business.logoKey || !business.id) return null;
-  const v = business.logoCheckedAt ? new Date(business.logoCheckedAt).getTime().toString(36) : "1";
-  return `/businesses/${encodeURIComponent(business.id)}/logo?v=${v}`;
 }
 
 function publicBusinessView(business, { showContact = false } = {}) {

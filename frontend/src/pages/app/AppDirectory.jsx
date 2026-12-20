@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
+import { PageFrame } from "@/components/app/SectionLayout";
 
 import { useAuth } from "@/context/AuthContext";
 import { fetchBusinessPage } from "@/lib/api/businesses";
@@ -11,7 +13,7 @@ import { NoRecordPanel } from "@/components/business/InviteToClaim";
 import { NetworkOverlap } from "@/components/business/NetworkOverlap";
 import { WatchButton } from "@/components/business/WatchButton";
 import { fetchWatches } from "@/lib/api/watches";
-import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/Pagination";
 import { MATCH_COPY } from "@/lib/matchCopy";
 import { toast } from "@/lib/toast";
 import { UNCLAIMED } from "@/lib/verificationLevels";
@@ -33,9 +35,11 @@ function AppDirectory() {
   const [businesses, setBusinesses] = useState([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState("loading");
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  // Page in the URL (?page=3), so the back button and a refresh keep your
+  // place. The filters stay in the page's own state.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const [pageSize, setPageSize] = useState(24);
   // Which businesses this member watches, so a card can say "Watching".
   // Below Pro the request 402s and the set stays empty — which renders the
   // unwatched state, correctly, because they have none.
@@ -55,44 +59,84 @@ function AppDirectory() {
   // refuse a second click.
   const [connectingId, setConnectingId] = useState(null);
 
-  // Two entry points into one request, so "Load more" appends where a new
-  // search replaces. The `cancelled` flag is what stops a slow early response
-  // landing after a fast later one and answering a question the member has
-  // finished typing.
+  const goToPage = useCallback(
+    (n, { replace = false } = {}) => {
+      const next = new URLSearchParams(searchParams);
+      if (n > 1) next.set("page", String(n));
+      else next.delete("page");
+      setSearchParams(next, { replace });
+    },
+    [searchParams, setSearchParams],
+  );
+
   const load = useCallback(
-    async (page) => {
+    async (targetPage) => {
       const data = await fetchBusinessPage({
         search: query.trim(),
         category: place.category || undefined,
         location: place.location || undefined,
-        page,
+        page: targetPage,
       });
-      // Your own business is never a search result — you cannot connect to,
-      // follow or endorse yourself, so every action on the card would be
-      // dead. Filtered here rather than server-side because the same route
+      // Your own business is never a search result: you can't connect to,
+      // follow or endorse yourself. Filtered here because the same route
       // serves logged-out callers, who have no "own business".
-      const rows = data.businesses.filter((b) => b.id !== business?.id);
-      setBusinesses((prev) => (page > 1 ? [...prev, ...rows] : rows));
-      setHasMore(data.hasMore);
-      setPage(data.page);
-      setTotal(data.total ?? rows.length);
+      setBusinesses(data.businesses.filter((b) => b.id !== business?.id));
+      setPageSize(data.pageSize ?? 24);
+      setTotal(data.total ?? data.businesses.length);
     },
     [query, place.category, place.location, business?.id],
   );
 
+  // A new search or filter starts again at page 1. Compared by value so the
+  // first render (or arriving on ?page=3) doesn't reset anything.
+  const filterKey = JSON.stringify([query.trim(), place.category, place.location]);
+  const lastFilterKey = useRef(filterKey);
+  const debounceNext = useRef(false);
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    debounceNext.current = true;
+    if (page !== 1) goToPage(1, { replace: true });
+  }, [filterKey, page, goToPage]);
+
+  // Typing waits 300ms before searching; changing page loads at once. The
+  // `cancelled` flag stops a slow early response landing after a later one.
   useEffect(() => {
     let cancelled = false;
+    const delay = debounceNext.current ? 300 : 0;
+    debounceNext.current = false;
     setStatus("loading");
-    const timer = setTimeout(() => {
-      load(1)
-        .then(() => !cancelled && setStatus("ready"))
-        .catch(() => !cancelled && setStatus("error"));
-    }, 300);
+    const timer = setTimeout(
+      () => {
+        load(page)
+          .then(() => !cancelled && setStatus("ready"))
+          .catch(() => !cancelled && setStatus("error"));
+      },
+      delay,
+    );
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [load]);
+  }, [load, page]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const from = (page - 1) * pageSize + 1;
+  // Counted from the page size, not the rows shown: your own business is
+  // hidden from results, and "1–23" would look like a missing row.
+  const to = Math.min(from + pageSize - 1, total);
+
+  function changePage(n) {
+    goToPage(n);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function pageHref(n) {
+    const next = new URLSearchParams(searchParams);
+    if (n > 1) next.set("page", String(n));
+    else next.delete("page");
+    return `/app/directory${next.size ? `?${next}` : ""}`;
+  }
 
   // Sends a request, or accepts one already addressed to this member — the
   // server settles that inside POST /connections, so there is one handler
@@ -115,27 +159,18 @@ function AppDirectory() {
       toast.success(`You're connected with ${target.name}`);
     } else {
       toast.success(
-        `Request sent to ${target.name} — you'll see it under Requests`,
+        `Request sent to ${target.name}. You'll find it in your Inbox under "Waiting on others".`,
       );
     }
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-10">
-      <div>
-        <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Browse the network
-        </div>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-          Directory
-        </h1>
-        <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-          Search by name or category to browse — or paste an SSM registration
-          number or a website to check one specific business.
-        </p>
-      </div>
-
-      <div className="relative mt-6 max-w-md">
+    <PageFrame
+      title="Directory"
+      width="max-w-7xl"
+      description="Search by name or category, or paste an SSM number or website to check a business."
+    >
+      <div className="relative max-w-md">
         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           type="text"
@@ -153,14 +188,19 @@ function AppDirectory() {
         onChange={setPlace}
       />
 
-      {status === "ready" && (
-        <div className="mt-4 text-sm text-muted-foreground">
-          {total.toLocaleString()} {total === 1 ? "business" : "businesses"}
+      {status !== "error" && total > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-muted-foreground">
+            {totalPages > 1
+              ? `Showing ${from.toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()} businesses`
+              : `${total.toLocaleString()} ${total === 1 ? "business" : "businesses"}`}
+          </div>
+          <Pagination page={page} totalPages={totalPages} getHref={pageHref} onChange={changePage} />
         </div>
       )}
 
       {status === "error" ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
+        <div className="mt-6 rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
           Something went wrong loading the directory. Please try again.
         </div>
       ) : businesses.length > 0 ? (
@@ -222,23 +262,21 @@ function AppDirectory() {
               </div>
             ))}
           </div>
-          {hasMore && (
-            <div className="mt-6 flex justify-center">
-              <Button
-                variant="outline"
-                disabled={loadingMore}
-                onClick={() => {
-                  setLoadingMore(true);
-                  load(page + 1).finally(() => setLoadingMore(false));
-                }}
-              >
-                {loadingMore ? "Loading…" : "Load more"}
-              </Button>
-            </div>
+          <Pagination
+            className="mt-10"
+            page={page}
+            totalPages={totalPages}
+            getHref={pageHref}
+            onChange={changePage}
+          />
+          {totalPages > 1 && (
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              Page {page.toLocaleString()} of {totalPages.toLocaleString()}
+            </p>
           )}
         </>
       ) : status === "loading" ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
+        <div className="mt-6 rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
           Loading businesses…
         </div>
       ) : query.trim() ? (
@@ -250,11 +288,11 @@ function AppDirectory() {
         // this box now does both, so it needs the careful sentence.
         <NoRecordPanel query={query.trim()} />
       ) : (
-        <div className="mt-10 rounded-2xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
+        <div className="mt-6 rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
           No businesses match those filters.
         </div>
       )}
-    </div>
+    </PageFrame>
   );
 }
 

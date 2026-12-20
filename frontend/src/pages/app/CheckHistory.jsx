@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { History, AlertTriangle, Bell, Eye, EyeOff, Lock } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Bell, Eye, EyeOff, Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PageFrame } from "@/components/app/SectionLayout";
+import { EmptyState } from "@/components/app/PageHeader";
 
 import { LockedFeature } from "@/components/app/LockedFeature";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
@@ -242,7 +245,7 @@ function ViewersPanel() {
   }
 
   if (status === "loading")
-    return <p className="mt-8 text-sm text-muted-foreground">Loading…</p>;
+    return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (status === "error") {
     return (
       <p className="mt-8 text-sm text-muted-foreground">
@@ -258,7 +261,7 @@ function ViewersPanel() {
 
   return (
     <>
-      <div className="mt-8 rounded-2xl border border-border bg-card/50 p-6">
+      <div className="rounded-2xl border border-border bg-card p-6">
         <div className="flex items-start gap-3">
           <Eye className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
@@ -341,31 +344,8 @@ function ViewersPanel() {
   );
 }
 
-function TabButton({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-selected={active}
-      role="tab"
-      className={
-        "border-b-2 px-1 pb-3 text-sm font-semibold transition-colors " +
-        (active
-          ? "border-foreground text-foreground"
-          : "border-transparent text-muted-foreground hover:text-foreground")
-      }
-    >
-      {children}
-    </button>
-  );
-}
-
-function CheckHistory() {
+function CheckedHistory() {
   const { business } = useAuth();
-  // ?tab=viewers opens straight onto the viewers — the dashboard's profile
-  // views card links here.
-  const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState(searchParams.get("tab") === "viewers" ? "viewers" : "checked");
   const [checks, setChecks] = useState([]);
   const [watchedIds, setWatchedIds] = useState(new Set());
   const [status, setStatus] = useState("loading");
@@ -394,35 +374,13 @@ function CheckHistory() {
   }, [allowed]);
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10">
-      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Your record
-      </div>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-        Checks &amp; viewers
-      </h1>
-      <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-        Who you looked at, and who looked at you.
-      </p>
-
-      {/* THE PAGE IS NO LONGER ONE FEATURE, so the lock is no longer the whole
-          page. It used to return LockedFeature before rendering anything,
-          which would now hide the viewers panel — the half a Free member is
-          entitled to — behind a padlock for the plan that most needs to see
-          it. The lock moved inside the Checked tab. */}
-      <div role="tablist" className="mt-8 flex gap-6 border-b border-border">
-        <TabButton active={tab === "checked"} onClick={() => setTab("checked")}>
-          You checked
-        </TabButton>
-        <TabButton active={tab === "viewers"} onClick={() => setTab("viewers")}>
-          Viewed you
-        </TabButton>
-      </div>
-
-      {tab === "viewers" && <ViewersPanel />}
-
-      {tab === "checked" && !allowed && (
-        <div className="mt-8">
+    <PageFrame
+      title="Recently checked"
+      width="max-w-3xl"
+      description="Businesses you looked up, and what their standing was when you did. Only you can see this list."
+    >
+      {!allowed && (
+        <div>
           <LockedFeature
             requiredMembershipTier="pro"
             title="Check history"
@@ -431,12 +389,8 @@ function CheckHistory() {
         </div>
       )}
 
-      {tab === "checked" && allowed && (
+      {allowed && (
         <>
-          <p className="mt-6 max-w-xl text-sm text-muted-foreground">
-            What you checked, and what you were told at the time. Nobody can see
-            that you checked them — this list is yours alone.
-          </p>
 
           {status === "loading" && (
             <p className="mt-8 text-sm text-muted-foreground">Loading…</p>
@@ -448,34 +402,25 @@ function CheckHistory() {
           )}
 
           {status === "ready" && checks.length === 0 && (
-            <div className="mt-8 rounded-2xl border border-dashed border-border p-12 text-center">
-              <History className="mx-auto h-8 w-8 text-muted-foreground" />
-              <div className="mt-3 text-sm text-muted-foreground">
-                Nothing yet. Businesses appear here as you open them from the{" "}
-                <Link
-                  to="/app/directory"
-                  className="underline underline-offset-4"
-                >
-                  directory
-                </Link>
-                .
-                {/* Said plainly, because it is the honest limit of the feature:
-                    the log starts when the plan does. Collecting a Free member's
-                    searches in order to sell them the history later would be
-                    manufacturing the need for it. */}
-                <span className="mt-2 block text-xs">
-                  Your history starts from when Pro did — we don&rsquo;t keep a
-                  log before that.
-                </span>
-              </div>
-            </div>
+            <EmptyState
+              className="mt-0"
+              title="No checks yet"
+              action={
+                <Button size="sm" render={<Link to="/app/directory" />} nativeButton={false}>
+                  Search the directory
+                </Button>
+              }
+            >
+              Open a business from the directory and it&rsquo;s saved here, with its standing on the day you looked.
+              Your history starts from when you joined Pro.
+            </EmptyState>
           )}
 
           {status === "ready" && checks.length > 0 && (
             <>
-              <p className="mt-8 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Bell className="h-3.5 w-3.5" />
-                Watch any of them to be told if their verification changes.
+                Tap the bell on any of them to be notified when they're endorsed, post something, or their verification changes.
               </p>
               <ul className="divide-y divide-border">
                 {checks.map((entry) => (
@@ -491,8 +436,21 @@ function CheckHistory() {
           )}
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }
 
-export { CheckHistory };
+// "Who viewed you", for the Profile section.
+function ProfileViewers() {
+  return (
+    <PageFrame
+      title="Who viewed you"
+      width="max-w-3xl"
+      description="Businesses that opened your profile in the last 30 days."
+    >
+      <ViewersPanel />
+    </PageFrame>
+  );
+}
+
+export { CheckedHistory, ProfileViewers, PrivateBrowsingToggle };

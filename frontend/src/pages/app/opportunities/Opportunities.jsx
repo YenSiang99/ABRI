@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Briefcase, MessageSquare, Plus, Users } from "lucide-react";
+import { MessageSquare, Plus, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ import { BUSINESS_CATEGORIES } from "@/lib/businessVocab";
 import { createOpportunity, fetchOpportunities } from "@/lib/api/opportunities";
 import { toast } from "@/lib/toast";
 import { Empty } from "@/pages/app/network/NetworkCard";
+import { PageHeader, EmptyState } from "@/components/app/PageHeader";
 import { StatusPill } from "./shared";
 import { SELECT_CLASS, timeAgo } from "./format";
 
@@ -29,9 +30,18 @@ import { SELECT_CLASS, timeAgo } from "./format";
 const TABS = ["open", "mine", "working"];
 
 const EMPTY_COPY = {
-  open: "No open opportunities yet. Post what your business needs and members who can help will reply.",
-  mine: "You haven't posted an opportunity yet.",
-  working: "Opportunities you reply to, and projects you're picked for, show up here.",
+  open: {
+    title: "No one has posted yet",
+    body: "Need a supplier, a lawyer or a partner? Post it here and verified businesses can reply.",
+  },
+  mine: {
+    title: "You haven't posted anything yet",
+    body: "Say what your business needs. You choose who to work with from the replies.",
+  },
+  working: {
+    title: "Nothing here yet",
+    body: "Posts you reply to, and projects you're picked for, will show up here.",
+  },
 };
 
 function PostOpportunityDialog({ open, onOpenChange }) {
@@ -183,7 +193,8 @@ function Opportunities() {
   // until its own result lands, without resetting state inside the effect.
   const queryKey = `${tab}|${category}`;
   const [result, setResult] = useState({ key: null, items: null, error: null });
-  const [posting, setPosting] = useState(false);
+  // ?post=1 (the Home page's "Post what you need") opens the dialog on arrival.
+  const [posting, setPosting] = useState(searchParams.get("post") === "1");
 
   useEffect(() => {
     let cancelled = false;
@@ -208,26 +219,23 @@ function Opportunities() {
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Work together</div>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">Opportunities</h1>
-          <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-            Post what your business needs, or reply to someone else&rsquo;s. The poster picks partners
-            from the replies, and the work carries on as a project with a shared progress timeline.
-          </p>
-        </div>
-        <Button onClick={() => setPosting(true)}>
-          <Plus className="h-4 w-4" /> Post an opportunity
-        </Button>
-      </div>
+      <PageHeader
+        title="Opportunities"
+        action={
+          <Button onClick={() => setPosting(true)}>
+            <Plus className="h-4 w-4" /> Post what you need
+          </Button>
+        }
+      >
+        Work that businesses on ABRI are looking for. Reply to win it, or post your own.
+      </PageHeader>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <Tabs value={tab} onValueChange={(v) => update({ tab: v })}>
           <TabsList>
             <TabsTrigger value="open">Open</TabsTrigger>
-            <TabsTrigger value="mine">Posted by you</TabsTrigger>
-            <TabsTrigger value="working">Replied &amp; projects</TabsTrigger>
+            <TabsTrigger value="mine">My posts</TabsTrigger>
+            <TabsTrigger value="working">My projects</TabsTrigger>
           </TabsList>
         </Tabs>
         <select
@@ -250,7 +258,18 @@ function Opportunities() {
       ) : items === null ? (
         <Empty>Loading…</Empty>
       ) : items.length === 0 ? (
-        <Empty icon={Briefcase}>{category ? `Nothing in ${category} here yet.` : EMPTY_COPY[tab]}</Empty>
+        <EmptyState
+          title={category ? `Nothing in ${category} yet` : EMPTY_COPY[tab].title}
+          action={
+            tab !== "working" && (
+              <Button size="sm" onClick={() => setPosting(true)}>
+                Post what you need
+              </Button>
+            )
+          }
+        >
+          {category ? "Try another category, or post what you need." : EMPTY_COPY[tab].body}
+        </EmptyState>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (

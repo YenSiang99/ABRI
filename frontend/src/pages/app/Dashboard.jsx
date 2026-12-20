@@ -1,477 +1,534 @@
+import { useConnections } from "@/context/ConnectionsContext";
+import { SOURCE_DIRECTORY } from "@/lib/connectionSources";
+import { toast } from "@/lib/toast";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Handshake,
-  Eye,
-  ShieldCheck,
-  TrendingUp,
-  ArrowUpRight,
-  Check,
-  Circle,
-  Award,
-  Clock,
-} from "lucide-react";
-import { StatCard } from "@/components/app/StatCard";
-import { AppBusinessCard } from "@/components/app/AppBusinessCard";
+import { ArrowRight, MessageSquare } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
-import { EndorsementBadge } from "@/components/badge/EndorsementBadge";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
-import { verificationLevelLabel, endorsementLevelLabel } from "@/lib/trustLabels";
 import { fetchBusinesses } from "@/lib/api/businesses";
-import { EndorseDialog } from "@/components/app/EndorseDialog";
-import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
-import { fetchEndorsementsGiven, fetchEndorsementRequests } from "@/lib/api/endorsements";
+import { fetchEndorsementRequests } from "@/lib/api/endorsements";
 import { fetchMyActivity } from "@/lib/api/activity";
 import { fetchProfileViewers } from "@/lib/api/watches";
-import { isEndorsable } from "@/lib/endorsementRules";
+import { fetchOpportunities } from "@/lib/api/opportunities";
 import { activityLink } from "@/lib/activityLinks";
 import { cn } from "@/lib/utils";
-import { CLAIMED } from "@/lib/verificationLevels";
-import { nextVerificationLevel } from "@/lib/verificationLevelData";
+import { CLAIMED, UNCLAIMED } from "@/lib/verificationLevels";
+import { timeAgo } from "@/pages/app/opportunities/format";
+import { NetworkNews } from "@/pages/app/feed/Feed";
 
-// One line of the activity feed. Clickable whenever the event names somewhere
-// to go — every message is about something that happened on another page, so
-// reading one and then having to hunt for it in the nav is the gap this
-// closes. Types with no destination (see lib/activityLinks.js) still render,
-// just as plain text.
-//
-// Opening it is what marks it read. Rendering the feed deliberately doesn't:
-// glancing at the dashboard on the way somewhere else isn't the same as
-// dealing with what's in it, and marking on render would clear the badge for
-// requests the member never opened.
-function ActivityRow({ event, onOpen }) {
-  const to = activityLink(event);
+// Home. Rebuilt 21 Dec 2026 around what a business owner opens the app for
+// (is anyone finding me, is there work, what do I do next) instead of a grid
+// of counters. Every number here is real; where there is nothing yet, the
+// panel says what to do about it rather than showing a zero.
 
-  const body = (
-    <>
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-xs font-semibold text-foreground">
-        {event.actorName ? event.actorName.charAt(0) : "•"}
-      </div>
-      <div className="min-w-0 flex-1">
-        {/* event.message already reads as a full sentence with the actor's
-            name baked in server-side (see backend/src/lib/activityEvents.js)
-            — no separate actor-name prefix needed here. */}
-        <div className={cn("text-sm text-foreground", !event.read && "font-medium")}>
-          {event.message}
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {new Date(event.date).toLocaleString()}
-        </div>
-      </div>
-      {/* Kept alongside the tint rather than replaced by it. The wash is the
-          thing you notice scanning the list; the dot is what still says
-          "unread" to someone who can't distinguish it from the card behind
-          it, and colour on its own would leave them with no signal at all. */}
-      {!event.read && (
-        <span
-          aria-label="Unread"
-          className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent-foreground"
+const CARD = "rounded-2xl border border-border bg-card";
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+// A ring that fills with the profile score. The one piece of graphics on the
+// page, and it carries real information.
+function ProgressRing({ percent, size = 112, stroke = 10 }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const p = Math.min(100, Math.max(0, percent));
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-secondary" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - p / 100)}
+          className={cn("transition-[stroke-dashoffset] duration-700", p >= 100 ? "stroke-emerald-500" : "stroke-yellow")}
         />
-      )}
-      {to && <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
-    </>
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-2xl font-semibold tracking-tight text-foreground">{p}%</span>
+      </div>
+    </div>
   );
+}
 
-  // The unread wash, ABRI's equivalent of LinkedIn's blue: --accent is the
-  // brand yellow and is deliberately constant across light and dark (see
-  // index.css), so one opacity works in both without a second definition.
-  // Read rows carry no fill at all, which is what makes the tint mean
-  // something — a list where every row is tinted says nothing.
-  const unreadFill = !event.read && "bg-accent/10";
+// The server's labels are written for the Profile page; these fit a button.
+const SHORT_LABELS = { description: "Describe your business", phone: "Add a phone number", social: "Link a social profile" };
+
+function ProfileSetup({ account, business }) {
+  const completeness = business.profileCompleteness ?? { percent: 0, missing: [] };
+  const todo = [
+    ...(account.photoUrl ? [] : [{ key: "photo", label: "Add your photo" }]),
+    ...completeness.missing.map((m) => ({ ...m, label: SHORT_LABELS[m.key] ?? m.label })),
+  ];
+  const done = completeness.percent >= 100 && todo.length === 0;
 
   return (
-    <li>
-      {to ? (
-        // Negative margin against matching padding so the fill reaches past
-        // the text without widening the row's place in the divided list.
-        <Link
-          to={to}
-          onClick={() => !event.read && onOpen(event.id)}
-          className={cn(
-            "-mx-2 flex items-start gap-3 rounded-lg px-2 py-4 transition-colors",
-            unreadFill,
-            // Unread hovers deeper into the same hue rather than swapping to
-            // the neutral fill, so hovering never looks like the row was read.
-            event.read ? "hover:bg-secondary" : "hover:bg-accent/20",
+    <div className={cn(CARD, "flex flex-col gap-6 p-6 sm:flex-row sm:items-center md:p-7")}>
+      <ProgressRing percent={completeness.percent} />
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-semibold text-foreground">
+          {done ? "Your profile is complete" : "Finish your profile"}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {done
+            ? "Complete profiles are listed higher in the directory. Keep it up to date."
+            : "Complete profiles are listed higher in the directory, and buyers trust them more."}
+        </p>
+        {!done && (
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            {todo.slice(0, 4).map((item) => (
+              <li key={item.key}>
+                <Link
+                  to="/app/profile"
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-border px-3.5 py-2.5 text-sm text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
+                >
+                  <span className="truncate">{item.label}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Reach({ views, endorsements, pending }) {
+  const count = views?.viewerCount;
+  return (
+    <div className={cn(CARD, "flex flex-col p-6 md:p-7")}>
+      <h2 className="text-sm font-medium text-muted-foreground">Who&rsquo;s looking</h2>
+      <div className="mt-3 flex items-baseline gap-2">
+        <span className="text-5xl font-semibold tracking-tight text-foreground">{count ?? "–"}</span>
+        <span className="text-sm text-muted-foreground">
+          {count === 1 ? "business" : "businesses"} viewed you
+        </span>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">In the last {views?.windowDays ?? 30} days</p>
+      <div className="mt-auto flex items-center justify-between border-t border-border pt-4 text-sm">
+        <span className="text-muted-foreground">
+          {pending ? (
+            "Endorsements open after verification"
+          ) : (
+            <>
+              <span className="font-semibold text-foreground">{endorsements}</span>{" "}
+              {endorsements === 1 ? "endorsement" : "endorsements"}
+            </>
           )}
-        >
-          {body}
+        </span>
+        <Link to="/app/profile/viewers" className="font-medium text-foreground underline-offset-4 hover:underline">
+          See who
         </Link>
-      ) : (
-        <div className={cn("-mx-2 flex items-start gap-3 rounded-lg px-2 py-4", unreadFill)}>
-          {body}
-        </div>
+      </div>
+    </div>
+  );
+}
+
+// Something the member has to act on. Only rendered when there is one.
+function Prompt({ to, title, children }) {
+  return (
+    <Link
+      to={to}
+      className="flex items-center justify-between gap-4 rounded-2xl border border-yellow/50 bg-yellow/10 px-5 py-4 transition-colors hover:bg-yellow/20"
+    >
+      <div>
+        <div className="text-sm font-semibold text-foreground">{title}</div>
+        {children && <p className="mt-0.5 text-sm text-muted-foreground">{children}</p>}
+      </div>
+      <ArrowRight className="h-4 w-4 shrink-0 text-foreground" />
+    </Link>
+  );
+}
+
+function SectionTitle({ title, to, linkLabel }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+      {to && (
+        <Link to={to} className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          {linkLabel}
+        </Link>
       )}
-    </li>
+    </div>
+  );
+}
+
+function OpportunityList({ items }) {
+  if (items === null) return <div className={cn(CARD, "mt-4 h-40 animate-pulse")} />;
+  if (items.length === 0) {
+    return (
+      <div className={cn(CARD, "mt-4 p-6")}>
+        <div className="text-sm font-semibold text-foreground">No one has posted yet</div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Need a supplier, a lawyer or a partner? Post it, and verified businesses can reply.
+        </p>
+        <Button className="mt-4" size="sm" render={<Link to="/app/opportunities?post=1" />} nativeButton={false}>
+          Post what you need
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <ul className={cn(CARD, "mt-4 divide-y divide-border")}>
+      {items.map((o) => (
+        <li key={o.id}>
+          <Link to={`/app/opportunities/${o.id}`} className="block px-5 py-4 transition-colors hover:bg-secondary">
+            <div className="line-clamp-1 text-sm font-semibold text-foreground">{o.title}</div>
+            <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="truncate">{o.postedBy?.name}</span>
+              <span>·</span>
+              <span className="shrink-0">{timeAgo(o.lastActivityAt)}</span>
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+                <MessageSquare className="h-3.5 w-3.5" /> {o.replyCount}
+              </span>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ActivityList({ items, onOpen }) {
+  if (items.length === 0) {
+    return (
+      <div className={cn(CARD, "mt-4 p-6")}>
+        <div className="text-sm font-semibold text-foreground">Nothing new</div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Endorsements, connection requests and replies to your posts will show up here.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <ul className={cn(CARD, "mt-4 divide-y divide-border")}>
+      {items.slice(0, 6).map((event) => {
+        const to = activityLink(event);
+        const inner = (
+          <>
+            <span
+              className={cn(
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                event.read ? "bg-secondary text-foreground" : "bg-yellow text-yellow-ink",
+              )}
+            >
+              {event.actorName ? event.actorName.charAt(0) : "A"}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={cn("block text-sm text-foreground", !event.read && "font-medium")}>{event.message}</span>
+              <span className="block text-xs text-muted-foreground">{timeAgo(event.date)}</span>
+            </span>
+          </>
+        );
+        return (
+          <li key={event.id}>
+            {to ? (
+              <Link
+                to={to}
+                onClick={() => !event.read && onOpen(event.id)}
+                className="flex items-start gap-3 px-5 py-4 transition-colors hover:bg-secondary"
+              >
+                {inner}
+              </Link>
+            ) : (
+              <div className="flex items-start gap-3 px-5 py-4">{inner}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function BusinessTile({ business }) {
+  return (
+    <Link
+      to={`/app/business/${business.id}`}
+      className={cn(CARD, "flex items-center gap-3 p-4 transition-colors hover:border-foreground/25 hover:bg-secondary")}
+    >
+      <BusinessLogo
+        business={business}
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-base font-semibold text-foreground"
+      >
+        {business.name.charAt(0)}
+      </BusinessLogo>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold text-foreground">{business.name}</div>
+        <div className="truncate text-xs text-muted-foreground">{business.category || business.location}</div>
+        {/* Only a badge worth showing: on a list of neighbours, "Unclaimed"
+            on every tile reads as a warning about them. */}
+        {business.verificationLevel !== UNCLAIMED && business.verificationLevel !== CLAIMED && (
+          <div className="mt-1.5">
+            <AppVerificationBadge verificationLevel={business.verificationLevel} />
+          </div>
+        )}
+      </div>
+    </Link>
+  );
+}
+
+// A member you could connect with: the tile opens their profile, the button
+// sends the request without leaving Home.
+function SuggestTile({ business, state, busy, onConnect }) {
+  return (
+    <div className={cn(CARD, "flex items-center gap-3 p-4")}>
+      <Link to={`/app/business/${business.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+        <BusinessLogo
+          business={business}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-base font-semibold text-foreground"
+        >
+          {business.name.charAt(0)}
+        </BusinessLogo>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-foreground hover:underline">{business.name}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {[business.category, business.location].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+      </Link>
+      {state === "requested" ? (
+        <span className="shrink-0 text-xs text-muted-foreground">Requested</span>
+      ) : state === "connected" ? (
+        <span className="shrink-0 text-xs text-muted-foreground">Connected</span>
+      ) : (
+        <Button size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => onConnect(business)}>
+          {state === "incoming" ? "Accept" : "Connect"}
+        </Button>
+      )}
+    </div>
   );
 }
 
 function Dashboard() {
-  const { account, business, refreshAccount } = useAuth();
+  const { account, business } = useAuth();
   const { markOneRead, markAllRead } = useNotifications();
   const pending = business.verificationLevel === CLAIMED;
-  const nextLevel = nextVerificationLevel(account, business);
+  const firstName = account?.name?.trim().split(/\s+/)[0];
 
-  const [suggested, setSuggested] = useState([]);
-  // One dialog for the whole suggestion grid, re-pointed per card — the
-  // arrangement pages/app/feed/Feed.jsx uses, and the reason AppBusinessCard
-  // takes an onEndorse callback rather than owning a dialog each.
-  //
-  // These cards used to carry a Endorsement button that fired a toast and nothing
-  // else: it told a member they had endorsed somebody when no request had
-  // been made. Now it opens the real dialog through the same gate every other
-  // endorsement affordance uses.
-  const endorsementGate = useUpgradeGate("giveEndorsement");
-  const [endorsementTarget, setEndorsementTarget] = useState(null);
-  const openEndorsement = endorsementGate.guard((target) => setEndorsementTarget(target));
-  const [endorsementsGivenCount, setEndorsementsGivenCount] = useState(0);
-  const [needsYouCount, setNeedsYouCount] = useState(0);
-  const [activity, setActivity] = useState([]);
-  // GET /watches/viewers: the count answers on every plan (only the names
-  // are Pro). null until it arrives, so the card shows a dash, not a zero.
   const [views, setViews] = useState(null);
+  const [needsYou, setNeedsYou] = useState(0);
+  const [activity, setActivity] = useState([]);
+  const [opportunities, setOpportunities] = useState(null);
+  const [nearby, setNearby] = useState([]);
+  const [members, setMembers] = useState(null);
+  const [connectingId, setConnectingId] = useState(null);
+  const { connectionStateWith, connect } = useConnections();
 
-  // Derived from the feed rather than the context's unreadCount, which
-  // markAllRead has already zeroed by the time this renders. It also counts
-  // only what's on screen — the context counts every unread row, including
-  // any beyond the 20 this panel fetches.
-  const newCount = activity.filter((a) => !a.read).length;
-
-  // Both handlers flip the local rows too, so the dots clear without a
-  // refetch. Opening one is usually a navigation away, but the row has to be
-  // right for the back-button case; "mark all" never navigates at all.
-  function handleOpen(id) {
-    markOneRead(id);
-    setActivity((current) => current.map((a) => (a.id === id ? { ...a, read: true } : a)));
-  }
-
-  function handleMarkAllRead() {
-    markAllRead();
-    setActivity((current) => current.map((a) => (a.read ? a : { ...a, read: true })));
-  }
-
-  // Extracted so a successful endorsement can re-run it: isEndorsable reads
-  // `endorsedFor` off the session business, so a business just endorsed
-  // must drop out of the suggestions rather than sit there offering a second
-  // endorsement the server would refuse with a 409.
-  function loadSuggestions() {
-    fetchBusinesses()
-      .then((all) => setSuggested(all.filter((b) => isEndorsable(b, business)).slice(0, 3)))
-      .catch(() => {});
-  }
-
-  async function handleEndorsed() {
-    setEndorsementTarget(null);
-    await refreshAccount();
-    loadSuggestions();
-  }
-
-  // Outside the effect below: a business waiting on SSM review is still
-  // listed, still opened, and the count is just as real.
   useEffect(() => {
-    fetchProfileViewers()
-      .then(setViews)
+    fetchProfileViewers().then(setViews).catch(() => {});
+    // Seeing the list on Home counts as reading it, so the Home badge clears.
+    // Rows keep their unread look for this visit (they were fetched first).
+    // Before, an update with nowhere to link (e.g. "you're now verified")
+    // could never be clicked, and its badge stayed forever.
+    fetchMyActivity()
+      .then((rows) => {
+        setActivity(rows);
+        if (rows.some((r) => !r.read)) markAllRead();
+      })
       .catch(() => {});
-  }, [business.id]);
+    fetchOpportunities({ view: "open" })
+      .then((rows) => setOpportunities(rows.filter((o) => !o.isPoster).slice(0, 4)))
+      .catch(() => setOpportunities([]));
+  }, [business.id, markAllRead]);
 
   useEffect(() => {
     if (pending) return;
-    loadSuggestions();
-    fetchEndorsementsGiven()
-      // Published only. This used to count the raw list, so declined
-      // endorsements inflated the "Endorsements given" stat — a number meant to
-      // measure give-first contribution was counting rejections toward it.
-      .then((endorsements) => setEndorsementsGivenCount(endorsements.filter((v) => v.status === "published").length))
-      .catch(() => {});
     fetchEndorsementRequests()
-      .then((endorsements) => setNeedsYouCount(endorsements.filter((v) => v.waitingOn === "you").length))
+      .then((rows) => setNeedsYou(rows.filter((r) => r.waitingOn === "you").length))
       .catch(() => {});
-    fetchMyActivity()
-      .then(setActivity)
-      .catch(() => {});
-    // `business` rather than `business.id`: the suggestion filter now reads
-    // its `endorsedFor` list too, so a business you've just endorsed has
-    // to drop out of the suggestions on the next refreshAccount(). Identity
-    // is stable between refreshes (useState in AuthContext), so this still
-    // runs once per mount.
-  }, [pending, business]);
+  }, [pending, business.id]);
+
+  // Businesses like theirs: same category and area first, then the same
+  // area, so a rare category still gets a full row.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const others = (rows) => rows.filter((b) => b.id !== business.id);
+      try {
+        let rows = others(await fetchBusinesses({ category: business.category, location: business.location }));
+        if (rows.length < 6 && business.location) {
+          const more = others(await fetchBusinesses({ location: business.location }));
+          rows = [...rows, ...more.filter((b) => !rows.some((r) => r.id === b.id))];
+        }
+        if (!cancelled) setNearby(rows.slice(0, 6));
+      } catch {
+        // The section just stays hidden.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [business.id, business.category, business.location]);
+
+  // Members to connect with: claimed businesses (an owner who can accept),
+  // same category and area first, then the same area, then anywhere.
+  // Shown in place of the plain "Businesses in X" list whenever there are any.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const seen = new Set([business.id]);
+      const picked = [];
+      const add = (rows) => {
+        for (const b of rows) if (!seen.has(b.id)) { seen.add(b.id); picked.push(b); }
+      };
+      try {
+        add(await fetchBusinesses({ membersOnly: true, category: business.category, location: business.location, limit: 24 }));
+        if (picked.length < 12 && business.location) add(await fetchBusinesses({ membersOnly: true, location: business.location, limit: 24 }));
+        if (picked.length < 12) add(await fetchBusinesses({ membersOnly: true, limit: 24 }));
+      } catch {
+        // Falls back to the nearby listings below.
+      }
+      if (!cancelled) setMembers(picked);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [business.id, business.category, business.location]);
+
+  async function handleConnect(target) {
+    setConnectingId(target.id);
+    const wasIncoming = connectionStateWith(target.id).state === "incoming";
+    const result = await connect(target.id, SOURCE_DIRECTORY);
+    setConnectingId(null);
+    if (!result.ok) return toast.error(result.error);
+    toast.success(
+      wasIncoming || result.connection?.status === "accepted"
+        ? `You're connected with ${target.name}. Their news now shows on your Home.`
+        : `Request sent. You'll be connected once ${target.name} accepts.`,
+    );
+  }
+
+  // Not already connected, so the list is always something to do. Kept on
+  // screen after you press Connect (as "Requested") so the click visibly worked.
+  const suggestions = (members ?? [])
+    .filter((b) => {
+      const st = connectionStateWith(b.id).state;
+      return st !== "connected" || b.id === connectingId;
+    })
+    .slice(0, 6);
+
+  function handleOpen(id) {
+    markOneRead(id);
+    setActivity((rows) => rows.map((a) => (a.id === id ? { ...a, read: true } : a)));
+  }
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-10">
+    <div className="mx-auto max-w-6xl px-6 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Welcome back
-          </div>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
+        <div className="min-w-0">
+          <p className="text-[15px] text-muted-foreground">
+            {greeting()}
+            {firstName ? `, ${firstName}` : ""}
+          </p>
+          <h1 className="mt-1 truncate text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
             {business.name}
           </h1>
-          {/* Linked because this is where members meet these two words for the
-              first time and have nowhere to ask. Wrapped at the CALL SITE, not
-              inside the badge components — those also render on public
-              profiles and directory cards, and a visitor tapping a stranger's
-              badge must not land on their own levels page. */}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link to="/app/verify" aria-label="What the verification level means">
+          <div className="mt-3">
+            <Link to="/app/settings/verification" aria-label="Your verification status">
               <AppVerificationBadge verificationLevel={business.verificationLevel} />
             </Link>
-            <Link to="/app/endorsements" aria-label="What the endorsement level means">
-              <EndorsementBadge endorsementLevel={business.endorsementLevel} />
-            </Link>
           </div>
         </div>
-        <Link
-          to="/app/profile"
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
-        >
-          View public profile <ArrowUpRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      {/* Two different states, and the banner used to say the second to
-          both: "no action needed" to a member who has never given us a
-          number, so nothing was ever going to happen. Business.ssm on an L1
-          row is the submitted-and-waiting signal — the same column the admin
-          SSM queue reads, so this and that queue cannot disagree. */}
-      {pending && business.ssm && (
-        <div className="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-border bg-card/50 p-5">
-          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
-          <div>
-            <div className="text-sm font-semibold text-foreground">
-              Claimed · SSM number {business.ssm} waiting on review
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Our team reviews your documents and researches your business by hand, usually
-              within a couple of business days. Endorsing and your NFC card unlock
-              once that's done. No action needed from you.
-            </p>
-          </div>
-        </div>
-      )}
-      {pending && !business.ssm && (
-        <Link
-          to="/app/verify"
-          className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:bg-secondary"
-        >
-          <div className="flex items-start gap-3">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-foreground" />
-            <div>
-              <div className="text-sm font-semibold text-foreground">
-                Add your SSM registration number
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                We can't verify your business until we have it. Endorsing and your
-                NFC card unlock once it's checked.
-              </p>
-            </div>
-          </div>
-          <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </Link>
-      )}
-
-      {/* A prompt, not a stat — the dashboard previously surfaced pending
-          endorsement work only as past-tense lines in the activity feed further
-          down the page, which told you something had happened but not that
-          it was still waiting on you, and didn't link anywhere. */}
-      {!pending && needsYouCount > 0 && (
-        <Link
-          to="/app/endorsements"
-          className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:bg-secondary"
-        >
-          <div className="flex items-start gap-3">
-            <Handshake className="mt-0.5 h-5 w-5 shrink-0 text-foreground" />
-            <div>
-              <div className="text-sm font-semibold text-foreground">
-                {needsYouCount} {needsYouCount === 1 ? "endorsement needs" : "endorsements need"} your response
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Review, revise, or reply — they're waiting on you.
-              </p>
-            </div>
-          </div>
-          <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </Link>
-      )}
-
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard
-          label="Endorsements received"
-          value={pending ? "—" : business.endorsements.length}
-          hint={pending ? "Unlocks after ABRI verification" : "Real peers staking their name"}
-          icon={Handshake}
-        />
-        <StatCard
-          label="Endorsements given"
-          value={pending ? "—" : endorsementsGivenCount}
-          hint={pending ? "Unlocks after ABRI verification" : "Give-first: keep going"}
-          icon={TrendingUp}
-        />
-        <StatCard
-          label={`Profile views (${views?.windowDays ?? 30}d)`}
-          value={views ? views.viewerCount : "—"}
-          hint={
-            !views
-              ? "Businesses that opened your page"
-              : views.viewerCount === 1
-                ? "1 business opened your page"
-                : `${views.viewerCount} businesses opened your page`
-          }
-          icon={Eye}
-          to="/app/checks?tab=viewers"
-        />
-        {/* Both cards show the LABEL as the value and the machine detail as
-            the hint. They used to disagree — this one rendered the raw code
-            "L2" with the label demoted to a hint, while the one below rendered
-            its label as the value. Two adjacent cards, same kind of data,
-            opposite conventions. */}
-        <StatCard
-          label="Verification level"
-          value={verificationLevelLabel[business.verificationLevel]}
-          hint={business.verificationLevel}
-          icon={ShieldCheck}
-          to="/app/verify"
-        />
-        <StatCard
-          label="Endorsement level"
-          value={endorsementLevelLabel[business.endorsementLevel]}
-          hint={
-            business.endorsements.length === 1
-              ? "1 endorsement received"
-              : `${business.endorsements.length} endorsements received`
-          }
-          icon={Award}
-          to="/app/endorsements"
-        />
-      </div>
-
-      <div className="mt-8 grid gap-6 lg:grid-cols-3">
-        {/* Derived from lib/verificationLevelData.js, the same source
-            /app/verify reads. This panel used to hold its own hardcoded step
-            list and say "Progress to L3" to every member regardless of their
-            actual level — and its steps disagreed with what the levels page
-            said L3 required. Two explainers giving different answers.
-
-            Renders nothing at the top level, where there is no next step to
-            show. */}
-        {nextLevel ? (
-          <Link
-            to="/app/verify"
-            className="block rounded-2xl border border-border bg-card p-6 transition-colors hover:bg-secondary lg:col-span-1"
-          >
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Progress to {nextLevel.verificationLevel}
-            </div>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-              {verificationLevelLabel[nextLevel.verificationLevel]}
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">{nextLevel.blurb}</p>
-            <ul className="mt-5 space-y-3">
-              {nextLevel.steps.map((step) => (
-                <li key={step.id} className="flex items-start gap-3 text-sm">
-                  {step.done ? (
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
-                      <Check className="h-3 w-3" />
-                    </span>
-                  ) : (
-                    <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
-                  )}
-                  <span className={step.done ? "text-muted-foreground line-through" : "text-foreground"}>
-                    {step.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-5 border-t border-border pt-4 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">Unlocks:</span> {nextLevel.unlocks}
-            </div>
-          </Link>
-        ) : (
-          <div className="rounded-2xl border border-border bg-card p-6 lg:col-span-1">
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Verification level
-            </div>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-              {verificationLevelLabel[business.verificationLevel]}
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              You're at the top of the verification ladder. Nothing further to check.
-            </p>
-          </div>
-        )}
-
-        <div className="rounded-2xl border border-border bg-card p-6 lg:col-span-2">
-          <div className="flex items-center gap-2">
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Recent activity
-            </div>
-            {newCount > 0 && (
-              <>
-                <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-foreground">
-                  {newCount} new
-                </span>
-                {/* For the lines with nothing to open — a cancelled endorsement, a
-                    connection you already knew about. Without it those sit
-                    unread forever, since opening is the only other way to
-                    clear one. */}
-                <button
-                  type="button"
-                  onClick={handleMarkAllRead}
-                  className="ml-auto text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                >
-                  Mark all read
-                </button>
-              </>
-            )}
-          </div>
-          <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-            What's happening
-          </h2>
-          <ul className="mt-5 divide-y divide-border">
-            {activity.length === 0 ? (
-              <li className="py-4 text-sm text-muted-foreground">Nothing yet — activity shows up here as your network engages with you.</li>
-            ) : (
-              activity.map((a) => <ActivityRow key={a.id} event={a} onOpen={handleOpen} />)
-            )}
-          </ul>
+        <div className="flex gap-2">
+          <Button variant="outline" render={<Link to={`/app/business/${business.id}`} />} nativeButton={false}>
+            View my profile
+          </Button>
+          <Button render={<Link to="/app/opportunities?post=1" />} nativeButton={false}>
+            Post what you need
+          </Button>
         </div>
       </div>
 
-      {!pending && (
-        <div className="mt-10">
-          <div className="flex items-end justify-between">
-            <div>
-              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Give first
-              </div>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-                Businesses to endorse
-              </h2>
-            </div>
-            <Link
-              to="/app/network/connections"
-              className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
-            >
-              Browse network →
-            </Link>
-          </div>
-          <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {suggested.map((b) => (
-              <AppBusinessCard key={b.id} business={b} onEndorse={openEndorsement} />
+      {(pending || needsYou > 0) && (
+        <div className="mt-6 space-y-3">
+          {pending && business.ssm && (
+            <Prompt to="/app/settings/verification" title="We're checking your business">
+              Usually done within a couple of working days. Endorsements and your NFC card open once it&rsquo;s done.
+            </Prompt>
+          )}
+          {pending && !business.ssm && (
+            <Prompt to="/app/settings/verification" title="Add your SSM number to get verified">
+              We can&rsquo;t verify your business without it.
+            </Prompt>
+          )}
+          {needsYou > 0 && (
+            <Prompt
+              to="/app/network/endorsements"
+              title={`${needsYou} ${needsYou === 1 ? "endorsement is" : "endorsements are"} waiting for your reply`}
+            />
+          )}
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ProfileSetup account={account} business={business} />
+        </div>
+        <Reach views={views} endorsements={business.endorsements?.length ?? 0} pending={pending} />
+      </div>
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-2">
+        <section>
+          <SectionTitle title="Open opportunities" to="/app/opportunities" linkLabel="See all" />
+          <OpportunityList items={opportunities} />
+        </section>
+        <section>
+          <SectionTitle title="Your activity" to="/app/inbox" linkLabel="Inbox" />
+          <ActivityList items={activity} onOpen={handleOpen} />
+        </section>
+      </div>
+
+      {suggestions.length > 0 ? (
+        <section className="mt-10">
+          <SectionTitle title="Connect with businesses" to="/app/directory" linkLabel="Find more" />
+          <p className="mt-1 text-sm text-muted-foreground">
+            Businesses on ABRI{business.location ? ` in ${business.location} and beyond` : ""}. Once connected, their news shows below.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {suggestions.map((b) => (
+              <SuggestTile
+                key={b.id}
+                business={b}
+                state={connectionStateWith(b.id).state}
+                busy={connectingId === b.id}
+                onConnect={handleConnect}
+              />
             ))}
           </div>
-        </div>
+        </section>
+      ) : (
+        members !== null &&
+        nearby.length > 0 && (
+          <section className="mt-10">
+            <SectionTitle
+              title={business.location ? `Businesses in ${business.location}` : "Businesses like yours"}
+              to="/app/directory"
+              linkLabel="Open directory"
+            />
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {nearby.map((b) => (
+                <BusinessTile key={b.id} business={b} />
+              ))}
+            </div>
+          </section>
+        )
       )}
 
-      {/* Both render nothing until opened, so they sit at the page root
-          rather than inside a card. */}
-      <EndorseDialog
-        open={Boolean(endorsementTarget)}
-        onOpenChange={(next) => !next && setEndorsementTarget(null)}
-        targetBusiness={endorsementTarget}
-        onSuccess={handleEndorsed}
-      />
-      <UpgradePrompt gate={endorsementGate} />
+      <NetworkNews className="mt-10" />
     </div>
   );
 }

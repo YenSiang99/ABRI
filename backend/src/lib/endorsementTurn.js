@@ -1,3 +1,4 @@
+import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
 // Whose move is it? This is the one place that answers that, and both the
 // `waitingOn` field the API serializes AND every route guard in
 // routes/endorsements.js read from here — so the buttons the UI renders and the
@@ -54,7 +55,7 @@ function hasTurn(endorsement, businessId, expectedRole) {
   return roleFor(endorsement, businessId) === expectedRole && turnFor(endorsement) === expectedRole;
 }
 
-const BUSINESS_SELECT = { id: true, name: true, category: true, verificationLevel: true };
+const BUSINESS_SELECT = { id: true, name: true, category: true, verificationLevel: true, ...LOGO_SELECT };
 
 // One include for every endorsement read — both sides of the relation, the live
 // revision, and the full child history, which serializeEndorsement below then
@@ -161,8 +162,8 @@ function serializeEndorsement(endorsement, viewerBusinessId, { includeAdminIdent
     closedAt: endorsement.closedAt,
     fromBusinessId: endorsement.fromBusinessId,
     toBusinessId: endorsement.toBusinessId,
-    fromBusiness: endorsement.fromBusiness ?? null,
-    toBusiness: endorsement.toBusiness ?? null,
+    fromBusiness: withLogoUrl(endorsement.fromBusiness),
+    toBusiness: withLogoUrl(endorsement.toBusiness),
 
     role: roleFor(endorsement, viewerBusinessId),
     waitingOn: waitingOnFor(endorsement, viewerBusinessId),
@@ -170,8 +171,8 @@ function serializeEndorsement(endorsement, viewerBusinessId, { includeAdminIdent
     // decide which side of the relation to render.
     counterparty:
       roleFor(endorsement, viewerBusinessId) === "giver"
-        ? (endorsement.toBusiness ?? null)
-        : (endorsement.fromBusiness ?? null),
+        ? withLogoUrl(endorsement.toBusiness)
+        : withLogoUrl(endorsement.fromBusiness),
 
     revisions: revisions.map((r) => ({
       id: r.id,

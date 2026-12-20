@@ -34,7 +34,7 @@ function LockedFeature({ title, description, requiredMembershipTier }) {
             Included in {tierName}
           </span>
           <Link
-            to="/app/plan"
+            to="/app/settings/plan"
             className="text-sm font-semibold text-foreground underline underline-offset-4"
           >
             See tiers →

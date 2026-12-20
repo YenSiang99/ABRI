@@ -1,3 +1,4 @@
+import { connectedIdsFor } from "../lib/networkOverlap.js";
 import { Router } from "express";
 
 import { prisma } from "../prisma.js";
@@ -44,7 +45,10 @@ const router = Router();
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
-const SCOPES = new Set(["network", "following"]);
+// "connections" (Dec 2026): Follow was folded into Connect, so this is the
+// scope the app uses — news touching the businesses you're connected with.
+// "following" still works for anything that calls it; the app no longer does.
+const SCOPES = new Set(["network", "connections", "following"]);
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
@@ -65,7 +69,10 @@ router.get(
     const limit = Math.min(Number(req.query.limit) || DEFAULT_LIMIT, MAX_LIMIT);
 
     let followedIds = null;
-    if (scope === "following") {
+    if (scope === "connections") {
+      if (!req.account.businessId) return res.json({ events: [], nextCursor: null });
+      followedIds = [...(await connectedIdsFor(req.account.businessId))];
+    } else if (scope === "following") {
       if (!req.account.businessId) return res.json({ events: [], nextCursor: null });
       const following = await listFollowing(req.account.businessId);
       followedIds = following.map((f) => f.business.id);
@@ -89,8 +96,21 @@ router.get(
     const hasMore = events.length > limit;
     const page = hasMore ? events.slice(0, limit) : events;
 
+    // A claim revoked and approved again writes a second business_claimed
+    // row (verificationTimeline.js keeps both as history), and the feed
+    // used to announce "X joined ABRI" once per row. Only the newest is
+    // shown; the input is newest first. Per page, which covers the case: the
+    // repeats are written close together.
+    const seenJoins = new Set();
+    const shown = page.filter((e) => {
+      if (e.type !== "business_claimed") return true;
+      if (seenJoins.has(e.subjectBusinessId)) return false;
+      seenJoins.add(e.subjectBusinessId);
+      return true;
+    });
+
     res.json({
-      events: page.map(serializeNetworkEvent),
+      events: shown.map(serializeNetworkEvent),
       // The id to pass back as ?cursor=. Null means the end — the client
       // renders no "Load more" rather than having to compare lengths.
       nextCursor: hasMore ? page[page.length - 1].id : null,

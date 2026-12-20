@@ -9,6 +9,7 @@ import { membershipTierAllows } from "@/lib/membershipTiers";
 import { CLAIMED } from "@/lib/verificationLevels";
 import { verificationLevelLabel } from "@/lib/trustLabels";
 import { AbriMark } from "@/components/layout/AbriMark";
+import { PageFrame } from "@/components/app/SectionLayout";
 
 // Uses whatever host the app is actually running on (Vercel preview/prod
 // domain today, abri.my once that's live) rather than a hardcoded domain,
@@ -162,17 +163,11 @@ function CardFace({ business, preview = false }) {
 // Shown by all three states of this page — verification lock, plan lock,
 // and the real thing — so a member who can't use the card still reads what
 // the card is for rather than landing on a bare panel.
-function PageHeader() {
+function CardFrame({ children }) {
   return (
-    <div>
-      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Physical trust token
-      </div>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">Your NFC card</h1>
-      <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-        Every tap leads with verification status, not your job title. Real proof, in someone's hand.
-      </p>
-    </div>
+    <PageFrame title="NFC card" description="Tap it on a phone to share your details and show you're a verified business.">
+      {children}
+    </PageFrame>
   );
 }
 
@@ -185,15 +180,14 @@ function Card() {
   // is on a paid plan", which would only be true after they had.
   if (business.verificationLevel === CLAIMED) {
     return (
-      <div className="mx-auto max-w-5xl px-6 py-10">
-        <PageHeader />
-        <div className="mt-8">
+      <CardFrame>
+        <div>
           <LockedFeature
             title="NFC card unlocks after ABRI verification"
             description="Once our team has verified your business, your card shows here, with your verified details on it."
           />
         </div>
-      </div>
+      </CardFrame>
     );
   }
 
@@ -207,9 +201,8 @@ function Card() {
   // card face would render "SSM null".
   if (!membershipTierAllows(business.membershipTier, "nfcCard")) {
     return (
-      <div className="mx-auto max-w-5xl px-6 py-10">
-        <PageHeader />
-        <div className="mt-8 max-w-xl">
+      <CardFrame>
+        <div className="max-w-xl">
           <CardFace business={business} preview />
 
           <p className="mt-6 text-sm text-muted-foreground">
@@ -228,14 +221,14 @@ function Card() {
               Included in Plus
             </span>
             <Link
-              to="/app/plan"
+              to="/app/settings/plan"
               className="text-sm font-semibold text-foreground underline underline-offset-4"
             >
               See tiers →
             </Link>
           </div>
         </div>
-      </div>
+      </CardFrame>
     );
   }
 
@@ -248,10 +241,9 @@ function Card() {
   // tap, so this says exactly that. When ordering and a taps table exist,
   // their real figures go here.
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10">
-      <PageHeader />
+    <CardFrame>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-5">
+      <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
           <CardFace business={business} preview />
         </div>
@@ -276,7 +268,7 @@ function Card() {
       <p className="mt-8 text-sm text-muted-foreground">
         Taps are counted from the day your card is in use, and show up here.
       </p>
-    </div>
+    </CardFrame>
   );
 }
 

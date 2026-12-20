@@ -7,7 +7,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { ClaimHome } from "@/pages/app/ClaimHome";
-import { CompletenessPill } from "@/components/app/CompletenessPill";
 import { PersonPhoto } from "@/components/app/PersonPhoto";
 
 // Where an account with no approved business may go. A trailing slash means
@@ -58,12 +57,7 @@ function AppLayout() {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="text-sm text-muted-foreground">The verified business network</div>
           <div className="ml-auto flex items-center gap-2">
-            {/* Home only: the nudge to finish the profile. */}
-            {business && pathname === "/app" && (
-              <CompletenessPill percent={business.profileCompleteness?.percent} />
-            )}
             <ThemeToggle />
             {business && (
               <Link to="/app/profile" aria-label="Your profile" title="Your profile" className="rounded-full">

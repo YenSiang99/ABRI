@@ -152,7 +152,7 @@ function UpgradePrompt({ gate }) {
             Not now
           </Button>
           <Button
-            render={<Link to="/app/plan" />}
+            render={<Link to="/app/settings/plan" />}
             nativeButton={false}
             onClick={() => gate.setOpen(false)}
           >

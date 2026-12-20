@@ -1,8 +1,8 @@
+import { Card } from "@/pages/app/Card";
 import { Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Pencil,
-  Radio,
   MapPin,
   Building2,
   Briefcase,
@@ -16,7 +16,6 @@ import { VerificationTimeline } from "@/components/business/VerificationTimeline
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +27,6 @@ import {
 } from "@/components/ui/dialog";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { EndorsementBadge } from "@/components/badge/EndorsementBadge";
-import { EndorsementListItem } from "@/components/app/EndorsementListItem";
 import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { updateMyBusiness, fetchBusinesses, uploadMyLogo, removeMyLogo } from "@/lib/api/businesses";
@@ -41,18 +39,11 @@ import { proposePortfolioEntry } from "@/lib/api/portfolio";
 import { linkClass } from "@/lib/contactDisplay";
 import { membershipTierAllows } from "@/lib/membershipTiers";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { AtSign, Clock, FileText, Globe, ImagePlus, ListChecks, Mail, Phone, Plus } from "lucide-react";
 import { fetchServiceCatalogue } from "@/lib/api/serviceCatalogue";
 import { CLAIMED } from "@/lib/verificationLevels";
-import { AbriMark } from "@/components/layout/AbriMark";
-
-function Stat({ label, value }) {
-  return (
-    <div className="flex items-center justify-between border-b border-border pb-3">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="font-medium text-foreground">{value}</span>
-    </div>
-  );
-}
+import { SectionLayout, PageFrame } from "@/components/app/SectionLayout";
 
 function formatMemberSince(iso) {
   if (!iso) return "";
@@ -396,10 +387,10 @@ function OwnPortfolio({ business, onChanged }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-foreground">
-            Portfolio
+            Past work
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Confirmed by the other side. This is what visitors see.
+            Only work the other business has confirmed is shown to visitors.
           </p>
         </div>
         <LogWorkDialog business={business} onSaved={onChanged} />
@@ -407,8 +398,8 @@ function OwnPortfolio({ business, onChanged }) {
 
       {entries.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          Nothing yet. Log work you&rsquo;ve done with another member — once
-          they confirm it, it shows on both your profiles.
+          Nothing yet. Add a job you did with another business. Once they
+          confirm it, it shows on both your profiles.
         </p>
       ) : (
         <PortfolioList
@@ -651,6 +642,14 @@ function Detail({ label, children, empty, emptyText, className = "" }) {
   );
 }
 
+// Opens one of the section editors below from anywhere on the page. A window
+// event rather than lifted state: the editors live in separate cards and only
+// this one checklist ever asks.
+const OPEN_EDITOR_EVENT = "abri:open-profile-editor";
+function openEditor(key) {
+  window.dispatchEvent(new CustomEvent(OPEN_EDITOR_EVENT, { detail: key }));
+}
+
 // EDIT WHERE YOU READ IT (30 Nov 2026). There used to be one "Edit profile"
 // dialog holding every field on the page, and owners couldn't tell which
 // card a field belonged to. Now each card has its own Edit button opening an
@@ -664,7 +663,7 @@ function Detail({ label, children, empty, emptyText, className = "" }) {
 // with the server's message; never toast success on a rejected write.
 // `title` is the dialog's heading ("Edit your name card"), `label` what the
 // Edit button is for, for screen readers.
-function SectionEditDialog({ title, label, description, load, save, onSaved, children }) {
+function SectionEditDialog({ title, label, description, load, save, onSaved, children, editorKey }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
@@ -677,6 +676,18 @@ function SectionEditDialog({ title, label, description, load, save, onSaved, chi
       setError(null);
     }
   }
+
+  // The "Still to add" checklist opens this editor directly (openEditor).
+  const openRef = useRef(null);
+  useEffect(() => {
+    openRef.current = onOpenChange;
+  });
+  useEffect(() => {
+    if (!editorKey) return undefined;
+    const handler = (e) => e.detail === editorKey && openRef.current(true);
+    window.addEventListener(OPEN_EDITOR_EVENT, handler);
+    return () => window.removeEventListener(OPEN_EDITOR_EVENT, handler);
+  }, [editorKey]);
 
   const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
 
@@ -974,6 +985,7 @@ function AboutEditor({ business, onSaved }) {
     <SectionEditDialog
       title="Edit about your business"
       label="about your business"
+      editorKey="about"
       description="What your business does, in your own words. Shown on your public profile and your card."
       load={() => ({ description: business.description ?? "" })}
       save={(form) => updateMyBusiness({ description: form.description ?? "" })}
@@ -991,6 +1003,7 @@ function ServicesEditor({ business, onSaved }) {
     <SectionEditDialog
       title="Edit services you offer"
       label="services you offer"
+      editorKey="services"
       description="What you offer. Members search the directory by these."
       load={() => ({ services: business.services ?? [] })}
       save={(form) => updateMyBusiness({ services: form.services ?? [] })}
@@ -1012,6 +1025,7 @@ function ContactEditor({ business, onSaved }) {
     <SectionEditDialog
       title="Edit contact details"
       label="contact details"
+      editorKey="contact"
       // The honest statement of who sees what, next to the inputs it governs.
       description="Phone, WhatsApp and email are shown to logged-in members and to anyone you hand your ABRI card. Website, social links, address and opening hours are public."
       load={() => Object.fromEntries(CONTACT_FIELDS.map((f) => [f, business[f] ?? ""]))}
@@ -1020,7 +1034,7 @@ function ContactEditor({ business, onSaved }) {
     >
       {(form, set) => {
         const input = (key, props = {}) => (
-          <Input value={form[key] ?? ""} onChange={(e) => set(key, e.target.value)} {...props} />
+          <Input data-field={key} value={form[key] ?? ""} onChange={(e) => set(key, e.target.value)} {...props} />
         );
         return (
           <>
@@ -1042,6 +1056,7 @@ function ContactEditor({ business, onSaved }) {
             <Field label="Address">{input("address")}</Field>
             <Field label="Opening hours">
               <Textarea
+                data-field="openingHours"
                 rows={3}
                 placeholder={"Mon–Fri 9am–6pm\nSat 9am–1pm"}
                 value={form.openingHours ?? ""}
@@ -1119,6 +1134,41 @@ function LogoEditor({ business, onChanged }) {
   );
 }
 
+// Each missing item opens the place to fill it in: the logo picker, or the
+// card's own editor. Biggest gap first (the server's order), so the first row
+// gets the solid button.
+const STEPS = {
+  logo: { icon: ImagePlus },
+  description: { icon: FileText, editor: "about" },
+  services: { icon: ListChecks, editor: "services" },
+  phone: { icon: Phone, editor: "contact" },
+  website: { icon: Globe, editor: "contact" },
+  email: { icon: Mail, editor: "contact" },
+  address: { icon: MapPin, editor: "contact" },
+  openingHours: { icon: Clock, editor: "contact" },
+  social: { icon: AtSign, editor: "contact" },
+};
+
+function runStep(key) {
+  if (key === "logo") {
+    document.getElementById("profile-logo-input")?.click();
+    return;
+  }
+  const editor = STEPS[key]?.editor;
+  if (!editor) return;
+  openEditor(editor);
+  // Land on the field that was missing, not the dialog's first input. Social
+  // goes to the first social box. Waits for the dialog to mount.
+  const field = key === "social" ? SOCIAL_INPUTS[0][0] : key;
+  setTimeout(() => {
+    const el = document.querySelector(`[role="dialog"] [data-field="${field}"]`);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus();
+    }
+  }, 80);
+}
+
 // How complete the profile is, and what's still missing. A percentage and a
 // list, never the weights behind it: the server keeps those (backend
 // lib/profileCompleteness.js). Complete profiles also sort higher in the
@@ -1127,15 +1177,14 @@ function ProfileCompletenessCard({ completeness }) {
   if (!completeness) return null;
   const { percent, missing } = completeness;
   const done = missing.length === 0;
+  // Gone once there's nothing left to add; a full bar is not news.
+  if (done) return null;
 
   return (
-    <div className="mt-6 rounded-3xl border border-border bg-card p-6 md:p-8">
+    <div className="rounded-2xl border border-border bg-card p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Your profile
-          </div>
-          <div className="mt-1 text-3xl font-semibold tracking-tight text-foreground">{percent}% complete</div>
+          <div className="text-2xl font-semibold tracking-tight text-foreground">Your profile is {percent}% complete</div>
         </div>
         <p className="max-w-sm text-sm text-muted-foreground">
           {done
@@ -1157,287 +1206,211 @@ function ProfileCompletenessCard({ completeness }) {
         />
       </div>
 
-      {!done && (
-        <>
-          <div className="mt-5 text-sm font-medium text-foreground">Still to add</div>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-            {missing.map((item) => (
-              <li
-                key={item.key}
-                className="rounded-xl border border-dashed border-border px-3.5 py-2.5 text-sm text-foreground"
+      <ul className="mt-5 divide-y divide-border overflow-hidden rounded-xl border border-border">
+        {missing.map((item, i) => {
+          const step = STEPS[item.key] ?? { icon: Plus, editor: null };
+          const Icon = step.icon;
+          return (
+            <li key={item.key}>
+              <button
+                type="button"
+                onClick={() => runStep(item.key)}
+                className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary"
               >
-                {item.label}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground group-hover:border-foreground/40 group-hover:text-foreground">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1 text-sm text-foreground">{item.label}</span>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium",
+                    i === 0 ? "bg-foreground text-background" : "border border-border text-foreground group-hover:bg-background",
+                  )}
+                >
+                  Add
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
+  );
+}
+
+// The member's own business, as a section: the business header on top, then
+// tabs for what visitors see (Profile), the work other businesses have
+// confirmed (Past work), who looked (Who viewed you) and the NFC card.
+function ProfileHero() {
+  const { account, business, refreshAccount } = useAuth();
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-4">
+          <LogoEditor business={business} onChanged={refreshAccount} />
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground md:text-4xl">{business.name}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <Building2 className="h-4 w-4" /> {business.category}
+              </span>
+              {business.location && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4" /> {business.location}
+                </span>
+              )}
+              {account?.createdAt && <span>Member since {formatMemberSince(account.createdAt)}</span>}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link to="/app/settings/verification" aria-label="What the verification level means">
+                <AppVerificationBadge verificationLevel={business.verificationLevel} />
+              </Link>
+              <Link to="/app/network/endorsements" aria-label="What the endorsement level means">
+                <EndorsementBadge endorsementLevel={business.endorsementLevel} />
+              </Link>
+            </div>
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          render={
+            <Link
+              to={`/app/business/${encodeURIComponent(business.id)}`}
+              state={{ from: "/app/profile", label: "Back to your profile" }}
+            />
+          }
+          nativeButton={false}
+        >
+          See it as visitors do
+        </Button>
+      </div>
+    </>
   );
 }
 
 function Profile() {
-  const { account, business, refreshAccount } = useAuth();
-  const locked = business.verificationLevel === CLAIMED;
-  // The owner always sees their own testimonials here (/auth/me is
-  // ungated) — this is only about what VISITORS get on the public profile.
-  const testimonialsHidden =
-    business.endorsementCount > 0 &&
-    !membershipTierAllows(business.membershipTier, "testimonials");
-
+  const { business } = useAuth();
+  const pastWork = business.entries?.length ?? 0;
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10">
-      <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <LogoEditor business={business} onChanged={refreshAccount} />
-            <div>
-              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Member profile
-              </div>
-              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-                {business.name}
-              </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <Building2 className="h-4 w-4" /> {business.category}
-                </span>
-                {business.location && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="h-4 w-4" /> {business.location}
-                  </span>
-                )}
-                {account?.createdAt && (
-                  <span>
-                    Member since {formatMemberSince(account.createdAt)}
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {/* Linked, same as the Dashboard row and for the same reason.
-                    Wrapped here rather than inside the badge components — they
-                    also render on other businesses' profiles, where this link
-                    would be wrong. */}
-                <Link
-                  to="/app/verify"
-                  aria-label="What the verification level means"
-                >
-                  <AppVerificationBadge
-                    verificationLevel={business.verificationLevel}
-                  />
-                </Link>
-                <Link to="/app/endorsements" aria-label="What the endorsement level means">
-                  <EndorsementBadge endorsementLevel={business.endorsementLevel} />
-                </Link>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">
-                  <Radio className="h-3 w-3" /> Live
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-6 grid gap-4 border-t border-border pt-6 sm:grid-cols-3">
-          <div>
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              SSM Record
-            </div>
-            <div className="mt-1 font-mono text-sm text-foreground">
-              Reg. {business.ssm}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Endorsements Received
-            </div>
-            <div className="mt-1 text-sm text-foreground">
-              {locked
-                ? "Unlocks after ABRI verification"
-                : `${business.endorsementCount} peers`}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Category
-            </div>
-            <div className="mt-1 text-sm text-foreground">
-              {business.category}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <ProfileCompletenessCard completeness={business.profileCompleteness} />
-
-      <Tabs defaultValue="overview" className="mt-8">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="endorsements">
-            Endorsements ({locked ? 0 : business.endorsementCount})
-          </TabsTrigger>
-          <TabsTrigger value="card">NFC Card</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="mt-6 space-y-6">
-          <YouSection account={account} onSaved={refreshAccount} />
-
-          <SectionCard
-            title="About your business"
-            subtitle="What your business does, on your profile and your card."
-            action={<AboutEditor business={business} onSaved={refreshAccount} />}
-          >
-            {business.description ? (
-              <p className="text-sm leading-relaxed text-foreground">{business.description}</p>
-            ) : (
-              <NotAdded>Not added. Tell members what your business does.</NotAdded>
-            )}
-          </SectionCard>
-
-          {/* Directly under About, above contact. It is the factual record of
-              what this business has actually done, and the only place the
-              owner can see which of their claimed services anybody has stood
-              behind. */}
-          <OwnPortfolio business={business} onChanged={refreshAccount} />
-
-          {/* The same panel a visitor reads, and the owner's copy of it. It
-              has been on the public profile since the timeline shipped; this
-              is the first surface that shows it to the business whose record
-              it is. Renders nothing for an unclaimed or event-less business,
-              so a new member sees no empty box. */}
-          <VerificationTimeline entries={business.verificationTimeline} />
-
-          {/* contactLocked false: this is the owner's own view, which is
-              never gated. The upsell below is what tells them the public
-              profile looks different. */}
-          <OwnContactCard business={business} onSaved={refreshAccount} />
-
-          <SectionCard
-            title="Services you offer"
-            subtitle="Members find you in the directory by these."
-            action={<ServicesEditor business={business} onSaved={refreshAccount} />}
-          >
-            {business.services.length ? (
-              <div className="flex flex-wrap gap-2">
-                {business.services.map((s) => (
-                  <span
-                    key={s}
-                    className="rounded-full border border-border bg-secondary px-3 py-1 text-sm text-secondary-foreground"
-                  >
-                    {s}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <NotAdded>Not added. Add what you offer so members can find you.</NotAdded>
-            )}
-          </SectionCard>
-        </TabsContent>
-
-        <TabsContent value="endorsements" className="mt-6 grid gap-4 md:grid-cols-2">
-          {/* The upgrade pitch lives here and nowhere else. The owner is
-              the only person who should be sold this, and this is the one
-              screen where they're looking at the exact text that visitors
-              can't see — so the gap is concrete rather than abstract. */}
-          {/* The owner's side of the same gate a visitor meets on the public
-              profile — and the one place in the app where selling the
-              upgrade is the right thing to do, since it's their own page
-              that's being held back. */}
-          {!locked && testimonialsHidden && (
-            <div className="md:col-span-2">
-              <LockedFeature
-                requiredMembershipTier="plus"
-                title="Your written endorsements aren't shown"
-                description={`Visitors can see that you have ${business.endorsementCount} ${
-                  business.endorsementCount === 1 ? "endorsement" : "endorsements"
-                } — but not what any of them say.`}
-              />
-            </div>
-          )}
-          {locked ? (
-            <div className="md:col-span-2">
-              <LockedFeature
-                title="Endorsements locked"
-                description="Endorsements you receive will appear here once your ABRI verification is complete."
-              />
-            </div>
-          ) : business.endorsementCount > 0 ? (
-            // onChanged was missing here, so "Endorse back" from this page
-            // submitted fine but left the UI showing pre-submit state.
-            business.endorsements.map((v) => (
-              <EndorsementListItem
-                key={v.id}
-                endorsement={v}
-                mode="received"
-                onChanged={refreshAccount}
-              />
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground md:col-span-2">
-              No endorsements yet.
-            </p>
-          )}
-        </TabsContent>
-
-        <TabsContent value="card" className="mt-6">
-          {locked ? (
-            <LockedFeature
-              title="NFC card locked"
-              description="Your physical trust token unlocks once your ABRI verification is complete."
-            />
-          ) : (
-            <div className="rounded-3xl border border-border bg-card p-6">
-              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Your NFC card
-              </div>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">
-                Physical trust token
-              </h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Verification status renders before contact details on every tap.
-              </p>
-
-              <div className="mt-6 grid gap-6 md:grid-cols-2">
-                <div className="relative aspect-[1.586/1] overflow-hidden rounded-2xl border border-foreground/10 bg-foreground p-6 text-background shadow-lg">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="text-[10px] font-medium uppercase tracking-widest opacity-60">
-                        ABRI · Verified
-                      </div>
-                      <div className="mt-6 text-xl font-semibold">
-                        {business.name}
-                      </div>
-                      <div className="text-xs opacity-70">
-                        {business.category}
-                      </div>
-                    </div>
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
-                      <AbriMark onLight className="h-5" />
-                    </div>
-                  </div>
-                  <div className="absolute right-6 bottom-5 left-6 flex items-end justify-between font-mono text-[10px] opacity-70">
-                    <span>SSM {business.ssm}</span>
-                    <span>TAP TO VERIFY</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col justify-center gap-4">
-                  <Stat label="Card taps this month" value="23" />
-                  <Stat label="Leads captured" value="8" />
-                  <Stat label="Status" value="Active · Founding batch" />
-                  <Button
-                    variant="outline"
-                    onClick={() => toast("Replacement request sent")}
-                  >
-                    Request replacement (RM50)
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
-    </div>
+    <SectionLayout
+      hero={<ProfileHero />}
+      tabs={[
+        { to: "/app/profile", end: true, label: "Business" },
+        { to: "/app/profile/you", label: "You & your card" },
+        { to: "/app/profile/past-work", label: pastWork ? `Past work (${pastWork})` : "Past work" },
+        { to: "/app/profile/viewers", label: "Who viewed you" },
+      ]}
+    />
   );
 }
 
-export { Profile };
+function ProfileOverview() {
+  const { business, refreshAccount } = useAuth();
+  const locked = business.verificationLevel === CLAIMED;
+  // The owner always sees their own testimonials (/auth/me is ungated);
+  // this is only about what VISITORS get on the public profile.
+  const testimonialsHidden =
+    !locked && business.endorsementCount > 0 && !membershipTierAllows(business.membershipTier, "testimonials");
+
+  return (
+    <PageFrame title="Business" description="Your business page: what other businesses see when they find you on ABRI.">
+      <div className="space-y-6">
+        <ProfileCompletenessCard completeness={business.profileCompleteness} />
+        {testimonialsHidden && (
+          <LockedFeature
+            requiredMembershipTier="plus"
+            title="Visitors can't read your endorsements"
+            description={`They can see you have ${business.endorsementCount} ${
+              business.endorsementCount === 1 ? "endorsement" : "endorsements"
+            }, but not what they say.`}
+          />
+        )}
+      <SectionCard
+        title="About your business"
+        subtitle="What your business does, on your profile and your card."
+        action={<AboutEditor business={business} onSaved={refreshAccount} />}
+      >
+        {business.description ? (
+          <p className="text-sm leading-relaxed text-foreground">{business.description}</p>
+        ) : (
+          <NotAdded>Not added. Tell members what your business does.</NotAdded>
+        )}
+      </SectionCard>
+
+
+      {/* The same panel a visitor reads, and the owner's copy of it. It
+          has been on the public profile since the timeline shipped; this
+          is the first surface that shows it to the business whose record
+          it is. Renders nothing for an unclaimed or event-less business,
+          so a new member sees no empty box. */}
+      <VerificationTimeline entries={business.verificationTimeline} />
+
+      {/* contactLocked false: this is the owner's own view, which is
+          never gated. The upsell below is what tells them the public
+          profile looks different. */}
+      <OwnContactCard business={business} onSaved={refreshAccount} />
+
+      <SectionCard
+        title="Services you offer"
+        subtitle="Members find you in the directory by these."
+        action={<ServicesEditor business={business} onSaved={refreshAccount} />}
+      >
+        {business.services.length ? (
+          <div className="flex flex-wrap gap-2">
+            {business.services.map((s) => (
+              <span
+                key={s}
+                className="rounded-full border border-border bg-secondary px-3 py-1 text-sm text-secondary-foreground"
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <NotAdded>Not added. Add what you offer so members can find you.</NotAdded>
+        )}
+      </SectionCard>
+      </div>
+    </PageFrame>
+  );
+}
+
+// The person, kept apart from the business: your name card (photo, name,
+// role) and the NFC card it's printed on. Login details live in Settings.
+function ProfileYou() {
+  const { account, refreshAccount } = useAuth();
+  return (
+    <PageFrame title="You & your card" description="You, the person behind the business. People see this first when they tap your card.">
+      <div className="space-y-10">
+        <YouSection account={account} onSaved={refreshAccount} />
+        <section>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">Your NFC card</h2>
+          <div className="mt-1">
+            <Card />
+          </div>
+        </section>
+        <p className="text-sm text-muted-foreground">
+          Email, password and sign-in are in{" "}
+          <Link to="/app/settings" className="font-medium text-foreground underline underline-offset-4">
+            Settings
+          </Link>
+          .
+        </p>
+      </div>
+    </PageFrame>
+  );
+}
+
+function ProfilePastWork() {
+  const { business, refreshAccount } = useAuth();
+  return (
+    <PageFrame
+      title="Past work"
+      description="Jobs you did with other businesses. Once they confirm, it shows on both profiles."
+    >
+      <OwnPortfolio business={business} onChanged={refreshAccount} />
+    </PageFrame>
+  );
+}
+
+export { ProfileYou, Profile, ProfileOverview, ProfilePastWork };

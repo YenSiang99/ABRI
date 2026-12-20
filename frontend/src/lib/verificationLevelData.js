@@ -21,41 +21,42 @@ function buildVerificationLevelData(account, business) {
       verificationLevel: VERIFICATION_LEVELS[1],
       blurb: "You claimed this business listing.",
       steps: [
-        { id: "email", label: "Confirm work email", done: Boolean(account?.emailVerified) },
-        { id: "phone", label: "Confirm phone number", done: Boolean(account?.phoneVerified) },
+        // No phone step: there is no SMS check yet, so it could never be
+        // ticked and sat unchecked on every member's page.
+        { id: "email", label: "Confirm your email", done: Boolean(account?.emailVerified) },
       ],
-      unlocks: "Basic profile page and directory listing.",
+      unlocks: "Your profile page and directory listing.",
     },
     {
       verificationLevel: VERIFICATION_LEVELS[2],
       blurb: ssmDone
         ? "Our team reviewed your documents and researched your business."
         : business.ssm
-          ? "Pending manual review by the ABRI team — usually within a couple of business days."
-          : "Send your registration number and documents, and the ABRI team checks your business by hand.",
+          ? "We're checking your business. This usually takes a couple of working days."
+          : "Send us your SSM number and documents, and our team checks your business.",
       steps: [
         { id: "ssm", label: "Documents reviewed", done: ssmDone },
         { id: "director", label: "Business checked by our team", done: ssmDone },
       ],
-      unlocks: "ABRI Verified badge · eligible to give and receive endorsements · NFC card unlocked.",
+      unlocks: "The ABRI Verified badge, endorsements and your NFC card.",
     },
     {
       verificationLevel: VERIFICATION_LEVELS[3],
-      blurb: "Optional identity verification (eKYC) — coming in a later stage.",
+      blurb: "Coming later: an ID check on the business owner.",
       steps: [
-        { id: "id", label: "Government ID upload", done: false },
-        { id: "selfie", label: "Liveness selfie check", done: false },
+        { id: "id", label: "ID check", done: false },
+        { id: "selfie", label: "Selfie match", done: false },
       ],
       unlocks: "Identity-Verified badge.",
     },
     {
       verificationLevel: VERIFICATION_LEVELS[4],
-      blurb: "Transaction history verified through the network — coming in a later stage.",
+      blurb: "Coming later: a record of work completed with other businesses on ABRI.",
       steps: [
-        { id: "tx1", label: "First closed transaction on-platform", done: false },
-        { id: "tx3", label: "3+ transactions across distinct counterparties", done: false },
+        { id: "tx1", label: "First completed project", done: false },
+        { id: "tx3", label: "Projects with 3 different businesses", done: false },
       ],
-      unlocks: "Transaction-Trusted badge · escrow-eligible.",
+      unlocks: "The Transaction-Trusted badge.",
     },
   ];
 }

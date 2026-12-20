@@ -190,12 +190,12 @@ assert.equal(r.status, 200, JSON.stringify(r.data));
 let events = await db.activityEvent.findMany({ where: { businessId: `${P}primary` } });
 assert.equal(events.length, 1, "exactly one event");
 assert.equal(events[0].type, "watched_business_verified");
-assert.equal(events[0].actorBusinessId, null, "no actor — an admin moved it");
+assert.equal(events[0].actorBusinessId, `${P}t1`, "the actor is the watched business, so the alert can name it");
 // Caught up, so the NEXT change is measured from here rather than from
 // whatever it was when the watch was set.
 let watchRow = await db.businessWatch.findFirst({ where: { watcherId: `${P}primary`, watchedId: `${P}t1` } });
 assert.equal(watchRow.lastSeenLevel, "L2", "lastSeenLevel advanced");
-ok("verify-ssm notified the watcher once, no actor, watch caught up");
+ok("verify-ssm notified the watcher once, naming the business, watch caught up");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n8. Losing a level reads as a warning, not as news");

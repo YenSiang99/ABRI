@@ -1,3 +1,4 @@
+import { notifyWatchersOfActivity } from "../lib/businessWatch.js";
 import { effectiveMembershipTier } from "../lib/membershipExpiry.js";
 import { Router } from "express";
 
@@ -334,6 +335,8 @@ router.post(
         actorBusinessId: business.id,
         type: "endorsement_published",
       });
+      // Anyone with notifications on for the receiver hears they were endorsed.
+      await notifyWatchersOfActivity(tx, business.id, "watched_business_endorsed");
       // The same event, told to the network rather than to the giver. Inside
       // the same transaction as the status change on purpose: a testimonial
       // that is live on a profile but absent from the feed, or the reverse,

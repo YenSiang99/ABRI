@@ -49,7 +49,7 @@ const AXES = {
     what: "How thoroughly we've checked this business is real.",
     movedBy: "We do, after a check.",
     buyable: "No — no membership tier moves it.",
-    to: "/app/verify",
+    to: "/app/settings/verification",
     cta: "Your verification progress",
     // Circular mark, per the visual grammar in components/app/AppSidebar.jsx.
     triggerShape: "rounded-full",
@@ -59,7 +59,7 @@ const AXES = {
     what: "How many verified peers have staked their own reputation on you.",
     movedBy: "Other businesses do.",
     buyable: "No — and you can't give it to yourself.",
-    to: "/app/endorsements",
+    to: "/app/network/endorsements",
     cta: "Your endorsements",
     // Pill.
     triggerShape: "rounded-full",
@@ -69,7 +69,7 @@ const AXES = {
     what: "What you pay for. It changes what you can do here.",
     movedBy: "You do — or it lapses.",
     buyable: "That's the point.",
-    to: "/app/plan",
+    to: "/app/settings/plan",
     cta: "See what each tier includes",
     // Squared mono chip — never the pill, never the circular mark.
     triggerShape: "rounded-sm",

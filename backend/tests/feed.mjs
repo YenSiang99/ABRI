@@ -154,6 +154,11 @@ console.log("\n8. Connections and follows never appear, in either scope");
 // so any follow this file did not create (a leftover from manual testing, or
 // from a previous run) would make a legitimately-correct row look like a leak.
 await db.follow.deleteMany({ where: { followerId: `${P}a3` } });
+// Same for a connection left by an earlier run: the Connections-scope check
+// below needs the request to start out pending.
+await db.connection.deleteMany({ where: { OR: [
+  { businessAId: `${P}a3`, businessBId: `${P}a2` }, { businessAId: `${P}a2`, businessBId: `${P}a3` },
+] } });
 await a3("/follows", { method: "POST", body: { businessId: `${P}a2` } });
 await a3("/connections", { method: "POST", body: { businessId: `${P}a2`, source: "directory" } });
 for (const scope of ["network", "following"]) {
@@ -166,6 +171,21 @@ assert.ok(followingRows.length > 0, "following a business with feed history must
 assert.ok(followingRows.every((e) => e.actor?.id === `${P}a2` || e.subject.id === `${P}a2`),
   "the Following scope only returns rows touching a followed business");
 ok("follows filter the feed and never fill it; connections appear nowhere");
+
+// The scope the app uses since Follow was folded into Connect. a3's request
+// to a2 above is still pending, so nothing yet; accepted, a2's rows appear.
+const pendingRows = await feed(a3, "connections");
+assert.ok(!pendingRows.some((e) => e.actor?.id === `${P}a2` || e.subject.id === `${P}a2`),
+  "a pending connection must not fill the Connections scope");
+const pendingId = (await a2("/connections")).data.connections.find((c) => c.counterparty?.id === `${P}a3`)?.id;
+assert.ok(pendingId, "a2 must see a3's request");
+const accepted = await a2(`/connections/${pendingId}/accept`, { method: "POST" });
+assert.ok(accepted.status < 300, `a2 accepts, got ${accepted.status}`);
+const connRows = await feed(a3, "connections");
+assert.ok(connRows.length > 0, "an accepted connection with feed history must return rows");
+assert.ok(connRows.every((e) => e.actor?.id === `${P}a2` || e.subject.id === `${P}a2`),
+  "the Connections scope only returns rows touching a connected business");
+ok("scope=connections shows news from accepted connections only");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n9. Cursor paging returns no duplicates and no gaps");

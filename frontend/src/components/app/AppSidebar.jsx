@@ -1,24 +1,19 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
-  Radio,
-  History,
   UserCircle,
-  Handshake,
   Search,
   LogOut,
   X,
   ShieldCheck,
-  CreditCard,
-  Receipt,
   Lock,
   ClipboardCheck,
   Flag,
   Inbox,
   Users,
-  Eye,
   Building2,
   UserCog,
+  Settings,
   Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,96 +24,31 @@ import { verificationLevelLabel } from "@/lib/trustLabels";
 import {
   membershipTierLabel,
   canUpgradeFromMembershipTier,
-  membershipTierAllows,
 } from "@/lib/membershipTiers";
 import { CLAIMED } from "@/lib/verificationLevels";
 import { AbriMark } from "@/components/layout/AbriMark";
 
-// THE NAV IS GROUPED BY QUESTION, not by feature area. Each group answers one:
+// SIX PAGES, NO GROUPS (Dec 2026). The menu used to be 13 rows in three
+// groups, several of them the same kind of thing (Connections, Following and
+// Endorsements) or settings visited once (Plan, Verification). Each row is
+// now one job a business owner comes to do:
 //
-//   (top)        what needs me, and what happened
-//   Find         who is out there
-//   My business  how do I look
+//   Home           what should I do today
+//   Inbox          what's waiting on me
+//   Opportunities  is there work to win
+//   Directory      who can I trust for this
+//   Network        who do I know, and who vouches for me
+//   Profile        how do others see me
 //
-// WHAT CHANGED (Sep 2026) and why. The previous shape was one "Workspace"
-// group of eight plus a "Trust" group of two, and it had three specific
-// faults:
-//
-//   FOUR INBOXES. "What needs me?" was four badges on four rows in two
-//     groups — unread on Dashboard, endorsement turns on Endorsements, work waiting to
-//     be confirmed, and connection requests two levels deep under Network.
-//     The badge
-//     doctrine below was right; the placement made a member assemble one
-//     answer from four places. /app/inbox now owns the three that are WORK,
-//     and carries their combined count.
-//
-//   MY BUSINESS WAS SPLIT. Profile sat in Workspace while Verification and
-//     the NFC card sat in Trust, and "Trust" was a weak name for the pair —
-//     endorsements, checks and viewers are all trust surfaces too. It read as the
-//     leftovers group.
-//
-//   PLAN WAS NOT IN THE NAV AT ALL. Every LockedFeature in the app ends in
-//     "See tiers →" pointing at /app/plan, and the only standing entry point
-//     was the tier chip at the foot of this sidebar. The upsells outnumbered
-//     the doors.
-//
-// NETWORK IS NO LONGER NESTED. Its children were requests, connections and
-// following; requests moved into the Inbox, and a two-item accordion costs a
-// click to reach rows that fit perfectly well at the top level. If a fourth
-// relationship type arrives (Groups was the one this nesting was paying
-// forward for), nest it again then — with four children the trade is worth
-// making, and it was not with two.
-const TOP_ITEMS = [
+// Settings (account, plan, verification, privacy) sits in the account area at
+// the foot of the sidebar. The old addresses redirect; see App.jsx.
+const MAIN_ITEMS = [
   { title: "Home", url: "/app", icon: LayoutDashboard },
-  // The one row whose badge counts work rather than news. See Inbox.jsx on
-  // why unread feed activity is deliberately not part of that number.
   { title: "Inbox", url: "/app/inbox", icon: Inbox },
-  // Kept as its own row even though the dashboard embeds the feed. /app/feed
-  // is a real page with more than the dashboard shows, and dropping the row
-  // would leave it reachable only by typing the URL.
-  { title: "Feed", url: "/app/feed", icon: Radio },
   { title: "Opportunities", url: "/app/opportunities", icon: Briefcase },
-];
-
-// Outward-facing: the three ways to find or check somebody else.
-const FIND_ITEMS = [
   { title: "Directory", url: "/app/directory", icon: Search },
-  // Sits with Directory because that is where checks are made — a record
-  // belongs beside the thing it records. No lockFeature: the page has a free
-  // half (the viewers count), and a padlock would shut it to exactly the
-  // member it has the most to offer.
-  { title: "Checks & viewers", url: "/app/checks", icon: History },
-];
-
-// Inward-facing: this member's own standing, in the order someone would set
-// it up — who I am, what backs me, who I know, what I have proved, what I pay.
-//
-// Two independent reasons an item can be shut, so two fields rather than one:
-// lockWhenPending is verification (level L1), lockFeature is the plan. The NFC
-// card is behind both, and the page itself decides which message to show when
-// they overlap.
-const BUSINESS_ITEMS = [
+  { title: "Network", url: "/app/network", icon: Users },
   { title: "Profile", url: "/app/profile", icon: UserCircle },
-  // The record of endorsements given and received. The ones WAITING on this member
-  // are in the Inbox; this page is where the finished relationship lives.
-  {
-    title: "Endorsements",
-    url: "/app/endorsements",
-    icon: Handshake,
-    lockWhenPending: true,
-  },
-  { title: "Connections", url: "/app/network/connections", icon: Users },
-  { title: "Following", url: "/app/network/following", icon: Eye },
-  { title: "Verification", url: "/app/verify", icon: ShieldCheck },
-  // The page every upsell in the product already points at.
-  { title: "Plan", url: "/app/plan", icon: Receipt },
-  {
-    title: "NFC Card",
-    url: "/app/card",
-    icon: CreditCard,
-    lockWhenPending: true,
-    lockFeature: "nfcCard",
-  },
 ];
 
 // The admin's two queues are siblings, and the sidebar is where that has to
@@ -206,7 +136,6 @@ function SidebarNav({
   business,
   claim,
   isAdmin,
-  locked,
   unreadCount,
   endorsementActionCount,
   portfolioCount,
@@ -220,7 +149,7 @@ function SidebarNav({
   // child that's actually open. (/app/network never renders as a row at all,
   // but it goes in the set anyway so the next reader doesn't have to work out
   // why one section parent is missing.)
-  const EXACT = new Set(["/app", "/app/admin", "/app/network"]);
+  const EXACT = new Set(["/app", "/app/admin"]);
   const isActive = (url) =>
     EXACT.has(url) ? pathname === url : pathname.startsWith(url);
 
@@ -273,108 +202,25 @@ function SidebarNav({
                 : "Unlocks once you claim your business"}
             </div>
             {/* Home and Directory are left out: both are already live above. */}
-            {[
-              { label: null, items: TOP_ITEMS.filter((i) => i.url !== "/app") },
-              { label: "Find", items: FIND_ITEMS.filter((i) => i.url !== "/app/directory") },
-              { label: "My business", items: BUSINESS_ITEMS },
-            ].map((group) => (
-              <div key={group.label ?? "top"}>
-                {group.label && (
-                  <div className="mt-5 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground opacity-50">
-                    {group.label}
-                  </div>
-                )}
-                <div className="mt-2 flex flex-col gap-1">
-                  {group.items.map((item) => (
-                    <NavRow
-                      key={item.title}
-                      item={item}
-                      onNavigate={onNavigate}
-                      dimmed
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
+            <div className="mt-2 flex flex-col gap-1">
+              {MAIN_ITEMS.filter((i) => i.url !== "/app" && i.url !== "/app/directory").map((item) => (
+                <NavRow key={item.title} item={item} onNavigate={onNavigate} dimmed />
+              ))}
+            </div>
           </>
         ) : (
           <>
-            {/* No group label. These two are the front door — a header above
-                them would name a category nobody arrived looking for. */}
             <div className="flex flex-col gap-1">
-              {TOP_ITEMS.map((item) => (
-                <NavRow
-                  key={item.title}
-                  item={item}
-                  active={isActive(item.url)}
-                  onNavigate={onNavigate}
-                >
-                  {/* Unread feed activity. NEWS, not work — it stays on Home
-                      rather than joining the Inbox count, because nothing is
-                      owed by a feed item and folding it in would make the
-                      Inbox number mean "things that happened". */}
-                  {item.url === "/app" && (
-                    <NavBadge count={unreadCount} label="unread" />
-                  )}
-                  {/* THE ONE WORK BADGE, and the reason this row exists. The
-                      counts that used to sit on Endorsements and Network ›
-                      Requests are summed here, because the Inbox is the page
-                      that can clear them all — which is exactly what
-                      the badge doctrine asks of whatever a count points at.
-
-                      endorsementActionCount is NOT suppressed while `locked`, unlike
-                      the old Endorsements badge: the Inbox is not a LockedFeature,
-                      so the work behind this number is genuinely openable. A
-                      Free member's endorsement requests are real and readable in
-                      full; only publishing one is priced, and the nag is the
-                      pitch. */}
+              {MAIN_ITEMS.map((item) => (
+                <NavRow key={item.title} item={item} active={isActive(item.url)} onNavigate={onNavigate}>
+                  {/* Unread network news: news, not work, so it stays on Home. */}
+                  {item.url === "/app" && <NavBadge count={unreadCount} label="unread" />}
+                  {/* The one work badge: everything the Inbox can clear. */}
                   {item.url === "/app/inbox" && (
-                    <NavBadge
-                      count={
-                        endorsementActionCount + incomingCount + portfolioCount
-                      }
-                      label="waiting on you"
-                    />
+                    <NavBadge count={endorsementActionCount + incomingCount + portfolioCount} label="waiting on you" />
                   )}
                 </NavRow>
               ))}
-            </div>
-
-            <div className="mt-5 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Find
-            </div>
-            <div className="mt-2 flex flex-col gap-1">
-              {FIND_ITEMS.map((item) => (
-                <NavRow
-                  key={item.title}
-                  item={item}
-                  active={isActive(item.url)}
-                  onNavigate={onNavigate}
-                />
-              ))}
-            </div>
-
-            <div className="mt-5 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              My business
-            </div>
-            <div className="mt-2 flex flex-col gap-1">
-              {BUSINESS_ITEMS.map((item) => {
-                const planLocked =
-                  item.lockFeature &&
-                  !membershipTierAllows(
-                    business?.membershipTier,
-                    item.lockFeature,
-                  );
-                return (
-                  <NavRow
-                    key={item.title}
-                    item={item}
-                    active={isActive(item.url)}
-                    onNavigate={onNavigate}
-                    locked={(item.lockWhenPending && locked) || planLocked}
-                  />
-                );
-              })}
             </div>
           </>
         )}
@@ -409,7 +255,7 @@ function SidebarNav({
                   {business.name}
                 </span>
                 <Link
-                  to="/app/verify"
+                  to="/app/settings/verification"
                   className="truncate text-xs text-muted-foreground hover:text-sidebar-foreground"
                 >
                   {verificationLevelLabel[business.verificationLevel] ??
@@ -442,7 +288,7 @@ function SidebarNav({
             {membershipTierLabel[business.membershipTier] && (
               <div className="mt-1 flex items-center gap-2 px-2 py-1.5">
                 <Link
-                  to="/app/plan"
+                  to="/app/settings/plan"
                   className="rounded-sm border border-border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] text-muted-foreground uppercase hover:text-sidebar-foreground"
                 >
                   {membershipTierLabel[business.membershipTier]}
@@ -456,7 +302,7 @@ function SidebarNav({
                     founding period lasts, so there is nothing to upgrade to. */}
                 {canUpgradeFromMembershipTier(business.membershipTier) && business.membershipTierGrant !== "founding" && (
                   <Link
-                    to="/app/plan"
+                    to="/app/settings/plan"
                     className="ml-auto text-xs font-medium text-muted-foreground hover:text-sidebar-foreground"
                   >
                     Upgrade
@@ -465,6 +311,21 @@ function SidebarNav({
               </div>
             )}
           </>
+        )}
+        {!isAdmin && business && (
+          <Link
+            to="/app/settings"
+            onClick={onNavigate}
+            className={cn(
+              "mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium",
+              pathname.startsWith("/app/settings")
+                ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <Settings className="h-4 w-4" />
+            Settings
+          </Link>
         )}
         <button
           type="button"

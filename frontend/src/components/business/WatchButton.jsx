@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, BellOff } from "lucide-react";
+import { Bell, BellRing } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
@@ -45,15 +45,14 @@ function WatchButton({
     try {
       if (watching) {
         await unwatchBusiness(business.id);
-        toast(`Stopped watching ${business.name}`);
+        toast(`Notifications off for ${business.name}`);
       } else {
         await watchBusiness(business.id);
         // Says what it will actually do, and that nobody is told — the same
         // honesty the follow toast carries. A member who thinks watching
         // notifies the business has been misled by the button.
-        toast.success(`Watching ${business.name}`, {
-          description:
-            "We'll tell you if their verification changes. They aren't notified.",
+        toast.success(`Notifications on for ${business.name}`, {
+          description: "You'll hear when they're endorsed, post something, or their verification changes. They aren't told.",
         });
       }
       await onChanged?.();
@@ -68,37 +67,26 @@ function WatchButton({
     }
   }
 
+  // A bell, like YouTube's: outlined when off, filled when on. The label
+  // only appears where there's room (iconOnly=false).
   const label = watching
-    ? `Stop watching ${business.name}`
-    : `Watch ${business.name}`;
+    ? `Notifications on for ${business.name}. Click to turn off.`
+    : `Get notified about ${business.name}: new endorsements, posts and verification changes`;
+  const Icon = watching ? BellRing : Bell;
 
   return (
     <>
       <Button
         size={iconOnly ? "icon" : size}
-        variant="outline"
+        variant={watching ? "secondary" : "outline"}
         disabled={busy}
         onClick={gate.guard(toggle)}
         title={label}
         aria-label={iconOnly ? label : undefined}
         aria-pressed={watching}
       >
-        {iconOnly ? (
-          watching ? (
-            <BellOff className="h-3.5 w-3.5" />
-          ) : (
-            <Bell className="h-3.5 w-3.5" />
-          )
-        ) : (
-          <>
-            {watching ? (
-              <BellOff className="mr-1.5 h-3.5 w-3.5" />
-            ) : (
-              <Bell className="mr-1.5 h-3.5 w-3.5" />
-            )}
-            {watching ? "Watching" : "Watch"}
-          </>
-        )}
+        <Icon className={`${iconOnly ? "" : "mr-1.5 "}h-3.5 w-3.5 ${watching ? "fill-current text-yellow-ink dark:text-yellow" : ""}`} />
+        {!iconOnly && (watching ? "Notifications on" : "Notify me")}
       </Button>
       <UpgradePrompt gate={gate} />
     </>

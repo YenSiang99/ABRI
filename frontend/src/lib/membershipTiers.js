@@ -105,7 +105,7 @@ const MEMBERSHIP_TIER_FEATURES = [
   },
   // ENFORCED, by `watchBusinesses`. Pro's second delivered row.
   {
-    label: "Watch a business for verification changes",
+    label: "Notifications for any business (the bell)",
     free: false,
     plus: false,
     pro: true,

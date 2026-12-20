@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, FileText, Lock, ShieldCheck, Upload, X } from "lucide-react";
+import { PageFrame } from "@/components/app/SectionLayout";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,15 +98,13 @@ function LevelRail({ levels, currentIndex }) {
                 />
               </div>
               <div className="mt-2 px-1 text-center">
+                {/* Names only, no L1-L4: the numbers meant nothing to members. */}
                 <div
                   className={cn(
-                    "text-xs font-semibold",
+                    "text-xs font-semibold leading-tight",
                     status === "locked" ? "text-muted-foreground" : "text-foreground",
                   )}
                 >
-                  {t.verificationLevel}
-                </div>
-                <div className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
                   {verificationLevelLabel[t.verificationLevel]}
                 </div>
               </div>
@@ -386,21 +385,11 @@ function Verify() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10">
-      <div>
-        <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Verification Center
-        </div>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-          Trust, built in layers
-        </h1>
-        <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-          Every level is a verifiable claim, not a self-assertion. Climb the ladder to unlock the next
-          surface of the network. No membership tier moves it, and neither do endorsements.
-        </p>
-      </div>
-
-      <div className="mt-8 rounded-3xl border border-border bg-card p-6 md:p-8">
+    <PageFrame
+      title="Verification"
+      description="How ABRI has checked your business, and what's next. Verification can't be bought."
+    >
+      <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Current level</div>
@@ -457,8 +446,6 @@ function Verify() {
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-semibold text-foreground">{t.verificationLevel}</span>
-                      <span className="text-sm text-muted-foreground">·</span>
                       <span className="text-lg font-semibold tracking-tight text-foreground">
                         {verificationLevelLabel[t.verificationLevel]}
                       </span>
@@ -494,7 +481,7 @@ function Verify() {
           );
         })}
       </div>
-    </div>
+    </PageFrame>
   );
 }
 

@@ -1,6 +1,7 @@
 import { prisma } from "../prisma.js";
 import { createActivityEvent } from "./activityEvents.js";
 import { orderedPair } from "./connections.js";
+import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
 
 // Confirmed work records. Read the PortfolioEntry model in schema.prisma first —
 // this file implements the rules that comment states.
@@ -19,6 +20,7 @@ const PORTFOLIO_BUSINESS_SELECT = {
   category: true,
   location: true,
   verificationLevel: true,
+  ...LOGO_SELECT,
 };
 
 const PORTFOLIO_INCLUDE = {
@@ -86,9 +88,9 @@ function serializePortfolioEntry(entry, viewerBusinessId = null) {
     occurredOn: entry.occurredOn,
     createdAt: entry.createdAt,
     confirmedAt: entry.confirmedAt,
-    counterparty: viewerBusinessId ? counterparty : null,
-    businessA: entry.businessA,
-    businessB: entry.businessB,
+    counterparty: viewerBusinessId ? withLogoUrl(counterparty) : null,
+    businessA: withLogoUrl(entry.businessA),
+    businessB: withLogoUrl(entry.businessB),
     proposedByYou: viewerBusinessId ? entry.proposedById === viewerBusinessId : null,
   };
 }

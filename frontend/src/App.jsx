@@ -16,20 +16,18 @@ import { Register } from "@/pages/auth/Register";
 import { VerifyClaimLink } from "@/pages/auth/VerifyClaimLink";
 import { AppLayout } from "@/pages/app/AppLayout";
 import { Dashboard } from "@/pages/app/Dashboard";
-import { Profile } from "@/pages/app/Profile";
+import { Profile, ProfileOverview, ProfilePastWork, ProfileYou } from "@/pages/app/Profile";
 import { Endorsements } from "@/pages/app/Endorsements";
-import { NetworkRequests } from "@/pages/app/network/NetworkRequests";
 import { NetworkConnections } from "@/pages/app/network/NetworkConnections";
-import { NetworkFollowing } from "@/pages/app/network/NetworkFollowing";
 import { AppDirectory } from "@/pages/app/AppDirectory";
-import { Feed } from "@/pages/app/feed/Feed";
 import { Opportunities } from "@/pages/app/opportunities/Opportunities";
 import { OpportunityDetail } from "@/pages/app/opportunities/OpportunityDetail";
-import { CheckHistory } from "@/pages/app/CheckHistory";
+import { CheckedHistory, ProfileViewers } from "@/pages/app/CheckHistory";
+import { Settings, AccountSettings, PrivacySettings } from "@/pages/app/Settings";
+import { NetworkSection, DirectorySection, Redirect, ChecksRedirect, AppNotFound } from "@/pages/app/Sections";
 import { Inbox } from "@/pages/app/Inbox";
 import { Verify } from "@/pages/app/Verify";
 import { Plan } from "@/pages/app/Plan";
-import { Card } from "@/pages/app/Card";
 import { AdminReview } from "@/pages/admin/AdminReview";
 import { AdminEndorsementReviews } from "@/pages/admin/AdminEndorsementReviews";
 import { AdminSsmReviews } from "@/pages/admin/AdminSsmReviews";
@@ -119,60 +117,56 @@ function App() {
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
             <Route path="inbox" element={<Inbox />} />
-            <Route path="profile" element={<Profile />} />
-            <Route path="endorsements" element={<Endorsements />} />
-            {/* Renamed from /app/vouches in Oct 2026; catches old bookmarks and emailed links. */}
-            <Route path="vouches" element={<Navigate to="/app/endorsements" replace />} />
-            {/* Network is a section, not a page — the sidebar expands to
-                its three children and there is no combined view. Bare
-                /app/network lands on Connections, which is what a member
-                means by "my network"; the redirect also keeps every old link
-                and bookmark working. */}
-            <Route path="network" element={<Navigate to="/app/network/connections" replace />} />
-            <Route path="network/requests" element={<NetworkRequests />} />
-            <Route path="network/connections" element={<NetworkConnections />} />
-            <Route path="network/following" element={<NetworkFollowing />} />
-            {/* The network's trust activity. No :id child and no public
-                counterpart — a logged-out firehose of who-endorsed-for-whom is
-                a scrape of the trust graph, which is the asset the product
-                sells. See backend/src/routes/feed.js. */}
-            <Route path="feed" element={<Feed />} />
+            {/* Dec 2026 reorganisation: the menu is Home, Inbox,
+                Opportunities, Directory, Network and Profile, with Settings
+                in the account area. Each section below is one page with tabs,
+                and every old address redirects to where its content went, so
+                bookmarks and emailed links keep working. */}
+            <Route path="profile" element={<Profile />}>
+              <Route index element={<ProfileOverview />} />
+              <Route path="past-work" element={<ProfilePastWork />} />
+              <Route path="viewers" element={<ProfileViewers />} />
+              <Route path="you" element={<ProfileYou />} />
+              <Route path="card" element={<Redirect to="/app/profile/you" />} />
+            </Route>
+            <Route path="network" element={<NetworkSection />}>
+              <Route index element={<Navigate to="/app/network/connections" replace />} />
+              <Route path="connections" element={<NetworkConnections />} />
+              <Route path="endorsements" element={<Endorsements />} />
+              <Route path="following" element={<Redirect to="/app/network/connections" />} />
+            </Route>
+            <Route path="directory" element={<DirectorySection />}>
+              <Route index element={<AppDirectory />} />
+              <Route path="checked" element={<CheckedHistory />} />
+            </Route>
+            <Route path="settings" element={<Settings />}>
+              <Route index element={<AccountSettings />} />
+              <Route path="plan" element={<Plan />} />
+              <Route path="verification" element={<Verify />} />
+              <Route path="privacy" element={<PrivacySettings />} />
+            </Route>
             <Route path="opportunities" element={<Opportunities />} />
             <Route path="opportunities/:id" element={<OpportunityDetail />} />
-            <Route path="directory" element={<AppDirectory />} />
-            {/* /app/check was the in-app twin of the public check-a-business
-                screen. It went when the directory learned to match
-                registration numbers and domains — two search boxes for one
-                member, with nothing to say which to use. Redirected rather
-                than dropped: the route was live, so it is in histories and
-                bookmarks, and an unknown /app/* path renders an empty shell
-                rather than a 404. Same treatment /app/levels got. */}
-            <Route path="check" element={<Navigate to="/app/directory" replace />} />
-            <Route path="checks" element={<CheckHistory />} />
             <Route path="business/:id" element={<BusinessProfile inApp />} />
-            <Route path="verify" element={<Verify />} />
-            <Route path="plan" element={<Plan />} />
-            {/* /app/levels was one page explaining all three axes at once.
-                It was split: verification kept this page, the endorsement ladder
-                moved onto /app/endorsements where you can act on it, and the tier
-                table became /app/plan. The "what does this mark mean" half of
-                its job went to components/badge/BadgeExplainer.jsx instead,
-                because that question gets asked in front of somebody else's
-                badge, where no page can reach it.
 
-                Verification gets the redirect because it is what the page was
-                originally FOR — /app/verify was its route until the other two
-                axes were bolted on. Deep links carrying #vouch or #membership
-                lose their hash here; every internal link was repointed, so
-                this only catches a member's own old bookmarks. */}
-            <Route path="levels" element={<Navigate to="/app/verify" replace />} />
-            <Route path="card" element={<Card />} />
+            {/* Old addresses. Query strings are kept (?tab=given etc.). */}
+            <Route path="network/requests" element={<Redirect to="/app/inbox" />} />
+            <Route path="endorsements" element={<Redirect to="/app/network/endorsements" keepQuery />} />
+            <Route path="vouches" element={<Redirect to="/app/network/endorsements" />} />
+            <Route path="feed" element={<Redirect to="/app" />} />
+            <Route path="check" element={<Redirect to="/app/directory" />} />
+            <Route path="checks" element={<ChecksRedirect />} />
+            <Route path="verify" element={<Redirect to="/app/settings/verification" />} />
+            <Route path="levels" element={<Redirect to="/app/settings/verification" />} />
+            <Route path="plan" element={<Redirect to="/app/settings/plan" />} />
+            <Route path="card" element={<Redirect to="/app/profile/you" />} />
             <Route path="admin" element={<AdminReview />} />
             <Route path="admin/endorsement-reviews" element={<AdminEndorsementReviews />} />
             <Route path="admin/vouch-reviews" element={<Navigate to="/app/admin/endorsement-reviews" replace />} />
             <Route path="admin/ssm-reviews" element={<AdminSsmReviews />} />
             <Route path="admin/businesses" element={<AdminBusinesses />} />
             <Route path="admin/users" element={<AdminUsers />} />
+            <Route path="*" element={<AppNotFound />} />
           </Route>
         </Route>
         <Route path="/admin" element={<Navigate to="/app/admin" replace />} />

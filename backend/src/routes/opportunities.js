@@ -1,3 +1,5 @@
+import { notifyWatchersOfActivity } from "../lib/businessWatch.js";
+import { LOGO_SELECT, withLogoUrl } from "../lib/logoUrl.js";
 import { Router } from "express";
 
 import { prisma } from "../prisma.js";
@@ -33,7 +35,7 @@ const UPDATE_MAX = 2000;
 // update notifies everyone on it.
 const MAX_PARTICIPANTS = 8;
 
-const BUSINESS_SELECT = { id: true, name: true, category: true, location: true, verificationLevel: true };
+const BUSINESS_SELECT = { id: true, name: true, category: true, location: true, verificationLevel: true, ...LOGO_SELECT };
 
 const router = Router();
 
@@ -80,7 +82,7 @@ async function loadOpportunity(id) {
 }
 
 function serializeReply(r) {
-  return { id: r.id, message: r.message, status: r.status, createdAt: r.createdAt, pickedAt: r.pickedAt, business: r.business };
+  return { id: r.id, message: r.message, status: r.status, createdAt: r.createdAt, pickedAt: r.pickedAt, business: withLogoUrl(r.business) };
 }
 
 // Everything the detail page needs, cut to what this viewer may see.
@@ -99,7 +101,7 @@ function serializeDetail(o, viewerBusinessId) {
     createdAt: o.createdAt,
     lastActivityAt: o.lastActivityAt,
     closedAt: o.closedAt,
-    postedBy: o.postedBy,
+    postedBy: withLogoUrl(o.postedBy),
     isPoster,
     replyCount: o.replies.length,
     myReply: mine ? serializeReply(mine) : null,
@@ -113,7 +115,7 @@ function serializeDetail(o, viewerBusinessId) {
       cancelledAt: project.cancelledAt,
       isParticipant,
       maxParticipants: MAX_PARTICIPANTS,
-      participants: project.participants.map((p) => ({ role: p.role, joinedAt: p.joinedAt, business: p.business })),
+      participants: project.participants.map((p) => ({ role: p.role, joinedAt: p.joinedAt, business: withLogoUrl(p.business) })),
       updates: isParticipant
         ? project.updates.map((u) => ({
             id: u.id,
@@ -188,7 +190,7 @@ router.get(
         status: o.status,
         createdAt: o.createdAt,
         lastActivityAt: o.lastActivityAt,
-        postedBy: o.postedBy,
+        postedBy: withLogoUrl(o.postedBy),
         isPoster: o.postedById === me,
         replyCount: o._count.replies,
         myReplyStatus: o.replies?.[0]?.status ?? null,
@@ -222,6 +224,7 @@ router.post(
     const created = await prisma.opportunity.create({
       data: { postedById: own.id, title, detail, category },
     });
+    await notifyWatchersOfActivity(prisma, own.id, "watched_business_posted", { opportunityId: created.id });
     res.status(201).json({ opportunity: serializeDetail(await loadOpportunity(created.id), own.id) });
   }),
 );

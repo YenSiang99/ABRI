@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Users } from "lucide-react";
+import { Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useConnections } from "@/context/ConnectionsContext";
 import { SOURCE_NFC_SCAN, SOURCE_DIRECTORY } from "@/lib/connectionSources";
 import { toast } from "@/lib/toast";
-import { NetworkBusinessCard, SourceBadge, Grid, Empty, PageHeader } from "./NetworkCard";
+import { NetworkBusinessCard, SourceBadge, Grid, Empty } from "./NetworkCard";
+import { PageFrame } from "@/components/app/SectionLayout";
+import { EmptyState } from "@/components/app/PageHeader";
 
 // Accepted connections only — mutual, both sides agreed. Requests live on
 // their own route now; this page is the finished relationships, which is what
@@ -75,23 +77,23 @@ function NetworkConnections() {
   const pending = status === "loading" || status === "idle";
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-10">
-      <PageHeader title="Connections">
-        Businesses you've both agreed to connect with — from a card tap, or a request one of you
-        accepted.
-      </PageHeader>
+    <PageFrame
+      title="Connections"
+      width="max-w-7xl"
+      description="Businesses you know or have worked with. Their news shows on your Home."
+    >
 
       {/* Points at the sibling route rather than duplicating the request
           cards here. The whole reason Requests moved out is that pending work
           and finished relationships are different jobs; a member sitting on
           this page still needs telling that the work exists. */}
       {!pending && incoming.length > 0 && (
-        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/50 px-4 py-3 text-sm text-foreground">
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/50 px-4 py-3 text-sm text-foreground">
           <span>
             {incoming.length} {incoming.length === 1 ? "request is" : "requests are"} waiting on
             you.
           </span>
-          <Button size="sm" variant="outline" render={<Link to="/app/network/requests" />} nativeButton={false}>
+          <Button size="sm" variant="outline" render={<Link to="/app/inbox" />} nativeButton={false}>
             Review
           </Button>
         </div>
@@ -99,7 +101,7 @@ function NetworkConnections() {
 
       {accepted.length > 0 && (
         <>
-          <div className="relative mt-6 max-w-md">
+          <div className="relative max-w-md">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
@@ -145,9 +147,17 @@ function NetworkConnections() {
       ) : status === "error" ? (
         <Empty>Couldn't load your network. Refresh to try again.</Empty>
       ) : accepted.length === 0 ? (
-        <Empty icon={Users}>
-          No connections yet — tap someone's ABRI card, or send a request from their profile.
-        </Empty>
+        <EmptyState
+          className="mt-0"
+          title="No connections yet"
+          action={
+            <Button size="sm" render={<Link to="/app/directory" />} nativeButton={false}>
+              Find businesses
+            </Button>
+          }
+        >
+          Connect with businesses you already work with. When you check a business later, you'll see which of them endorsed it.
+        </EmptyState>
       ) : (
         filtered.length === 0 && (
           <Empty>
@@ -155,7 +165,7 @@ function NetworkConnections() {
           </Empty>
         )
       )}
-    </div>
+    </PageFrame>
   );
 }
 

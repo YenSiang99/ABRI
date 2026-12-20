@@ -27,6 +27,7 @@ function fetchBusinessPage({
   verificationLevel,
   service,
   confirmedOnly,
+  membersOnly,
   page,
   limit,
 } = {}) {
@@ -48,6 +49,8 @@ function fetchBusinessPage({
   // see GET /businesses — so a caller that sets it is asking a different
   // question, not just applying a narrower filter.
   if (confirmedOnly) params.set("confirmedOnly", "true");
+  // Claimed or better: businesses with an owner who can accept a connection.
+  if (membersOnly) params.set("membersOnly", "true");
   if (page) params.set("page", String(page));
   if (limit) params.set("limit", String(limit));
   const qs = params.toString();

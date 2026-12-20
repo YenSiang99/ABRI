@@ -232,6 +232,11 @@ router.get(
       // Renaming this param means renaming lib/api/businesses.js in the
       // same commit.
       ...(verificationLevel ? { verificationLevel } : {}),
+      // membersOnly=true: claimed or better, i.e. a business with an owner who
+      // can accept a connection. Home's "Connect with businesses" uses it.
+      ...(!verificationLevel && req.query.membersOnly === "true"
+        ? { verificationLevel: { in: verificationLevelsAtOrAbove(CLAIMED) } }
+        : {}),
       // `has`, not `contains`: services is a String[] and this is an exact
       // whole-element match against a canonical value. Substring matching here
       // would let "Tax" match "Tax advisory" AND "Transfer pricing

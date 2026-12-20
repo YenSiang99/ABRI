@@ -10,7 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Link } from "react-router-dom";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
+import { BusinessLogo } from "@/components/business/BusinessLogo";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
 import { EndorsementTimeline } from "@/components/app/EndorsementTimeline";
 import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
@@ -93,6 +95,7 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
   const [endorsementBackOpen, setEndorsementBackOpen] = useState(false);
   const [endorsementAgainOpen, setEndorsementAgainOpen] = useState(false);
   const [flagOpen, setFlagOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   // Both remaining ways into a fresh endorsement from this screen: "Endorse back" on
   // one you received, "Endorse again" on one that was cancelled. Same gate as
   // the directory's Endorsement button and the Endorsements page's — a Free member can
@@ -124,59 +127,67 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
   // sides afterwards.
   const reciprocal = mode === "received" ? existingEndorsementTo(business, other.id) : null;
 
+  // The words come first and are the biggest thing on the card: they are what
+  // an endorsement IS. Who wrote it sits underneath, like a byline. The
+  // back-and-forth that produced it is folded behind "History", because on a
+  // settled endorsement it's a record, not something to read every visit.
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background">
+    <div className="flex flex-col rounded-2xl border border-border bg-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[15px] leading-relaxed text-foreground">&ldquo;{endorsement.testimonial}&rdquo;</p>
+        {statusLabel && (
+          <span className="shrink-0 rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            {statusLabel}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-4 flex items-center gap-3">
+        <BusinessLogo
+          business={other}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold text-foreground"
+        >
           {other.name.charAt(0)}
-        </div>
+        </BusinessLogo>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-foreground">{other.name}</span>
-            <AppVerificationBadge verificationLevel={other.verificationLevel} />
-            {statusLabel && (
-              <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                {statusLabel}
-              </span>
+            {other.id ? (
+              <Link to={`/app/business/${encodeURIComponent(other.id)}`} className="truncate text-sm font-semibold text-foreground hover:underline">
+                {mode === "given" ? `To ${other.name}` : other.name}
+              </Link>
+            ) : (
+              <span className="truncate text-sm font-semibold text-foreground">{other.name}</span>
             )}
+            <AppVerificationBadge verificationLevel={other.verificationLevel} />
           </div>
           <div className="text-xs text-muted-foreground">
-            {other.category} · {date ? new Date(date).toLocaleDateString() : ""}
+            {[other.category, date ? new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""]
+              .filter(Boolean)
+              .join(" · ")}
           </div>
         </div>
       </div>
 
-      <blockquote className="mt-4 border-l-2 border-accent pl-4 text-sm italic text-foreground">
-        "{endorsement.testimonial}"
-      </blockquote>
+      {showHistory && <EndorsementTimeline timeline={endorsement.timeline} />}
 
-      {/* Shown on settled endorsements too, not just closed ones. "Why didn't
-          this land?" is the obvious question on a decline, but "what did
-          they originally write, and what did I ask them to change?" is
-          just as reasonable to ask about one that succeeded — and both
-          parties get the same answer. */}
-      <EndorsementTimeline timeline={endorsement.timeline} />
-
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        {endorsement.timeline?.length > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => setShowHistory((v) => !v)}>
+            {showHistory ? "Hide history" : "History"}
+          </Button>
+        )}
         {mode === "received" && (
           <>
-            <Button size="sm" variant="secondary" onClick={() => toast.success(`Thanked ${other.name}`)}>
-              Thank
-            </Button>
             {/* Replaced by a line rather than shown disabled, per the note in
                 lib/endorsementRules.js — a dead button reads as a bug, whereas
                 "already endorsed" is the answer to the question the button
                 would have raised. */}
             {reciprocal ? (
-              <span className="self-center text-xs text-muted-foreground">
-                {reciprocal.status === "published"
-                  ? "You've endorsed them too"
-                  : reciprocal.status === "under_review"
-                    ? "Your endorsement of them is with an admin"
-                    : "Your endorsement of them is in progress"}
+              <span className="ml-auto text-xs text-muted-foreground">
+                {reciprocal.status === "published" ? "You endorsed them too" : "Your endorsement is in progress"}
               </span>
             ) : (
-              <Button size="sm" onClick={endorsementGate.guard(() => setEndorsementBackOpen(true))}>
+              <Button size="sm" className="ml-auto" onClick={endorsementGate.guard(() => setEndorsementBackOpen(true))}>
                 Endorse back
               </Button>
             )}
@@ -184,7 +195,7 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
         )}
         {closed && (
           <>
-            <Button size="sm" onClick={endorsementGate.guard(() => setEndorsementAgainOpen(true))}>
+            <Button size="sm" className="ml-auto" onClick={endorsementGate.guard(() => setEndorsementAgainOpen(true))}>
               Endorse again
             </Button>
             {/* Only for an actual cancellation — there's nobody to hold

@@ -1,6 +1,7 @@
 import { prisma } from "../prisma.js";
 import { createActivityEvent } from "./activityEvents.js";
 import { UNCLAIMED } from "./verificationLevels.js";
+import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
 
 // Everything about connections that has to behave identically outside an
 // HTTP request lives here rather than in routes/connections.js, because
@@ -44,6 +45,7 @@ const CONNECTION_BUSINESS_SELECT = {
   category: true,
   location: true,
   verificationLevel: true,
+  ...LOGO_SELECT,
 };
 
 // One include for every connection read. Lives next to serializeConnection
@@ -85,7 +87,7 @@ function serializeConnection(connection, viewerBusinessId) {
     // While pending this is the whole UI: true means "waiting on them, you
     // may withdraw", false means "waiting on you, you may accept or decline".
     requestedByYou: connection.requestedById === viewerBusinessId,
-    counterparty: counterparty ?? null,
+    counterparty: withLogoUrl(counterparty),
   };
 }
 

@@ -84,29 +84,21 @@ const ACTIVITY_MESSAGES = {
   ssm_rejected: () =>
     "We couldn't verify your business yet. Check your registration number and documents and submit them again.",
 
-  // ─── Watched businesses ──────────────────────────────────────────────────
+  // ─── Businesses you get notifications for ─────────────────────────────────
   //
-  // Pro. The point of a watch is that the member does NOT have to come back
-  // and look, so these fire the moment the level moves rather than lazily on
-  // read — see notifyWatchers in lib/businessWatch.js.
-  //
-  // Four messages rather than one, because the direction of travel changes
-  // what the reader should do. "They're verified now" invites you to proceed;
-  // "they're no longer verified" is the one that should stop you, and a single
-  // "their verification changed" would bury it. actorBusinessId is null on all
-  // four: an admin moved these, and staff never appear as an actor.
-  //
-  // The actor name is unused, so the business is named in the LINK rather than
-  // the sentence — this table has no subject id (see lib/activityLinks.js), so
-  // naming it here would mean a copy that can go stale.
-  watched_business_claimed: () =>
-    "A business you're watching has been claimed by its owner.",
-  watched_business_verified: () =>
-    "A business you're watching is now verified.",
-  watched_business_downgraded: () =>
-    "A business you're watching has lost a verification level. Worth a look before you deal with them.",
-  watched_business_unclaimed: () =>
-    "A business you're watching is unclaimed again — its owner's claim was revoked.",
+  // The bell on a business (Dec 2026: "like YouTube"). Since then the watched
+  // business is the event's actor, so each sentence can name it and the link
+  // goes to its profile. The four level messages differ because the direction
+  // matters: "they lost a level" should stop you, "they're verified" lets you
+  // proceed. The fallback name covers a business deleted since.
+  watched_business_claimed: (name) => `${name || "A business you get notifications for"} has been claimed by its owner.`,
+  watched_business_verified: (name) => `${name || "A business you get notifications for"} is now ABRI Verified.`,
+  watched_business_downgraded: (name) =>
+    `${name || "A business you get notifications for"} has lost a verification level. Worth a look before you deal with them.`,
+  watched_business_unclaimed: (name) =>
+    `${name || "A business you get notifications for"} is unclaimed again: its owner's claim was revoked.`,
+  watched_business_endorsed: (name) => `${name || "A business you get notifications for"} received a new endorsement.`,
+  watched_business_posted: (name) => `${name || "A business you get notifications for"} posted an opportunity.`,
 
   opportunity_reply: (actorName) => `${actorName} replied to your opportunity — they'd like to work with you.`,
   opportunity_picked: (actorName) => `${actorName} picked you for their opportunity. The project has started.`,

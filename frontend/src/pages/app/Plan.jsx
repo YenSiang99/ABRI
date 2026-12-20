@@ -1,3 +1,4 @@
+import { PageFrame } from "@/components/app/SectionLayout";
 import { Check, Minus } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -179,15 +180,13 @@ function Plan() {
   const currentTier = business.membershipTier;
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
+    <PageFrame
+      title="Your plan"
+      width="max-w-6xl"
+      description="What your membership includes. Your plan never changes your verification or endorsements."
+    >
       <div>
-        <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Your membership
-        </div>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-          {business.membershipTierGrant === "founding" ? "Your founding membership" : "What you're paying for"}
-        </h1>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">You're on</span>
           <span className="inline-flex rounded-sm border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
             {membershipTierLabel[currentTier]}
@@ -219,16 +218,16 @@ function Plan() {
         <span className="font-medium text-foreground">A membership tier is not a trust signal.</span>{" "}
         It says nothing about whether you're real, or whether anyone will stand behind you. That's
         why it's set in grey monospace and never as a badge — your{" "}
-        <Link to="/app/verify" className="font-medium text-foreground underline underline-offset-4">
+        <Link to="/app/settings/verification" className="font-medium text-foreground underline underline-offset-4">
           verification level
         </Link>{" "}
         and your{" "}
-        <Link to="/app/endorsements" className="font-medium text-foreground underline underline-offset-4">
+        <Link to="/app/network/endorsements" className="font-medium text-foreground underline underline-offset-4">
           endorsement level
         </Link>{" "}
         are earned, and neither is for sale.
       </p>
-    </div>
+    </PageFrame>
   );
 }
 

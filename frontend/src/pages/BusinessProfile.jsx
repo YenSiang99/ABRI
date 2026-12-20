@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { WatchButton } from "@/components/business/WatchButton";
+import { fetchWatches } from "@/lib/api/watches";
+import { useCallback, useEffect, useState } from "react";
 import {
   Link,
   useLocation,
@@ -9,7 +11,6 @@ import { ArrowLeft, Clock } from "lucide-react";
 import { isEndorsable, ENDORSABLE_VERIFICATION_LEVELS } from "@/lib/endorsementRules";
 import { fetchBusiness } from "@/lib/api/businesses";
 import { useConnections } from "@/context/ConnectionsContext";
-import { useFollows } from "@/context/FollowsContext";
 import { SOURCE_DIRECTORY } from "@/lib/connectionSources";
 import { Button } from "@/components/ui/button";
 import { ProfileCardHeader } from "@/components/business/ProfileCardHeader";
@@ -63,12 +64,15 @@ function EndorsementCard({ endorsement }) {
 // the Network tab) returns you there instead of always dropping back to
 // the directory — a bookmark or direct visit has no such state, so it
 // falls back to the directory in that case.
-function useBackLink(inApp) {
+function useBackLink(inApp, isOwn) {
   const location = useLocation();
-  return {
-    to: location.state?.from ?? (inApp ? "/app/directory" : "/directory"),
-    label: location.state?.label ?? "Back to directory",
-  };
+  if (location.state?.from) {
+    return { to: location.state.from, label: location.state.label ?? "Back" };
+  }
+  // Your own profile, reached without a "from" (a shared link, a refresh):
+  // back means your Profile page, not the directory.
+  if (inApp && isOwn) return { to: "/app/profile", label: "Back to your profile" };
+  return { to: inApp ? "/app/directory" : "/directory", label: "Back to directory" };
 }
 
 // `business` is for the card tap page (pages/CardTap.jsx), which shows this
@@ -81,16 +85,34 @@ function useBackLink(inApp) {
 function BusinessProfile({ inApp = false, business: preloaded = null, footer = null }) {
   const params = useParams();
   const id = preloaded?.id ?? params.id;
-  const backLink = useBackLink(inApp);
   const { business: actingBusiness } = useAuth();
+  const backLink = useBackLink(inApp, Boolean(actingBusiness && actingBusiness.id === id));
   const { connectionStateWith, connect, disconnect } = useConnections();
-  const { isFollowing, follow, unfollow } = useFollows();
   const [endorsementOpen, setEndorsementOpen] = useState(false);
   const [business, setBusiness] = useState(preloaded);
   const [error, setError] = useState(null);
   const [loadedId, setLoadedId] = useState(preloaded ? preloaded.id : null);
   const [connecting, setConnecting] = useState(false);
-  const [followBusy, setFollowBusy] = useState(false);
+  // Whether the bell is on for this business. Below Pro the list 402s, which
+  // correctly reads as "off": they can't have turned any on.
+  const [watching, setWatching] = useState(false);
+  const refreshWatching = useCallback(
+    () =>
+      fetchWatches()
+        .then((rows) => setWatching(rows.some((w) => w.business.id === id)))
+        .catch(() => setWatching(false)),
+    [id],
+  );
+  useEffect(() => {
+    if (!inApp || !id) return undefined;
+    let live = true;
+    fetchWatches()
+      .then((rows) => live && setWatching(rows.some((w) => w.business.id === id)))
+      .catch(() => live && setWatching(false));
+    return () => {
+      live = false;
+    };
+  }, [inApp, id]);
 
   useEffect(() => {
     if (preloaded) return undefined;
@@ -207,9 +229,9 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
     // "Connected" when the other side hasn't answered is the exact lie the
     // approval step was added to stop.
     if (wasIncoming || result.connection?.status === "accepted") {
-      toast.success(`You're connected with ${business.name}`);
+      toast.success(`You're connected with ${business.name}. Their news now shows on your Home.`);
     } else {
-      toast.success(`Request sent to ${business.name}`);
+      toast.success(`Request sent. You'll be connected once ${business.name} accepts.`);
     }
   }
 
@@ -220,27 +242,6 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
     setConnecting(false);
     if (result.ok) toast(`Withdrew your request to ${business.name}`);
     else toast.error(result.error);
-  }
-
-  async function handleFollowToggle() {
-    setFollowBusy(true);
-    const wasFollowing = isFollowing(business.id);
-    const result = wasFollowing
-      ? await unfollow(business.id)
-      : await follow(business);
-    setFollowBusy(false);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    // Says out loud that they aren't told. Following looks like a social
-    // action and isn't one; a member who assumes otherwise has been misled by
-    // the button.
-    toast(
-      wasFollowing
-        ? `Unfollowed ${business.name}`
-        : `Following ${business.name} — they aren't notified`,
-    );
   }
 
   if (status === "loading") {
@@ -278,7 +279,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
 
   const isUnclaimed = business.verificationLevel === UNCLAIMED;
 
-  // Connect / Follow / Endorse, shown in the header card beside the
+  // Connect / Endorse, shown in the header card beside the
   // verification badge.
   const actions = (
     <>
@@ -314,24 +315,11 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
             size="sm"
             onClick={handleConnect}
             disabled={connecting}
+            title="They get a request to accept. Once connected, their news shows on your Home."
           >
             {connecting ? "Sending…" : "Connect"}
           </Button>
         ))}
-      {/* Always offered alongside Connect, never instead of it, and
-          never gated by plan. Following is the thing a member can
-          always do about a business they aren't going to connect
-          with — no approval, nobody told. */}
-      {canRelate && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={handleFollowToggle}
-          disabled={followBusy}
-        >
-          {isFollowing(business.id) ? "Following" : "Follow"}
-        </Button>
-      )}
       {canEndorse && (
         <Button
           size="sm"
@@ -340,6 +328,11 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
         >
           Endorse
         </Button>
+      )}
+      {/* The bell. Works on unclaimed listings too: "tell me when the
+          owner claims this" is half the reason it exists. */}
+      {inApp && actingBusiness && business && actingBusiness.id !== business.id && (
+        <WatchButton business={business} watching={watching} onChanged={refreshWatching} iconOnly />
       )}
     </>
   );
@@ -372,7 +365,17 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
       </Link>
 
       <ProfileCardHeader business={business} actions={actions}>
-        {isUnclaimed && <ClaimStrip business={business} />}
+        {/* A member who already runs a business isn't going to claim this
+            one; tell them what they CAN do instead. */}
+        {isUnclaimed &&
+          (inApp && actingBusiness ? (
+            <p className="mt-6 rounded-xl border border-border bg-secondary/50 p-4 text-sm text-muted-foreground">
+              This business hasn&rsquo;t joined ABRI yet, so you can&rsquo;t connect or endorse. Tap the bell to hear
+              when its owner claims it.
+            </p>
+          ) : (
+            <ClaimStrip business={business} />
+          ))}
         {sections}
       </ProfileCardHeader>
 
