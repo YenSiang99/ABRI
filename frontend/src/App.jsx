@@ -33,6 +33,7 @@ import { AdminEndorsementReviews } from "@/pages/admin/AdminEndorsementReviews";
 import { AdminSsmReviews } from "@/pages/admin/AdminSsmReviews";
 import { AdminBusinesses } from "@/pages/admin/AdminBusinesses";
 import { AdminUsers } from "@/pages/admin/AdminUsers";
+import AdminEmailTemplates from "@/pages/admin/AdminEmailTemplates";
 import { About } from "@/pages/legal/About";
 import { Contact } from "@/pages/legal/Contact";
 import { Faq } from "@/pages/legal/Faq";
@@ -166,6 +167,7 @@ function App() {
             <Route path="admin/ssm-reviews" element={<AdminSsmReviews />} />
             <Route path="admin/businesses" element={<AdminBusinesses />} />
             <Route path="admin/users" element={<AdminUsers />} />
+            <Route path="admin/email-templates" element={<AdminEmailTemplates />} />
             <Route path="*" element={<AppNotFound />} />
           </Route>
         </Route>

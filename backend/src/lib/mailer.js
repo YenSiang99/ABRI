@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 
 import { prisma } from "../prisma.js";
+import { getTemplate, renderTemplate } from "../templates/emails/index.js";
 
 // Outgoing email goes through plain SMTP, so no mail company is built into
 // the code: Google Workspace, Zoho, Amazon SES or anything else that offers
@@ -131,4 +132,26 @@ function devOnlyToken(token) {
   return showLinks ? token : undefined;
 }
 
-export { sendMail, sendVerificationEmail, devOnlyToken, recordMailEvent };
+/**
+ * Send email using template
+ * Looks up template by ID and renders it with variables and returns HTML
+ */
+function sendTemplatedEmail({ to, templateId, variables = {} }) {
+  const template = getTemplate(templateId);
+  if (!template) {
+    console.error(`[mailer] template "${templateId}" not found`);
+    return Promise.reject(new Error(`Template ${templateId} not found`));
+  }
+
+  const { subject, html, text } = renderTemplate(template, variables);
+
+  return sendMail({
+    to,
+    subject,
+    html,
+    text,
+  });
+}
+
+export { sendMail, sendVerificationEmail, devOnlyToken, recordMailEvent, sendTemplatedEmail };
+

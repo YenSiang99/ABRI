@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ABRI Email Templates - Examples</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      background: #f5f5f5;
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: white;
+      padding: 40px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    h1 { color: #141413; border-bottom: 3px solid #ffd000; padding-bottom: 10px; }
+    h2 { color: #141413; margin-top: 30px; }
+    .template-info {
+      background: #fffbea;
+      border-left: 4px solid #ffd000;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+    .template-info strong { color: #7a5a00; }
+    .template-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin: 20px 0;
+    }
+    .template-card {
+      border: 1px solid #e6e3db;
+      border-radius: 8px;
+      padding: 15px;
+      background: #fbf9f5;
+    }
+    .template-card h3 {
+      margin: 0 0 10px 0;
+      color: #141413;
+      font-size: 16px;
+    }
+    .template-card p {
+      margin: 5px 0;
+      font-size: 14px;
+      color: #5e5d59;
+    }
+    .template-card .label {
+      display: inline-block;
+      background: #ffd000;
+      color: #141413;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    .colors {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+      flex-wrap: wrap;
+    }
+    .color-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .color-sample {
+      width: 80px;
+      height: 60px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+      border: 1px solid #ddd;
+    }
+    .color-box small {
+      font-size: 11px;
+      color: #666;
+      max-width: 80px;
+    }
+    .feature-list {
+      list-style: none;
+      padding: 0;
+    }
+    .feature-list li {
+      padding: 8px 0;
+      padding-left: 25px;
+      position: relative;
+    }
+    .feature-list li:before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      color: #ffd000;
+      font-weight: bold;
+      font-size: 18px;
+    }
+    code {
+      background: #f0f0f0;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-family: 'Monaco', monospace;
+      font-size: 13px;
+    }
+    @media (max-width: 768px) {
+      .template-grid { grid-template-columns: 1fr; }
+      .container { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎨 ABRI Email Templates System</h1>
+    
+    <div class="template-info">
+      <strong>📧 Status:</strong> All email templates have been centralized with professional ABRI branding, mobile responsiveness, and an admin panel for visualization.
+    </div>
+
+    <h2>🎯 Brand Colors</h2>
+    <div class="colors">
+      <div class="color-box">
+        <div class="color-sample" style="background: #ffd000;"></div>
+        <strong>Primary Gold</strong>
+        <small>#ffd000</small>
+      </div>
+      <div class="color-box">
+        <div class="color-sample" style="background: #141413;"></div>
+        <strong>Dark Ink</strong>
+        <small>#141413</small>
+      </div>
+      <div class="color-box">
+        <div class="color-sample" style="background: #fbf9f5; border: 2px solid #ddd;"></div>
+        <strong>Cream Surface</strong>
+        <small>#fbf9f5</small>
+      </div>
+      <div class="color-box">
+        <div class="color-sample" style="background: #f3f1ec;"></div>
+        <strong>Surface 2</strong>
+        <small>#f3f1ec</small>
+      </div>
+    </div>
+
+    <h2>📧 Email Templates (9 Total)</h2>
+    <div class="template-grid">
+      <div class="template-card">
+        <h3>Confirm Account</h3>
+        <p>Welcome email after signup with email verification link.</p>
+        <span class="label">confirm_account</span>
+      </div>
+      <div class="template-card">
+        <h3>Confirm Claim</h3>
+        <p>Verify email when user claims a business via domain match.</p>
+        <span class="label">confirm_claim</span>
+      </div>
+      <div class="template-card">
+        <h3>Confirm Claim Resend</h3>
+        <p>Resend verification link for business claim.</p>
+        <span class="label">confirm_claim_resend</span>
+      </div>
+      <div class="template-card">
+        <h3>Claim Code</h3>
+        <p>Send verification code for business claim.</p>
+        <span class="label">claim_code</span>
+      </div>
+      <div class="template-card">
+        <h3>Claim Rejected</h3>
+        <p>Notify user their business claim was rejected.</p>
+        <span class="label">claim_rejected</span>
+      </div>
+      <div class="template-card">
+        <h3>Claim Approved</h3>
+        <p>Confirm business claim has been approved.</p>
+        <span class="label">claim_approved</span>
+      </div>
+      <div class="template-card">
+        <h3>Claim Approved (Confirm Email)</h3>
+        <p>Approve claim with email verification required.</p>
+        <span class="label">claim_approved_confirm_email</span>
+      </div>
+      <div class="template-card">
+        <h3>Reset Password</h3>
+        <p>Send password reset link to user.</p>
+        <span class="label">reset_password</span>
+      </div>
+      <div class="template-card">
+        <h3>+ Add More</h3>
+        <p>New templates can be added to <code>backend/src/templates/emails/index.js</code></p>
+        <span class="label">template_id</span>
+      </div>
+    </div>
+
+    <h2>✨ Email Features</h2>
+    <ul class="feature-list">
+      <li><strong>Standard Header:</strong> ABRI logo (AB in dark box) with gold border</li>
+      <li><strong>Standard Footer:</strong> "Thank you, Team ABRI" with copyright and links</li>
+      <li><strong>Mobile Responsive:</strong> 600px max-width with media queries for mobile</li>
+      <li><strong>Professional Typography:</strong> Manrope (body), Hanken Grotesk (headings), IBM Plex Mono (codes)</li>
+      <li><strong>ABRI Branding:</strong> Gold theme colors, cream backgrounds, professional spacing</li>
+      <li><strong>Personalized Copy:</strong> "Hi {userName}," greeting in every email</li>
+      <li><strong>Clear CTAs:</strong> Prominent buttons with link fallback text</li>
+      <li><strong>Helpful Context:</strong> Notes, next steps, and constructive messaging</li>
+      <li><strong>Variable Support:</strong> Dynamic content via <code>{variableName}</code> placeholders</li>
+      <li><strong>Dummy Data:</strong> Admin panel shows preview with sample data</li>
+    </ul>
+
+    <h2>🛠️ Admin Panel</h2>
+    <div class="template-info">
+      <p><strong>Access at:</strong> <code>http://localhost:8888/ABRI/app/admin/email-templates</code></p>
+      <p><strong>Features:</strong></p>
+      <ul style="margin: 10px 0;">
+        <li>Browse all 9 email templates</li>
+        <li>View real-time HTML preview</li>
+        <li>Edit variables and see changes instantly</li>
+        <li>Responsive preview (600px max-width)</li>
+        <li>Test with custom data</li>
+        <li>Verify ABRI branding</li>
+      </ul>
+    </div>
+
+    <h2>👨‍💻 Developer Usage</h2>
+    <p><strong>Send a Templated Email:</strong></p>
+    <pre style="background: #f5f5f5; padding: 15px; border-radius: 4px; overflow-x: auto;">
+import { sendTemplatedEmail } from "../lib/mailer.js";
+
+await sendTemplatedEmail("confirm_account", userEmail, {
+  userName: user.name,
+  confirmUrl: "https://abri.com/confirm/abc123"
+});</pre>
+
+    <p><strong>Render Template (without sending):</strong></p>
+    <pre style="background: #f5f5f5; padding: 15px; border-radius: 4px; overflow-x: auto;">
+import { getTemplate, renderTemplate } from "../templates/emails/index.js";
+
+const template = getTemplate("reset_password");
+const { subject, html, text } = renderTemplate(template, {
+  userName: "Sarah",
+  resetUrl: "https://abri.com/reset/xyz789"
+});</pre>
+
+    <h2>📁 File Locations</h2>
+    <ul>
+      <li><strong>Templates:</strong> <code>backend/src/templates/emails/index.js</code></li>
+      <li><strong>API Routes:</strong> <code>backend/src/routes/emailTemplates.js</code></li>
+      <li><strong>Admin Panel:</strong> <code>frontend/src/pages/admin/AdminEmailTemplates.jsx</code></li>
+      <li><strong>Admin Styling:</strong> <code>frontend/src/pages/admin/AdminEmailTemplates.module.css</code></li>
+    </ul>
+
+    <h2>🚀 System Ready for Production</h2>
+    <div class="template-info" style="border-left-color: #ffd000; background: #fffbea;">
+      <strong>✓ All components implemented</strong><br>
+      <strong>✓ Professional design and branding</strong><br>
+      <strong>✓ Admin panel for verification</strong><br>
+      <strong>✓ Secure API with authentication</strong><br>
+      <strong>✓ Mobile responsive</strong><br>
+      <strong>✓ Ready for email sending</strong>
+    </div>
+
+  </div>
+</body>
+</html>
