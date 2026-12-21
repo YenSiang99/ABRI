@@ -40,7 +40,7 @@ import { linkClass } from "@/lib/contactDisplay";
 import { membershipTierAllows } from "@/lib/membershipTiers";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { AtSign, Clock, FileText, Globe, ImagePlus, ListChecks, Mail, Phone, Plus } from "lucide-react";
+import { AtSign, Clock, FileText, Globe, ImagePlus, ListChecks, Mail, Phone } from "lucide-react";
 import { fetchServiceCatalogue } from "@/lib/api/serviceCatalogue";
 import { CLAIMED } from "@/lib/verificationLevels";
 import { SectionLayout, PageFrame } from "@/components/app/SectionLayout";
@@ -414,30 +414,35 @@ function OwnPortfolio({ business, onChanged }) {
         <div className="mt-6 border-t border-border pt-4">
           <div className="flex items-center gap-1.5 text-xs font-medium tracking-wider text-muted-foreground uppercase">
             <Gem className="h-3.5 w-3.5" />
-            All services, backed and verified by real businesses
+            Your services
           </div>
+          {/* Every service is a normal tag: it's on your profile either way.
+              A yellow tag with a tick means a business you worked with has
+              confirmed it. Only you see this list. */}
           <ul className="mt-3 flex flex-wrap gap-2">
-            {claimed.map((sv) => {
-              const backed = confirmedServices.has(sv);
-              return (
-                <li
-                  key={sv}
-                  className={
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] " +
-                    (backed
-                      ? "border-border text-foreground"
-                      : "border-dashed border-border text-muted-foreground")
-                  }
-                >
-                  {backed && <Check className="h-3.5 w-3.5" />}
-                  {sv}
-                </li>
-              );
-            })}
+            {[...claimed]
+              .sort((x, y) => Number(confirmedServices.has(y)) - Number(confirmedServices.has(x)))
+              .map((sv) => {
+                const backed = confirmedServices.has(sv);
+                return (
+                  <li
+                    key={sv}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px]",
+                      backed ? "bg-yellow font-medium text-yellow-ink" : "bg-secondary text-foreground",
+                    )}
+                  >
+                    {backed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                    {sv}
+                  </li>
+                );
+              })}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Ticked ones have at least one confirmed entry behind them. The
-            rest are still just claims — only you see this.
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-yellow text-yellow-ink">
+              <Check className="h-2.5 w-2.5" strokeWidth={3} />
+            </span>
+            Confirmed by a business you worked with. Log past work to get yours confirmed.
           </p>
         </div>
       )}
@@ -1207,10 +1212,27 @@ function ProfileCompletenessCard({ completeness }) {
         />
       </div>
 
+      {/* A checklist the way Google's setup lists work: every item shows;
+          done ones get a filled green tick, to-dos an empty circle and an
+          Add button. Seeing what's already done makes the gap feel small. */}
       <ul className="mt-5 divide-y divide-border overflow-hidden rounded-xl border border-border">
-        {missing.map((item, i) => {
-          const step = STEPS[item.key] ?? { icon: Plus, editor: null };
-          const Icon = step.icon;
+        {[
+          ...missing.map((item) => ({ ...item, isDone: false })),
+          ...(completeness.done ?? []).map((item) => ({ ...item, isDone: true })),
+        ].map((item, i) => {
+          const step = STEPS[item.key] ?? { editor: null };
+          const label = step.label ?? item.label;
+          if (item.isDone) {
+            return (
+              <li key={item.key} className="flex items-center gap-3 px-4 py-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500">
+                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{label}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">Done</span>
+              </li>
+            );
+          }
           return (
             <li key={item.key}>
               <button
@@ -1218,10 +1240,8 @@ function ProfileCompletenessCard({ completeness }) {
                 onClick={() => runStep(item.key)}
                 className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground group-hover:border-foreground/40 group-hover:text-foreground">
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm text-foreground">{step.label ?? item.label}</span>
+                <span className="h-6 w-6 shrink-0 rounded-full border-2 border-muted-foreground/50 group-hover:border-foreground" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span>
                 <span
                   className={cn(
                     "shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium",

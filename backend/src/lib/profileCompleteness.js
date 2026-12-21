@@ -115,6 +115,9 @@ function ownerCompleteness(business) {
       .filter((i) => !i.done)
       .sort((a, b) => b.points - a.points)
       .map(({ key, label }) => ({ key, label })),
+    // What's already filled in, so the checklist can show progress (ticked
+    // rows) and not only gaps. Still no points.
+    done: items.filter((i) => i.done).map(({ key, label }) => ({ key, label })),
   };
 }
 

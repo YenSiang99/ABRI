@@ -112,12 +112,18 @@ ok("removing it shows initials and marks the row so the fetch script won't refil
 // Profile completeness: the owner sees a percentage and what's missing,
 // never the weights behind it.
 const without = removed.data.business.profileCompleteness;
-assert.deepEqual(Object.keys(without).sort(), ["missing", "percent"]);
-assert.ok(without.missing.every((m) => Object.keys(m).sort().join() === "key,label"), "no points reach the client");
+assert.deepEqual(Object.keys(without).sort(), ["done", "missing", "percent"]);
+assert.ok(
+  [...without.missing, ...without.done].every((m) => Object.keys(m).sort().join() === "key,label"),
+  "no points reach the client",
+);
+assert.ok(!without.done.some((d) => without.missing.some((m) => m.key === d.key)),
+  "done and missing never overlap");
 assert.equal(without.missing[0].key, "logo", "the biggest gap comes first");
 const withLogo = (await call("/businesses/me/logo", { method: "POST", cookie, raw: png(128, 128) })).data.business.profileCompleteness;
 assert.ok(withLogo.percent > without.percent);
 assert.ok(!withLogo.missing.some((m) => m.key === "logo"));
+assert.ok(withLogo.done.some((d) => d.key === "logo"), "and it moves to done");
 const described = await call("/businesses/me", { method: "PATCH", cookie, body: { description: "We draft and review commercial contracts for SMEs." } });
 assert.ok(described.data.business.profileCompleteness.percent > withLogo.percent);
 assert.ok(!JSON.stringify((await call(`/businesses/${id}`)).data).includes("profileCompleteness"), "the checklist is the owner's, not public");

@@ -1,6 +1,16 @@
+import { parseDetail } from "./postFormat";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, Lock } from "lucide-react";
+import { ArrowLeft, Check, Lock, XCircle } from "lucide-react";
+import { MoreMenu } from "@/components/ui/more-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +29,43 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "./shared";
 import { timeAgo } from "./format";
+
+// The post's text. Guided posts (see postFormat.js) get their parts laid out;
+// older free-text posts show as written.
+function PostBody({ detail }) {
+  const post = parseDetail(detail);
+  if (!post) {
+    return <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-foreground">{detail}</p>;
+  }
+  return (
+    <div className="mt-6 space-y-5">
+      <div>
+        <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">What they need</div>
+        <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-foreground">{post.need}</p>
+      </div>
+      {(post.budget || post.timing) && (
+        <div className="flex flex-wrap gap-2">
+          {post.budget && (
+            <span className="rounded-full border border-border bg-secondary px-3 py-1 text-sm text-foreground">
+              Budget: {post.budget}
+            </span>
+          )}
+          {post.timing && (
+            <span className="rounded-full border border-border bg-secondary px-3 py-1 text-sm text-foreground">
+              When: {post.timing}
+            </span>
+          )}
+        </div>
+      )}
+      {post.about && (
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">About them</div>
+          <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-foreground">{post.about}</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Section({ title, description, children, className }) {
   return (
@@ -315,6 +362,7 @@ function OpportunityDetail() {
   const [loaded, setLoaded] = useState({ id: null, opportunity: null, error: null });
   const setOpportunity = (next) => setLoaded({ id, opportunity: next, error: null });
   const [busy, run] = useAction(setOpportunity);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -359,6 +407,7 @@ function OpportunityDetail() {
 
   const o = opportunity;
   const live = ["open", "in_progress"].includes(o.status);
+  const ownerCanClose = o.isPoster && live;
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
@@ -372,12 +421,27 @@ function OpportunityDetail() {
           </span>
         )}
         <span className="text-xs text-muted-foreground">Posted {timeAgo(o.createdAt)}</span>
+        {/* Rare, final actions live behind "⋯", not on the page. */}
+        {ownerCanClose && (
+          <MoreMenu
+            className="ml-auto"
+            label="Options for this post"
+            items={[
+              {
+                label: o.project ? "Cancel project" : "Close opportunity",
+                icon: XCircle,
+                destructive: true,
+                onClick: () => setConfirmClose(true),
+              },
+            ]}
+          />
+        )}
       </div>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground md:text-4xl">{o.title}</h1>
       <div className="mt-4">
         <BusinessLine business={o.postedBy} suffix={o.isPoster ? "You posted this" : null} />
       </div>
-      <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-foreground">{o.detail}</p>
+      <PostBody detail={o.detail} />
       {!o.isPoster && (
         <p className="mt-4 text-sm text-muted-foreground">
           {o.replyCount} {o.replyCount === 1 ? "reply" : "replies"} so far
@@ -393,29 +457,34 @@ function OpportunityDetail() {
         )}
         <ProjectSection opportunity={o} busy={busy} run={run} />
 
-        {o.isPoster && live && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border p-4">
-            <p className="text-sm text-muted-foreground">
+      </div>
+      <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{o.project ? "Cancel this project?" : "Close this opportunity?"}</DialogTitle>
+            <DialogDescription>
               {o.project
-                ? "Closing cancels the project and tells everyone on it."
-                : "No longer need this? Closing stops new replies."}
-            </p>
+                ? "The project ends and everyone on it is told. This can't be undone."
+                : "It stops taking replies and leaves the open list. This can't be undone."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmClose(false)}>
+              Keep it open
+            </Button>
             <Button
-              variant="outline"
-              size="sm"
+              variant="destructive"
               disabled={busy === "close"}
-              onClick={() => {
-                const question = o.project
-                  ? "Cancel the project and close this opportunity? Everyone on the project will be told."
-                  : "Close this opportunity? It stops taking replies.";
-                if (window.confirm(question)) run("close", () => closeOpportunity(o.id), "Opportunity closed");
+              onClick={async () => {
+                setConfirmClose(false);
+                await run("close", () => closeOpportunity(o.id), o.project ? "Project cancelled" : "Opportunity closed");
               }}
             >
               {o.project ? "Cancel project" : "Close opportunity"}
             </Button>
-          </div>
-        )}
-      </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
