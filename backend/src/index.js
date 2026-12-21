@@ -18,6 +18,7 @@ import { askRouter } from "./routes/ask.js";
 import { webhookRouter } from "./routes/webhooks.js";
 import { cardRouter } from "./routes/cards.js";
 import { seoRouter } from "./routes/seo.js";
+import emailTemplatesRouter from "./routes/emailTemplates.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { startMembershipSweep } from "./lib/membershipExpiry.js";
 
@@ -48,6 +49,7 @@ app.use("/watches", watchRouter);
 app.use("/portfolio", portfolioRouter);
 app.use("/ask", askRouter);
 app.use("/seo", seoRouter);
+app.use("/admin", emailTemplatesRouter);
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });

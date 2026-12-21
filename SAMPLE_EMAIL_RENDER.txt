@@ -1,0 +1,224 @@
+================================================================================
+SAMPLE EMAIL RENDER
+================================================================================
+
+Template: CONFIRM_ACCOUNT
+Email ID: confirm_account
+
+Variables Provided:
+  - userName: "Sarah"
+  - confirmUrl: "https://abri.com/confirm/abc123def456"
+
+================================================================================
+EMAIL OUTPUT
+================================================================================
+
+SUBJECT: Welcome to ABRI – Confirm your account
+
+FROM: Team ABRI
+TO: sarah@example.com
+
+================================================================================
+
+HTML BODY (What recipient sees in email client):
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.6;
+      color: #141413;
+      background-color: #fbf9f5;
+      margin: 0;
+      padding: 0;
+    }
+    .email-container {
+      max-width: 600px;
+      margin: 0 auto;
+      background-color: #ffffff;
+    }
+    .content-wrapper {
+      padding: 32px 20px;
+      background-color: #ffffff;
+    }
+    @media (max-width: 600px) {
+      .content-wrapper {
+        padding: 24px 16px;
+      }
+      table {
+        width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body style="background-color: #fbf9f5; margin: 0; padding: 0;">
+  <div class="email-container">
+
+    <!-- HEADER -->
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-bottom: 3px solid #ffd000;">
+      <tr>
+        <td style="padding: 24px 20px; max-width: 600px; margin: 0 auto;">
+          <table width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding-bottom: 20px;">
+                <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect width="32" height="32" rx="6" fill="#141413"/>
+                  <text x="50%" y="50%" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffd000" text-anchor="middle" dy=".3em">AB</text>
+                </svg>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <!-- CONTENT -->
+    <div class="content-wrapper">
+      <p style="margin: 0 0 24px 0; font-family: 'Manrope', Arial, sans-serif; font-size: 16px; line-height: 1.6; color: #5e5d59;">
+        Hi Sarah,
+      </p>
+
+      <div style="padding: 0;">
+        <h1 style="margin: 0 0 20px 0; font-family: 'Hanken Grotesk', 'Manrope', Arial, sans-serif; font-size: 28px; font-weight: 700; line-height: 1.2; color: #141413;">
+          Welcome to ABRI
+        </h1>
+        <p style="margin: 0 0 24px 0; font-family: 'Manrope', Arial, sans-serif; font-size: 16px; line-height: 1.6; color: #5e5d59;">
+          We're excited to have you join our community. To get started, please confirm your email address by clicking the button below.
+        </p>
+      </div>
+
+      <div style="margin: 32px 0; text-align: center;">
+        <a href="https://abri.com/confirm/abc123def456" style="display: inline-block; padding: 14px 32px; background-color: #ffd000; color: #141413; text-decoration: none; font-weight: 600; border-radius: 8px; font-family: 'Manrope', Arial, sans-serif; font-size: 16px; transition: background-color 0.2s;">
+          Confirm Email
+        </a>
+        <p style="margin: 12px 0 0 0; font-family: 'Manrope', Arial, sans-serif; font-size: 14px; color: #8b877e;">
+          or copy this link: <code style="background-color: #fffbea; padding: 2px 6px; border-radius: 4px; color: #7a5a00; font-family: 'IBM Plex Mono', monospace;">https://abri.com/confirm/abc123def456</code>
+        </p>
+      </div>
+
+      <div style="margin: 24px 0; padding: 16px; background-color: #eceae5; border-radius: 8px; border-left: 4px solid #8b877e;">
+        <p style="margin: 0; font-family: 'Manrope', Arial, sans-serif; font-size: 14px; line-height: 1.6; color: #5e5d59;">
+          This link will expire in 24 hours. If you didn't create this account, you can safely ignore this email.
+        </p>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f1ec; border-top: 1px solid #e6e3db;">
+      <tr>
+        <td style="padding: 32px 20px; max-width: 600px; margin: 0 auto; text-align: center;">
+          <p style="margin: 0 0 16px 0; font-family: 'Manrope', Arial, sans-serif; font-size: 14px; line-height: 1.6; color: #5e5d59;">
+            <strong>Thank you,</strong><br>
+            Team ABRI
+          </p>
+          <p style="margin: 0 0 12px 0; font-family: 'Manrope', Arial, sans-serif; font-size: 12px; line-height: 1.6; color: #8b877e;">
+            © 2026 ABRI. All rights reserved.
+          </p>
+          <p style="margin: 0; font-family: 'Manrope', Arial, sans-serif; font-size: 12px; line-height: 1.6; color: #8b877e;">
+            <a href="#" style="color: #7a5a00; text-decoration: none;">Contact Support</a> • 
+            <a href="#" style="color: #7a5a00; text-decoration: none;">Privacy Policy</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+
+  </div>
+</body>
+</html>
+
+================================================================================
+VISUAL LAYOUT
+================================================================================
+
+┌─────────────────────────────────────────┐
+│                                         │
+│         [AB] ABRI Logo                  │  ← Dark box with gold "AB"
+│                                         │
+└─────────────────────────────────────────┘ ← 3px Gold Border
+┌─────────────────────────────────────────┐
+│                                         │
+│  Hi Sarah,                              │
+│                                         │
+│  Welcome to ABRI                        │  ← Hanken Grotesk, 28px, Bold
+│                                         │
+│  We're excited to have you join our     │  ← Manrope, 16px
+│  community. To get started, please      │
+│  confirm your email address by clicking │
+│  the button below.                      │
+│                                         │
+│  ┌─────────────────────────────────┐   │
+│  │  🔘 Confirm Email               │   │  ← Gold Button
+│  └─────────────────────────────────┘   │
+│                                         │
+│  or copy this link: [url]               │  ← Link fallback
+│                                         │
+│  ┌─────────────────────────────────┐   │
+│  │ This link will expire in 24      │   │  ← Info Box
+│  │ hours. If you didn't create this │   │
+│  │ account, you can safely ignore   │   │
+│  │ this email.                      │   │
+│  └─────────────────────────────────┘   │
+│                                         │
+└─────────────────────────────────────────┘
+┌─────────────────────────────────────────┐
+│                                         │
+│  Thank you,                             │
+│  Team ABRI                              │
+│                                         │
+│  © 2026 ABRI. All rights reserved.      │
+│                                         │
+│  Contact Support • Privacy Policy       │
+│                                         │
+└─────────────────────────────────────────┘ ← Cream Background
+
+
+================================================================================
+COLOR REFERENCE
+================================================================================
+
+Primary Gold:        #ffd000
+Dark Ink:            #141413
+Cream Surface:       #fbf9f5
+Surface 2:           #f3f1ec
+Grey 100:            #eceae5
+Grey 200:            #e6e3db
+Grey 500:            #8b877e
+Grey 600:            #5e5d59
+Gold Text:           #7a5a00
+Gold Wash:           #fffbea
+
+================================================================================
+RESPONSIVE FEATURES
+================================================================================
+
+Desktop (> 600px):
+✓ Max width: 600px
+✓ Padding: 32px 20px
+✓ Optimal readability on monitors
+
+Mobile (< 600px):
+✓ Max width: 100%
+✓ Padding: 24px 16px (reduced)
+✓ Responsive text sizing
+✓ Touch-friendly button sizes
+✓ Table widths responsive
+
+================================================================================
+TYPOGRAPHY
+================================================================================
+
+Heading Font:   Hanken Grotesk (28px, 700 bold)
+Body Font:      Manrope (16px, 400 regular)
+Monospace:      IBM Plex Mono (codes and links)
+Fallbacks:      Arial, system fonts
+
+Font stack ensures compatibility across all email clients
+(Gmail, Outlook, Apple Mail, etc.)
+
+================================================================================
+END SAMPLE
+================================================================================
