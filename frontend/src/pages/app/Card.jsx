@@ -91,6 +91,7 @@ function CardLink() {
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Link
           to={path}
+          state={{ from: "/app/profile/you", label: "Back to your profile" }}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground underline underline-offset-4"
         >
           See what a tap shows <ArrowUpRight className="h-4 w-4" />

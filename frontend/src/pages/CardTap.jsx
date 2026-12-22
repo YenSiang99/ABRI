@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Radio, Users } from "lucide-react";
+import { ArrowRight, Check, Radio, Users } from "lucide-react";
 
 import { fetchBusiness } from "@/lib/api/businesses";
 import { cardContactUrl, resolveCard } from "@/lib/api/cards";
@@ -8,19 +8,9 @@ import { useConnections } from "@/context/ConnectionsContext";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { NameCard } from "@/components/business/NameCard";
+import { BackLink } from "@/components/routing/BackLink";
 import { UNCLAIMED } from "@/lib/verificationLevels";
 
-function BackLink() {
-  return (
-    <Link
-      to="/directory"
-      className="inline-flex items-center gap-1.5 text-sm font-bold text-grey-600 hover:text-ink dark:text-muted-foreground dark:hover:text-foreground"
-    >
-      <ArrowLeft className="size-4" />
-      Back to directory
-    </Link>
-  );
-}
 
 // A tap opens a NAME card: the person whose card it is as the headline, their
 // business as the company line, Save contact and quick actions, then a short
@@ -70,6 +60,7 @@ function CardTap() {
   // server, after the token resolves.
   const { token } = useParams();
   const location = useLocation();
+  const hasHistory = (window.history.state?.idx ?? 0) > 0;
   const { isAuthenticated, business: myBusiness, loading: authLoading } = useAuth();
   const { isConnected, connect } = useConnections();
   // Holds the token this page has already fired a POST for, so a re-render
@@ -148,7 +139,7 @@ function CardTap() {
   if (status !== "ready" || !business) {
     return (
       <div className="mx-auto max-w-[640px] px-6 py-16">
-        <BackLink />
+        <BackLink fallback={{ to: "/directory", label: "Back to directory" }} />
         <div className="mt-6 rounded-lg border border-grey-200 bg-white p-8 text-center dark:border-border dark:bg-card">
           <p className="text-sm text-grey-600 dark:text-muted-foreground">
             {status === "loading"
@@ -165,6 +156,15 @@ function CardTap() {
   const services = business.services ?? [];
   return (
     <div className="mx-auto max-w-[480px] px-4 pt-6 pb-48 sm:px-6 sm:pt-10">
+      {/* Only when there's somewhere to go back to: someone who tapped a
+          physical card landed here cold and has no "back". Your own card
+          always has one, your profile. */}
+      {(hasHistory || isSelf || location.state?.from) && (
+        <BackLink
+          fallback={{ to: "/app/profile/you", label: "Back to your profile" }}
+          className="mb-4"
+        />
+      )}
       <NameCard
         business={business}
         person={card?.person ?? null}

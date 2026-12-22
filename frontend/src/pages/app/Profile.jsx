@@ -1,5 +1,5 @@
 import { Card } from "@/pages/app/Card";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
   Pencil,
@@ -1264,6 +1264,7 @@ function ProfileCompletenessCard({ completeness }) {
 // confirmed (Past work), who looked (Who viewed you) and the NFC card.
 function ProfileHero() {
   const { account, business, refreshAccount } = useAuth();
+  const { pathname } = useLocation();
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1297,7 +1298,7 @@ function ProfileHero() {
           render={
             <Link
               to={`/app/business/${encodeURIComponent(business.id)}`}
-              state={{ from: "/app/profile", label: "Back to your profile" }}
+              state={{ from: pathname, label: "Back to your profile" }}
             />
           }
           nativeButton={false}

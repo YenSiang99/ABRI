@@ -1,12 +1,9 @@
 import { WatchButton } from "@/components/business/WatchButton";
 import { fetchWatches } from "@/lib/api/watches";
 import { useCallback, useEffect, useState } from "react";
-import {
-  Link,
-  useLocation,
-  useParams,
-} from "react-router-dom";
-import { ArrowLeft, Clock } from "lucide-react";
+import { useParams } from "react-router-dom";
+import { BackLink } from "@/components/routing/BackLink";
+import { Clock } from "lucide-react";
 
 import { isEndorsable, ENDORSABLE_VERIFICATION_LEVELS } from "@/lib/endorsementRules";
 import { fetchBusiness } from "@/lib/api/businesses";
@@ -60,17 +57,10 @@ function EndorsementCard({ endorsement }) {
   );
 }
 
-// Arriving via a Link that set state={{ from, label }} (the NFC tap page,
-// the Network tab) returns you there instead of always dropping back to
-// the directory — a bookmark or direct visit has no such state, so it
-// falls back to the directory in that case.
-function useBackLink(inApp, isOwn) {
-  const location = useLocation();
-  if (location.state?.from) {
-    return { to: location.state.from, label: location.state.label ?? "Back" };
-  }
-  // Your own profile, reached without a "from" (a shared link, a refresh):
-  // back means your Profile page, not the directory.
+// Where "Back" goes when the profile was opened cold (a shared link, a
+// refresh): your own profile for your own business, else the directory.
+// Arriving from anywhere in ABRI goes back there instead (BackLink).
+function backFallback(inApp, isOwn) {
   if (inApp && isOwn) return { to: "/app/profile", label: "Back to your profile" };
   return { to: inApp ? "/app/directory" : "/directory", label: "Back to directory" };
 }
@@ -86,7 +76,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
   const params = useParams();
   const id = preloaded?.id ?? params.id;
   const { business: actingBusiness } = useAuth();
-  const backLink = useBackLink(inApp, Boolean(actingBusiness && actingBusiness.id === id));
+  const backFallbackLink = backFallback(inApp, Boolean(actingBusiness && actingBusiness.id === id));
   const { connectionStateWith, connect, disconnect } = useConnections();
   const [endorsementOpen, setEndorsementOpen] = useState(false);
   const [business, setBusiness] = useState(preloaded);
@@ -265,13 +255,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
               ? "We couldn't find that business."
               : "Something went wrong loading this business. Please try again."}
           </p>
-          <Link
-            to={backLink.to}
-            className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-ink hover:underline dark:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
-            {backLink.label}
-          </Link>
+          <BackLink fallback={backFallbackLink} className="mt-4" />
         </div>
       </>
     );
@@ -356,13 +340,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
     <>
       {profileSeo}
       <div className={`mx-auto max-w-5xl px-6 py-10 ${footer ? "pb-44 sm:pb-36" : ""}`}>
-      <Link
-        to={backLink.to}
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-grey-600 hover:text-ink dark:text-muted-foreground dark:hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" />
-        {backLink.label}
-      </Link>
+      <BackLink fallback={backFallbackLink} />
 
       <ProfileCardHeader business={business} actions={actions}>
         {/* A member who already runs a business isn't going to claim this
