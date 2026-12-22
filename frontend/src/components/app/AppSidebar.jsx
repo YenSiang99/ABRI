@@ -15,6 +15,8 @@ import {
   UserCog,
   Settings,
   Briefcase,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -83,8 +85,16 @@ const ADMIN_ITEMS = [
 
 // Counts capped at 9+ so a member who's been away for a month doesn't get a
 // three-digit pill wide enough to push the nav label out of the row.
-function NavBadge({ count, label }) {
+function NavBadge({ count, label, dot = false }) {
   if (!count) return null;
+  if (dot) {
+    return (
+      <span
+        aria-label={`${count} ${label}`}
+        className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-sidebar"
+      />
+    );
+  }
   return (
     <span
       aria-label={`${count} ${label}`}
@@ -105,16 +115,18 @@ function NavRow({
   locked = false,
   dimmed = false,
   depth = 0,
+  collapsed = false,
   children,
 }) {
   return (
     <Link
       to={dimmed ? "/app" : item.url}
       onClick={onNavigate}
-      title={dimmed ? "Claim your business to unlock" : undefined}
+      title={dimmed ? "Claim your business to unlock" : collapsed ? item.title : undefined}
+      aria-label={collapsed ? item.title : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors",
-        depth === 0 ? "px-2.5" : "py-1.5 pr-2.5 pl-8 text-[13px]",
+        "relative flex items-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors",
+        collapsed ? "justify-center px-0" : depth === 0 ? "px-2.5" : "py-1.5 pr-2.5 pl-8 text-[13px]",
         dimmed
           ? "text-sidebar-foreground/70 opacity-50 hover:opacity-70"
           : active
@@ -123,8 +135,8 @@ function NavRow({
       )}
     >
       <item.icon className={depth === 0 ? "h-4 w-4" : "h-3.5 w-3.5"} />
-      <span className="flex-1">{item.title}</span>
-      {locked && <Lock className="h-3.5 w-3.5 text-muted-foreground" />}
+      {!collapsed && <span className="flex-1">{item.title}</span>}
+      {locked && !collapsed && <Lock className="h-3.5 w-3.5 text-muted-foreground" />}
       {children}
     </Link>
   );
@@ -141,6 +153,8 @@ function SidebarNav({
   portfolioCount,
   incomingCount,
   onSignOut,
+  collapsed = false,
+  onToggleCollapsed,
 }) {
   // Prefix match, except for the urls that are prefixes of their own
   // children — /app is under everything, /app/admin is under
@@ -157,16 +171,19 @@ function SidebarNav({
     <>
       <Link
         to="/"
-        className="flex items-center gap-2 px-4 py-4"
+        className={cn("flex items-center gap-2 py-4", collapsed ? "justify-center px-0" : "px-4")}
         onClick={onNavigate}
+        aria-label={collapsed ? "ABRI" : undefined}
       >
         <AbriMark className="h-7 shrink-0" />
-        <span className="text-base font-semibold tracking-tight text-foreground">
-          ABRI
-        </span>
+        {!collapsed && (
+          <span className="text-base font-semibold tracking-tight text-foreground">
+            ABRI
+          </span>
+        )}
       </Link>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+      <nav className={cn("min-h-0 flex-1 overflow-y-auto py-2", collapsed ? "px-2" : "px-3")}>
         {isAdmin ? (
           <>
             <div className="px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -179,6 +196,7 @@ function SidebarNav({
                   item={item}
                   active={isActive(item.url)}
                   onNavigate={onNavigate}
+                  collapsed={collapsed}
                 />
               ))}
             </div>
@@ -192,11 +210,12 @@ function SidebarNav({
                   item={item}
                   active={isActive(item.url)}
                   onNavigate={onNavigate}
+                  collapsed={collapsed}
                 />
               ))}
             </div>
 
-            <div className="mt-5 px-2 text-xs text-muted-foreground">
+            <div className={cn("mt-5 px-2 text-xs text-muted-foreground", collapsed && "sr-only")}>
               {claim?.status === "pending"
                 ? "Unlocks when your claim is approved"
                 : "Unlocks once you claim your business"}
@@ -204,7 +223,7 @@ function SidebarNav({
             {/* Home and Directory are left out: both are already live above. */}
             <div className="mt-2 flex flex-col gap-1">
               {MAIN_ITEMS.filter((i) => i.url !== "/app" && i.url !== "/app/directory").map((item) => (
-                <NavRow key={item.title} item={item} onNavigate={onNavigate} dimmed />
+                <NavRow key={item.title} item={item} onNavigate={onNavigate} dimmed collapsed={collapsed} />
               ))}
             </div>
           </>
@@ -212,12 +231,22 @@ function SidebarNav({
           <>
             <div className="flex flex-col gap-1">
               {MAIN_ITEMS.map((item) => (
-                <NavRow key={item.title} item={item} active={isActive(item.url)} onNavigate={onNavigate}>
+                <NavRow
+                  key={item.title}
+                  item={item}
+                  active={isActive(item.url)}
+                  onNavigate={onNavigate}
+                  collapsed={collapsed}
+                >
                   {/* Unread network news: news, not work, so it stays on Home. */}
-                  {item.url === "/app" && <NavBadge count={unreadCount} label="unread" />}
+                  {item.url === "/app" && <NavBadge count={unreadCount} label="unread" dot={collapsed} />}
                   {/* The one work badge: everything the Inbox can clear. */}
                   {item.url === "/app/inbox" && (
-                    <NavBadge count={endorsementActionCount + incomingCount + portfolioCount} label="waiting on you" />
+                    <NavBadge
+                      count={endorsementActionCount + incomingCount + portfolioCount}
+                      label="waiting on you"
+                      dot={collapsed}
+                    />
                   )}
                 </NavRow>
               ))}
@@ -226,8 +255,19 @@ function SidebarNav({
         )}
       </nav>
 
-      <div className="border-t border-sidebar-border p-3">
-        {!isAdmin && !business && (
+      <div className={cn("border-t border-sidebar-border", collapsed ? "p-2" : "p-3")}>
+        {collapsed && !isAdmin && business && (
+          <Link
+            to="/app/profile"
+            onClick={onNavigate}
+            title={business.name}
+            aria-label={business.name}
+            className="mx-auto mb-1 flex h-8 w-8 items-center justify-center rounded-md bg-accent text-sm font-semibold text-accent-foreground"
+          >
+            {business.name.charAt(0)}
+          </Link>
+        )}
+        {!collapsed && !isAdmin && !business && (
           <div className="flex min-w-0 flex-col rounded-lg px-2 py-2 text-left">
             <span className="truncate text-sm font-medium text-sidebar-foreground">
               {claim?.business?.name ?? "No business yet"}
@@ -244,7 +284,7 @@ function SidebarNav({
             </Link>
           </div>
         )}
-        {!isAdmin && business && (
+        {!collapsed && !isAdmin && business && (
           <>
             <div className="flex items-center gap-2 rounded-lg px-2 py-2">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-semibold text-accent-foreground">
@@ -316,31 +356,54 @@ function SidebarNav({
           <Link
             to="/app/settings"
             onClick={onNavigate}
+            title={collapsed ? "Settings" : undefined}
+            aria-label={collapsed ? "Settings" : undefined}
             className={cn(
-              "mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium",
+              "mt-1 flex w-full items-center gap-2 rounded-lg py-2 text-left text-sm font-medium",
+              collapsed ? "justify-center" : "px-2.5",
               pathname.startsWith("/app/settings")
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"
                 : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
             )}
           >
             <Settings className="h-4 w-4" />
-            Settings
+            {!collapsed && "Settings"}
           </Link>
         )}
         <button
           type="button"
           onClick={onSignOut}
-          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          title={collapsed ? "Sign out" : undefined}
+          aria-label={collapsed ? "Sign out" : undefined}
+          className={cn(
+            "mt-1 flex w-full items-center gap-2 rounded-lg py-2 text-left text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            collapsed ? "justify-center" : "px-2.5",
+          )}
         >
           <LogOut className="h-4 w-4" />
-          Sign out
+          {!collapsed && "Sign out"}
         </button>
+        {onToggleCollapsed && (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            title={collapsed ? "Expand menu" : "Collapse menu"}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            className={cn(
+              "mt-1 flex w-full items-center gap-2 rounded-lg py-2 text-left text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              collapsed ? "justify-center" : "px-2.5",
+            )}
+          >
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            {!collapsed && "Collapse"}
+          </button>
+        )}
       </div>
     </>
   );
 }
 
-function AppSidebar({ mobileOpen, onCloseMobile }) {
+function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false, onToggleCollapsed }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { business, claim, isAdmin, logout } = useAuth();
@@ -372,8 +435,15 @@ function AppSidebar({ mobileOpen, onCloseMobile }) {
 
   return (
     <>
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar">
+      <aside
+        className={cn(
+          "hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar",
+          collapsed ? "lg:w-16" : "lg:w-64",
+        )}
+      >
         <SidebarNav
+          collapsed={collapsed}
+          onToggleCollapsed={onToggleCollapsed}
           pathname={pathname}
           business={business}
           claim={claim}

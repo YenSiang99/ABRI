@@ -1414,6 +1414,18 @@ model Opportunity {
   // board can filter on it by equality.
   category String?
 
+  // The facts a business checks before replying (Dec 2026), the way a job
+  // ad gives location, workplace type and pay up front. All optional, so a
+  // post written before they existed still reads correctly.
+  // Where the work happens: one of BUSINESS_LOCATIONS, or null for anywhere.
+  location     String?
+  workMode     String? // "onsite" | "remote" | "either"
+  engagement   String? // "one_off" | "ongoing"
+  budget       String? // free text: "RM 5,000", "RM 40 per pax", "Open to quotes"
+  timing       String? // free text: "Within 2 weeks", "From February"
+  // What a business must have to be considered: "Halal certified", "CIDB G5".
+  requirements String?
+
   status String @default("open")
 
   createdAt      DateTime  @default(now())
@@ -1444,11 +1456,39 @@ model OpportunityReply {
   message String
   status  String @default("pending") // "pending" | "picked"
 
+  // The pitch beyond the message (Dec 2026): what it would cost, when they
+  // could start, and proof of work. Proof comes two ways: entries from the
+  // replier's own portfolio, which the other business confirmed and so can't
+  // be made up, and files (a credentials deck, a quotation, certificates).
+  // All optional. Seen only by the poster, like the message.
+  price             String?
+  canStart          String?
+  portfolioEntryIds String[]          @default([])
+  attachments       ReplyAttachment[]
+
   createdAt DateTime  @default(now())
   pickedAt  DateTime?
 
   @@unique([opportunityId, businessId])
   @@index([businessId])
+}
+
+// A file attached to a reply. Private: streamed only to the poster and the
+// business that replied, from the same store as SSM documents.
+model ReplyAttachment {
+  id String @id
+
+  replyId String
+  reply   OpportunityReply @relation(fields: [replyId], references: [id], onDelete: Cascade)
+
+  filename    String
+  contentType String
+  size        Int
+  storageKey  String
+
+  createdAt DateTime @default(now())
+
+  @@index([replyId])
 }
 
 // The work under an opportunity, created the first time the poster picks

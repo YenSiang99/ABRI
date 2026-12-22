@@ -11,3 +11,21 @@ function timeAgo(date) {
 }
 
 export { SELECT_CLASS, timeAgo };
+
+// The fact columns' stored values, as people read them.
+const WORK_MODE_LABEL = { onsite: "On-site", remote: "Remote", either: "On-site or remote" };
+const ENGAGEMENT_LABEL = { one_off: "One-off project", ongoing: "Ongoing" };
+
+// The same, short enough for a list row.
+const WORK_MODE_SHORT = { onsite: "On-site", remote: "Remote", either: "Remote OK" };
+const ENGAGEMENT_SHORT = { one_off: "One-off", ongoing: "Ongoing" };
+
+// "Shah Alam · On-site", "Remote", "Anywhere": where the work is, in one go.
+// `short` for list rows.
+function placeLine({ location, workMode }, { short = false } = {}) {
+  const mode = (short ? WORK_MODE_SHORT : WORK_MODE_LABEL)[workMode];
+  if (!location) return mode ?? (short ? null : "Anywhere");
+  return [location, mode].filter(Boolean).join(" · ");
+}
+
+export { WORK_MODE_LABEL, ENGAGEMENT_LABEL, ENGAGEMENT_SHORT, placeLine };

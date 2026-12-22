@@ -21,7 +21,6 @@ import { Endorsements } from "@/pages/app/Endorsements";
 import { NetworkConnections } from "@/pages/app/network/NetworkConnections";
 import { AppDirectory } from "@/pages/app/AppDirectory";
 import { Opportunities } from "@/pages/app/opportunities/Opportunities";
-import { OpportunityDetail } from "@/pages/app/opportunities/OpportunityDetail";
 import { CheckedHistory, ProfileViewers } from "@/pages/app/CheckHistory";
 import { Settings, AccountSettings, PrivacySettings } from "@/pages/app/Settings";
 import { NetworkSection, DirectorySection, Redirect, ChecksRedirect, AppNotFound } from "@/pages/app/Sections";
@@ -146,7 +145,7 @@ function App() {
               <Route path="privacy" element={<PrivacySettings />} />
             </Route>
             <Route path="opportunities" element={<Opportunities />} />
-            <Route path="opportunities/:id" element={<OpportunityDetail />} />
+            <Route path="opportunities/:id" element={<Opportunities />} />
             <Route path="business/:id" element={<BusinessProfile inApp />} />
 
             {/* Old addresses. Query strings are kept (?tab=given etc.). */}

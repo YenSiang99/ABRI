@@ -13,8 +13,19 @@ import { PersonPhoto } from "@/components/app/PersonPhoto";
 // "and everything under it".
 const CLAIMANT_PATHS = ["/app", "/app/directory", "/app/business/"];
 
+// The desktop sidebar can shrink to an icon rail, for pages that want the
+// width (the Opportunities board). Remembered per browser.
+const COLLAPSED_KEY = "abri.sidebarCollapsed";
+
 function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
+  function toggleCollapsed() {
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+      return !c;
+    });
+  }
   const { isAdmin, business, account } = useAuth();
   const { pathname } = useLocation();
 
@@ -46,7 +57,12 @@ function AppLayout() {
 
   return (
     <div className="flex min-h-screen w-full bg-background">
-      <AppSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
+      <AppSidebar
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapsed={toggleCollapsed}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur">
           <button

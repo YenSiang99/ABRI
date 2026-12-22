@@ -55,7 +55,7 @@ const SIZE_ICON_CLASS = {
   hero: "w-10 h-10",
 };
 
-function VerificationBadge({ verificationLevel, size = "profile", subtitle, chip = false, className }) {
+function VerificationBadge({ verificationLevel, size = "profile", subtitle, chip = false, markOnly = false, className }) {
   // Falls back rather than indexing blind — see the same guard in
   // EndorsementBadge.jsx. `VERIFICATION_LEVEL_ICON[unknown]` is undefined and rendering that as
   // a component throws, taking the route with it; an unrecognised value has
@@ -67,6 +67,21 @@ function VerificationBadge({ verificationLevel, size = "profile", subtitle, chip
   let Icon = VERIFICATION_LEVEL_ICON[verificationLevel] ?? VERIFICATION_LEVEL_ICON[UNCLAIMED];
   let LevelLabel = verificationLevelLabel[verificationLevel] ?? verificationLevel ?? "";
   let Subtitle = subtitle ?? VERIFICATION_LEVEL_SUBTITLE[verificationLevel] ?? "";
+
+  // Just the coloured mark, named for screen readers and on hover: for dense
+  // lists where the full chip crowds out the business name.
+  if (markOnly) {
+    return (
+      <span
+        role="img"
+        aria-label={LevelLabel}
+        title={LevelLabel}
+        className={cn(markVariants({ verificationLevel, size }), "shrink-0", className)}
+      >
+        <Icon className={SIZE_ICON_CLASS[size]} />
+      </span>
+    );
+  }
 
   const content = (
     <span className="flex items-center gap-2">
