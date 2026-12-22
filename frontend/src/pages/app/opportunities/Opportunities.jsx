@@ -389,21 +389,21 @@ function StateChips({ item, matches, tab }) {
     if (item.status === "open") {
       return item.replyCount > 0 ? (
         <Chip strong>
-          {item.replyCount} {item.replyCount === 1 ? "reply" : "replies"} · pick partners
+          {item.replyCount} {item.replyCount === 1 ? "reply" : "replies"} · choose one
         </Chip>
       ) : (
         <Chip>No replies yet</Chip>
       );
     }
-    if (item.status === "in_progress") return <Chip strong>Project active</Chip>;
+    if (item.status === "in_progress") return <Chip strong>Chosen · mark completed when done</Chip>;
     return <StatusPill status={item.status} />;
   }
   if (tab === "working") {
     if (item.myReplyStatus === "picked") {
-      return <Chip strong>{item.status === "completed" ? "Project completed" : "Picked · on the project"}</Chip>;
+      return <Chip strong>{item.status === "completed" ? "Completed" : "You were chosen"}</Chip>;
     }
     if (item.myReplyStatus === "pending") {
-      return item.status === "open" ? <Chip>Waiting for their pick</Chip> : <Chip>Not picked</Chip>;
+      return item.status === "open" ? <Chip>Waiting to hear from them</Chip> : <Chip>Not chosen</Chip>;
     }
     return <StatusPill status={item.status} />;
   }
@@ -411,7 +411,7 @@ function StateChips({ item, matches, tab }) {
     <>
       {item.status !== "open" && <StatusPill status={item.status} />}
       {item.isPoster && <Chip strong>Yours</Chip>}
-      {item.myReplyStatus === "picked" && <Chip strong>You're on the project</Chip>}
+      {item.myReplyStatus === "picked" && <Chip strong>You were chosen</Chip>}
       {item.myReplyStatus === "pending" && <Chip>You replied</Chip>}
       {matches && !item.isPoster && !item.myReplyStatus && <Chip strong>Matches your services</Chip>}
     </>

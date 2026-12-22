@@ -29,3 +29,11 @@ function placeLine({ location, workMode }, { short = false } = {}) {
 }
 
 export { WORK_MODE_LABEL, ENGAGEMENT_LABEL, ENGAGEMENT_SHORT, placeLine };
+
+// "WhatsApp 012-345 6789": how a replier asked to be reached, in a sentence.
+const CONTACT_LABEL = { whatsapp: "WhatsApp", phone: "the phone", email: "email" };
+function contactLabel(reply) {
+  const m = CONTACT_LABEL[reply.contactMethod];
+  return m && reply.contactValue ? `${m} (${reply.contactValue})` : null;
+}
+export { contactLabel };

@@ -12,32 +12,32 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import { deleteObject, documentStoreReady, getObjectStream, putObject } from "../lib/documentStore.js";
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
 
-// OPPORTUNITIES: a business posts a need, others reply that they'd like to
-// work on it, the poster picks partners from the replies, and picking starts
-// the opportunity's project, whose progress everyone on it reports as a
-// timeline. See model Opportunity in schema.prisma for the status ladder.
+// OPPORTUNITIES: a business posts a need, others reply with a pitch and how
+// to reach them, the poster talks to them off ABRI (WhatsApp, a call, email),
+// chooses one, and marks it completed when the work is done, which prompts an
+// endorsement of the business they chose. ABRI records the decision and the
+// finish, not the conversation or the progress. See model Opportunity in
+// schema.prisma for the status ladder.
 //
 // Revived from the shelved Asks/Requests board in a smaller shape (the
 // seeding-stage rule: the smallest version that closes the loop):
 //   - a reply offers the replier THEMSELVES; no recommending a third party
 //   - no tier gate, no expiry, no moderation queue, no match alerts
-//   - a project exists only under an opportunity
+//   - one business is chosen per opportunity
 //
 // WHO MAY ACT: any account with an APPROVED claim on a business. Reads need
 // only a session, so an admin with no business can still look at the board.
 //
 // WHO SEES WHAT:
-//   - the opportunity, its poster and the project's members: any member
-//   - every reply: the poster only; a replier sees their own
-//   - the timeline: the project's members only
+//   - the opportunity and its poster: any member
+//   - every reply, with its contact details: the poster only; a replier sees
+//     their own
+//   - which business was chosen: the poster and that business
 
 const TITLE_MAX = 120;
 const DETAIL_MAX = 2000;
 const MESSAGE_MAX = 1000;
-const UPDATE_MAX = 2000;
-// Poster included. A project is a working group, not a mailing list, and every
-// update notifies everyone on it.
-const MAX_PARTICIPANTS = 8;
+const CONTACT_METHODS = new Set(["whatsapp", "phone", "email"]);
 const FACT_MAX = 60;
 // A reply's proof of work: up to three of the replier's confirmed portfolio
 // entries and up to three files.
@@ -64,6 +64,23 @@ function cleanFacts(body) {
     timing: cleanText(body.timing, "Timing", FACT_MAX, { required: false }),
     requirements: cleanText(body.requirements, "Must-haves", REQUIREMENTS_MAX, { required: false }),
   };
+}
+
+// How a replier wants to be reached. Phone numbers are kept as typed (the
+// client turns them into a wa.me or tel: link); 8 to 15 digits, which covers
+// Malaysian mobiles and landlines with or without +60.
+function cleanContact(body) {
+  const method = typeof body.contactMethod === "string" ? body.contactMethod : "";
+  if (!CONTACT_METHODS.has(method)) fail(400, "Choose how they should reach you: WhatsApp, a call or email.");
+  const value = cleanText(body.contactValue, method === "email" ? "Your email" : "Your number", 120);
+  if (method === "email") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) fail(400, "That email doesn't look right.");
+  } else {
+    if (!/^[\d\s()+-]+$/.test(value)) fail(400, "That number doesn't look right.");
+    const digits = value.replace(/\D/g, "").length;
+    if (digits < 8 || digits > 15) fail(400, "That number doesn't look right.");
+  }
+  return { contactMethod: method, contactValue: value };
 }
 
 // The facts as every response carries them.
@@ -111,12 +128,6 @@ const DETAIL_INCLUDE = {
     include: { business: { select: BUSINESS_SELECT }, attachments: { orderBy: { createdAt: "asc" } } },
     orderBy: { createdAt: "asc" },
   },
-  project: {
-    include: {
-      participants: { include: { business: { select: BUSINESS_SELECT } }, orderBy: { joinedAt: "asc" } },
-      updates: { include: { author: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
-    },
-  },
 };
 
 const PORTFOLIO_SELECT = {
@@ -154,6 +165,8 @@ function serializeReply(r) {
     message: r.message,
     price: r.price,
     canStart: r.canStart,
+    contactMethod: r.contactMethod,
+    contactValue: r.contactValue,
     status: r.status,
     createdAt: r.createdAt,
     pickedAt: r.pickedAt,
@@ -169,11 +182,13 @@ function serializeReply(r) {
 }
 
 // Everything the detail page needs, cut to what this viewer may see.
-function serializeDetail(o, viewerBusinessId) {
+// `endorsement` is the poster's endorsement of the business they chose, if
+// they've started one: a finished post asks them to until they have.
+function serializeDetail(o, viewerBusinessId, endorsement = null) {
   const isPoster = viewerBusinessId === o.postedById;
   const mine = o.replies.find((r) => r.businessId === viewerBusinessId) ?? null;
-  const project = o.project;
-  const isParticipant = !!project?.participants.some((p) => p.businessId === viewerBusinessId);
+  const chosen = o.replies.find((r) => r.status === "picked") ?? null;
+  const seesChosen = isPoster || (chosen && chosen.businessId === viewerBusinessId);
 
   return {
     id: o.id,
@@ -191,45 +206,29 @@ function serializeDetail(o, viewerBusinessId) {
     myReply: mine ? serializeReply(mine) : null,
     replies: isPoster ? o.replies.map(serializeReply) : null,
     canReply: !!viewerBusinessId && !isPoster && !mine && o.status === "open",
-    project: project && {
-      id: project.id,
-      status: project.status,
-      createdAt: project.createdAt,
-      completedAt: project.completedAt,
-      cancelledAt: project.cancelledAt,
-      isParticipant,
-      maxParticipants: MAX_PARTICIPANTS,
-      participants: project.participants.map((p) => ({ role: p.role, joinedAt: p.joinedAt, business: withLogoUrl(p.business) })),
-      updates: isParticipant
-        ? project.updates.map((u) => ({
-            id: u.id,
-            type: u.type,
-            body: u.body,
-            createdAt: u.createdAt,
-            author: u.author,
-            authorIsYou: u.authorBusinessId === viewerBusinessId,
-          }))
-        : null,
-    },
+    chosen: seesChosen && chosen ? { business: withLogoUrl(chosen.business), pickedAt: chosen.pickedAt } : null,
+    endorsement: isPoster && endorsement ? { id: endorsement.id, status: endorsement.status } : null,
   };
 }
 
-// Tells every other member of a project something happened. Small by
-// construction (MAX_PARTICIPANTS).
-async function notifyParticipants(tx, opportunity, actorId, type) {
-  const participants = await tx.projectParticipant.findMany({
-    where: { project: { opportunityId: opportunity.id }, businessId: { not: actorId } },
-    select: { businessId: true },
-  });
-  for (const p of participants) {
-    await createActivityEvent(tx, { businessId: p.businessId, actorBusinessId: actorId, type, opportunityId: opportunity.id });
+// The detail for this viewer, with the poster's endorsement of the business
+// they chose looked up once the work is completed.
+async function detailFor(opportunity, viewerBusinessId) {
+  let endorsement = null;
+  const chosen = opportunity.replies.find((r) => r.status === "picked");
+  if (opportunity.status === "completed" && chosen && viewerBusinessId === opportunity.postedById) {
+    endorsement = await prisma.endorsement.findUnique({
+      where: { fromBusinessId_toBusinessId: { fromBusinessId: viewerBusinessId, toBusinessId: chosen.businessId } },
+      select: { id: true, status: true },
+    });
   }
+  return serializeDetail(opportunity, viewerBusinessId, endorsement);
 }
 
 // The board. ?view=
 //   open    (default) — everything still taking replies, newest activity first
 //   mine    — what I posted, any status
-//   working — what I replied to or am on the project of, any status
+//   working — what I replied to, any status
 router.get(
   "/",
   requireAuth,
@@ -244,10 +243,7 @@ router.get(
     else if (view === "mine") where = me ? { postedById: me } : null;
     else if (view === "working")
       where = me
-        ? {
-            postedById: { not: me },
-            OR: [{ replies: { some: { businessId: me } } }, { project: { participants: { some: { businessId: me } } } }],
-          }
+        ? { postedById: { not: me }, replies: { some: { businessId: me } } }
         : null;
     else fail(400, "Unknown view.");
 
@@ -274,7 +270,6 @@ router.get(
           postedBy: { select: BUSINESS_SELECT },
           _count: { select: { replies: true } },
           replies: me ? { where: { businessId: me }, select: { status: true } } : false,
-          project: { select: { status: true, _count: { select: { participants: true } } } },
         },
         // id breaks ties, so a row can't sit on two pages.
         orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
@@ -300,8 +295,6 @@ router.get(
         isPoster: o.postedById === me,
         replyCount: o._count.replies,
         myReplyStatus: o.replies?.[0]?.status ?? null,
-        projectStatus: o.project?.status ?? null,
-        participantCount: o.project?._count.participants ?? 0,
       })),
     });
   }),
@@ -312,7 +305,7 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const opportunity = await loadOpportunity(req.params.id);
-    res.json({ opportunity: serializeDetail(opportunity, req.account.businessId) });
+    res.json({ opportunity: await detailFor(opportunity, req.account.businessId) });
   }),
 );
 
@@ -331,7 +324,7 @@ router.post(
       data: { postedById: own.id, title, detail, category, ...cleanFacts(body) },
     });
     await notifyWatchersOfActivity(prisma, own.id, "watched_business_posted", { opportunityId: created.id });
-    res.status(201).json({ opportunity: serializeDetail(await loadOpportunity(created.id), own.id) });
+    res.status(201).json({ opportunity: await detailFor(await loadOpportunity(created.id), own.id) });
   }),
 );
 
@@ -346,6 +339,7 @@ router.post(
     const message = cleanText(req.body?.message, "Your message", MESSAGE_MAX);
     const price = cleanText(req.body?.price, "Price", FACT_MAX, { required: false });
     const canStart = cleanText(req.body?.canStart, "When you can start", FACT_MAX, { required: false });
+    const contact = cleanContact(req.body ?? {});
 
     // Proof of work from the portfolio: only confirmed entries this business
     // is part of, so nobody can attach someone else's work.
@@ -367,7 +361,7 @@ router.post(
     try {
       await prisma.$transaction(async (tx) => {
         await tx.opportunityReply.create({
-          data: { opportunityId: opportunity.id, businessId: own.id, message, price, canStart, portfolioEntryIds },
+          data: { opportunityId: opportunity.id, businessId: own.id, message, price, canStart, portfolioEntryIds, ...contact },
         });
         await tx.opportunity.update({ where: { id: opportunity.id }, data: { lastActivityAt: new Date() } });
         await createActivityEvent(tx, {
@@ -381,7 +375,7 @@ router.post(
       if (err.code === "P2002") fail(409, "You've already replied to this opportunity.");
       throw err;
     }
-    res.status(201).json({ opportunity: serializeDetail(await loadOpportunity(opportunity.id), own.id) });
+    res.status(201).json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
 
@@ -398,128 +392,74 @@ router.delete(
     if (!reply) fail(400, "There's no reply of yours to withdraw. A picked reply can't be withdrawn.");
     await prisma.opportunityReply.delete({ where: { id: reply.id } });
     for (const a of reply.attachments) await deleteObject(a.storageKey).catch((err) => console.error(err));
-    res.json({ opportunity: serializeDetail(await loadOpportunity(req.params.id), own.id) });
+    res.json({ opportunity: await detailFor(await loadOpportunity(req.params.id), own.id) });
   }),
 );
 
-// The poster picks partners from the replies. The first pick creates the
-// project (poster as owner) and moves the opportunity to in_progress; later
-// picks add to it. A reply is the replier's own offer, so picking it is all
-// the consent joining needs.
+// The poster chooses one business from the replies, after talking to them
+// off ABRI. Replies stop; the others stay as they were ("not chosen").
 router.post(
   "/:id/pick",
   requireAuth,
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
     const opportunity = await loadOpportunity(req.params.id);
-    if (opportunity.postedById !== own.id) fail(403, "Only the business that posted this can pick partners.");
-    if (!["open", "in_progress"].includes(opportunity.status)) fail(400, "This opportunity is finished.");
-
-    const replyIds = Array.isArray(req.body?.replyIds) ? [...new Set(req.body.replyIds.map(String))] : [];
-    if (replyIds.length === 0) fail(400, "Pick at least one reply.");
-    const picked = opportunity.replies.filter((r) => replyIds.includes(r.id));
-    if (picked.length !== replyIds.length) fail(400, "One of those replies isn't on this opportunity.");
-    if (picked.some((r) => r.status !== "pending")) fail(400, "One of those businesses is already on the project.");
-
-    const current = opportunity.project?.participants.length ?? 1;
-    if (current + picked.length > MAX_PARTICIPANTS) {
-      fail(400, `A project can have at most ${MAX_PARTICIPANTS} businesses, you included.`);
-    }
+    if (opportunity.postedById !== own.id) fail(403, "Only the business that posted this can choose.");
+    if (opportunity.status !== "open") fail(400, "You've already chosen, or this opportunity is finished.");
+    const reply = opportunity.replies.find((r) => r.id === String(req.body?.replyId ?? ""));
+    if (!reply) fail(400, "Choose one of the replies.");
 
     const now = new Date();
     await prisma.$transaction(async (tx) => {
-      // Guards a double-click or two tabs: only rows still pending move.
-      const moved = await tx.opportunityReply.updateMany({
-        where: { id: { in: replyIds }, status: "pending" },
-        data: { status: "picked", pickedAt: now },
-      });
-      if (moved.count !== replyIds.length) fail(409, "Those replies changed. Refresh and try again.");
-
-      let project = opportunity.project;
-      if (!project) {
-        project = await tx.project.create({ data: { opportunityId: opportunity.id } });
-        await tx.projectParticipant.create({ data: { projectId: project.id, businessId: own.id, role: "owner" } });
-        await tx.projectUpdate.create({ data: { projectId: project.id, authorBusinessId: own.id, type: "started" } });
-      }
-      for (const r of picked) {
-        await tx.projectParticipant.create({ data: { projectId: project.id, businessId: r.businessId, role: "partner" } });
-        await tx.projectUpdate.create({ data: { projectId: project.id, authorBusinessId: r.businessId, type: "joined" } });
-        await createActivityEvent(tx, {
-          businessId: r.businessId,
-          actorBusinessId: own.id,
-          type: "opportunity_picked",
-          opportunityId: opportunity.id,
-        });
-      }
-      await tx.opportunity.update({
-        where: { id: opportunity.id },
+      // Guards a double-click or two tabs: only an open opportunity moves.
+      const moved = await tx.opportunity.updateMany({
+        where: { id: opportunity.id, status: "open" },
         data: { status: "in_progress", lastActivityAt: now },
       });
-    });
-
-    res.json({ opportunity: serializeDetail(await loadOpportunity(opportunity.id), own.id) });
-  }),
-);
-
-async function loadActiveProjectFor(req, own) {
-  const opportunity = await loadOpportunity(req.params.id);
-  const project = opportunity.project;
-  if (!project || !project.participants.some((p) => p.businessId === own.id)) {
-    fail(403, "Only the businesses on this project can do that.");
-  }
-  if (project.status !== "active") fail(400, "This project is finished.");
-  return opportunity;
-}
-
-// A progress report on the timeline. Any member of the project.
-router.post(
-  "/:id/updates",
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const own = await loadOwnBusiness(req);
-    const opportunity = await loadActiveProjectFor(req, own);
-    const body = cleanText(req.body?.body, "Your update", UPDATE_MAX);
-
-    await prisma.$transaction(async (tx) => {
-      await tx.projectUpdate.create({
-        data: { projectId: opportunity.project.id, authorBusinessId: own.id, type: "update", body },
+      if (moved.count !== 1) fail(409, "This opportunity changed. Refresh and try again.");
+      await tx.opportunityReply.update({ where: { id: reply.id }, data: { status: "picked", pickedAt: now } });
+      await createActivityEvent(tx, {
+        businessId: reply.businessId,
+        actorBusinessId: own.id,
+        type: "opportunity_picked",
+        opportunityId: opportunity.id,
       });
-      await tx.opportunity.update({ where: { id: opportunity.id }, data: { lastActivityAt: new Date() } });
-      await notifyParticipants(tx, opportunity, own.id, "project_update");
     });
-    res.status(201).json({ opportunity: serializeDetail(await loadOpportunity(opportunity.id), own.id) });
+    res.json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
 
-// The poster marks the work done. An optional closing note goes on the
-// timeline with it.
+// The poster marks the work done. The client then asks them to endorse the
+// business they chose.
 router.post(
   "/:id/complete",
   requireAuth,
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
-    const opportunity = await loadActiveProjectFor(req, own);
+    const opportunity = await loadOpportunity(req.params.id);
     if (opportunity.postedById !== own.id) fail(403, "Only the business that posted this can complete it.");
-    const note = cleanText(req.body?.note, "Your note", UPDATE_MAX, { required: false });
+    const chosen = opportunity.replies.find((r) => r.status === "picked");
+    if (opportunity.status !== "in_progress" || !chosen) fail(400, "Choose a business before marking this completed.");
 
     const now = new Date();
     await prisma.$transaction(async (tx) => {
-      await tx.project.update({ where: { id: opportunity.project.id }, data: { status: "completed", completedAt: now } });
-      await tx.projectUpdate.create({
-        data: { projectId: opportunity.project.id, authorBusinessId: own.id, type: "completed", body: note },
-      });
       await tx.opportunity.update({
         where: { id: opportunity.id },
         data: { status: "completed", closedAt: now, lastActivityAt: now },
       });
-      await notifyParticipants(tx, opportunity, own.id, "project_completed");
+      await createActivityEvent(tx, {
+        businessId: chosen.businessId,
+        actorBusinessId: own.id,
+        type: "project_completed",
+        opportunityId: opportunity.id,
+      });
     });
-    res.json({ opportunity: serializeDetail(await loadOpportunity(opportunity.id), own.id) });
+    res.json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
 
-// The poster stops it. With no project yet this just closes the opportunity;
-// with an active one it cancels the project too and tells its members.
+// The poster stops it, before or after choosing. A business already chosen is
+// told.
 router.post(
   "/:id/close",
   requireAuth,
@@ -528,22 +468,24 @@ router.post(
     const opportunity = await loadOpportunity(req.params.id);
     if (opportunity.postedById !== own.id) fail(403, "Only the business that posted this can close it.");
     if (!["open", "in_progress"].includes(opportunity.status)) fail(400, "This opportunity is already finished.");
+    const chosen = opportunity.replies.find((r) => r.status === "picked");
 
     const now = new Date();
     await prisma.$transaction(async (tx) => {
-      if (opportunity.project?.status === "active") {
-        await tx.project.update({ where: { id: opportunity.project.id }, data: { status: "cancelled", cancelledAt: now } });
-        await tx.projectUpdate.create({
-          data: { projectId: opportunity.project.id, authorBusinessId: own.id, type: "cancelled" },
-        });
-        await notifyParticipants(tx, opportunity, own.id, "project_cancelled");
-      }
       await tx.opportunity.update({
         where: { id: opportunity.id },
         data: { status: "closed", closedAt: now, lastActivityAt: now },
       });
+      if (chosen) {
+        await createActivityEvent(tx, {
+          businessId: chosen.businessId,
+          actorBusinessId: own.id,
+          type: "project_cancelled",
+          opportunityId: opportunity.id,
+        });
+      }
     });
-    res.json({ opportunity: serializeDetail(await loadOpportunity(opportunity.id), own.id) });
+    res.json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
 
@@ -589,7 +531,7 @@ router.post(
         storageKey,
       },
     });
-    res.status(201).json({ opportunity: serializeDetail(await loadOpportunity(req.params.id), own.id) });
+    res.status(201).json({ opportunity: await detailFor(await loadOpportunity(req.params.id), own.id) });
   }),
 );
 
@@ -602,7 +544,7 @@ router.delete(
     if (!file) fail(404, "File not found.");
     await prisma.replyAttachment.delete({ where: { id: file.id } });
     await deleteObject(file.storageKey).catch((err) => console.error(err));
-    res.json({ opportunity: serializeDetail(await loadOpportunity(req.params.id), own.id) });
+    res.json({ opportunity: await detailFor(await loadOpportunity(req.params.id), own.id) });
   }),
 );
 

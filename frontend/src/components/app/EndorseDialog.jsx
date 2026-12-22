@@ -30,6 +30,10 @@ function EndorseDialog({
   endorsementId,
   initialTestimonial = "",
   onSuccess,
+  // Optional wording for a dialog opened from somewhere specific, such as a
+  // completed opportunity. The defaults suit the general case.
+  title,
+  description,
 }) {
   const { business } = useAuth();
   const [search, setSearch] = useState("");
@@ -106,11 +110,12 @@ function EndorseDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{mode === "revise" ? "Revise your endorsement" : "Endorse a business"}</DialogTitle>
+          <DialogTitle>{title ?? (mode === "revise" ? "Revise your endorsement" : "Endorse a business")}</DialogTitle>
           <DialogDescription>
-            {mode === "revise"
+            {description ??
+              (mode === "revise"
               ? "Update your testimonial based on their feedback, then resend it for review."
-              : "You're staking your reputation. Endorse only businesses you'd genuinely recommend."}
+                : "You're staking your reputation. Endorse only businesses you'd genuinely recommend.")}
           </DialogDescription>
         </DialogHeader>
 

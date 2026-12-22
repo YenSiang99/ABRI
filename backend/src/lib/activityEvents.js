@@ -101,10 +101,12 @@ const ACTIVITY_MESSAGES = {
   watched_business_posted: (name) => `${name || "A business you get notifications for"} posted an opportunity.`,
 
   opportunity_reply: (actorName) => `${actorName} replied to your opportunity — they'd like to work with you.`,
-  opportunity_picked: (actorName) => `${actorName} picked you for their opportunity. The project has started.`,
+  opportunity_picked: (actorName) => `${actorName} chose your business for their opportunity.`,
+  // No longer written (progress updates were retired Dec 2026); kept so old
+  // notifications still read.
   project_update: (actorName) => `${actorName} posted a progress update on your project.`,
-  project_completed: (actorName) => `${actorName} marked your project complete.`,
-  project_cancelled: (actorName) => `${actorName} cancelled your project.`,
+  project_completed: (actorName) => `${actorName} marked the work they chose you for as completed.`,
+  project_cancelled: (actorName) => `${actorName} closed the opportunity they chose you for.`,
 };
 
 function messageFor(type, actorName) {

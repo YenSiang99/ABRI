@@ -1397,11 +1397,11 @@ model MailEvent {
 // ever exists under an opportunity.
 //
 // Status, one direction only:
-//   open        — taking replies, no project yet
-//   in_progress — the poster picked partners; the project is active. New
-//                 replies stop; the poster can still pick from earlier ones.
-//   completed   — the poster marked the project done
-//   closed      — the poster closed it without a project, or cancelled the project
+//   open        — taking replies; the poster talks to repliers off ABRI
+//   in_progress — the poster chose one reply's business. Replies stop.
+//   completed   — the poster marked the work done, and is asked to endorse
+//                 the business they chose
+//   closed      — the poster closed it, before or after choosing
 model Opportunity {
   id String @id @default(cuid())
 
@@ -1429,7 +1429,7 @@ model Opportunity {
   status String @default("open")
 
   createdAt      DateTime  @default(now())
-  // Bumped by a reply, a pick and a project update — the board's sort key.
+  // Bumped by a reply, a pick and a finish — the board's sort key.
   lastActivityAt DateTime  @default(now())
   closedAt       DateTime?
 
@@ -1441,9 +1441,8 @@ model Opportunity {
   @@index([postedById])
 }
 
-// One per business per opportunity. "picked" once the poster chose it, and
-// a picked reply's business is a ProjectParticipant. A reply is the consent
-// to join: nobody is put on a project they didn't ask to be on.
+// One per business per opportunity. "picked" once the poster chose it: one
+// business per opportunity. A reply is the consent to be chosen.
 model OpportunityReply {
   id String @id @default(cuid())
 
@@ -1464,6 +1463,11 @@ model OpportunityReply {
   price             String?
   canStart          String?
   portfolioEntryIds String[]          @default([])
+  // How the poster should get in touch (Dec 2026): the talking happens off
+  // ABRI, and only the decision and the finish are recorded here. Required on
+  // new replies; null on replies sent before it existed.
+  contactMethod     String? // "whatsapp" | "phone" | "email"
+  contactValue      String?
   attachments       ReplyAttachment[]
 
   createdAt DateTime  @default(now())
@@ -1491,8 +1495,10 @@ model ReplyAttachment {
   @@index([replyId])
 }
 
-// The work under an opportunity, created the first time the poster picks
-// partners. Exactly one per opportunity.
+// RETIRED Dec 2026, with ProjectParticipant and ProjectUpdate below: picking
+// used to start a project with a progress timeline. Now the poster talks to
+// repliers off ABRI, chooses one, and marks the opportunity completed;
+// nothing writes these tables. Kept so old rows aren't dropped unasked.
 model Project {
   id String @id @default(cuid())
 

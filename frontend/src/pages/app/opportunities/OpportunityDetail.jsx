@@ -1,7 +1,7 @@
 import { parseDetail } from "./postFormat";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, BadgeCheck, CalendarDays, Check, FileText, Lock, MapPin, Paperclip, Repeat, X, XCircle } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, Check, FileText, MapPin, Paperclip, Repeat, X, XCircle } from "lucide-react";
 import { MoreMenu } from "@/components/ui/more-menu";
 import {
   Dialog,
@@ -17,17 +17,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
-import { ProjectTimeline } from "@/components/app/ProjectTimeline";
+import { EndorseDialog } from "@/components/app/EndorseDialog";
 import {
+  chooseReply,
   closeOpportunity,
-  completeProject,
+  completeOpportunity,
   fetchMyProof,
   fetchOpportunity,
-  pickPartners,
   removeReplyAttachment,
   replyAttachmentUrl,
   uploadReplyAttachment,
-  postProjectUpdate,
   replyToOpportunity,
   withdrawReply,
 } from "@/lib/api/opportunities";
@@ -35,7 +34,8 @@ import { toast } from "@/lib/toast";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "./shared";
-import { ENGAGEMENT_LABEL, placeLine, timeAgo } from "./format";
+import { ENGAGEMENT_LABEL, contactLabel, placeLine, timeAgo } from "./format";
+import { ContactButton, ContactField } from "./contact";
 
 // One heading-and-body part of a post. The headings match the post form's.
 function PostSection({ title, children }) {
@@ -296,8 +296,15 @@ function PitchProof({ opportunityId, reply, onRemoveFile, busy }) {
 }
 
 function ReplyBox({ opportunity, busy, run }) {
-  const { business } = useAuth();
+  const { account, business } = useAuth();
   const [message, setMessage] = useState("");
+  const [contactMethod, setContactMethod] = useState("whatsapp");
+  const [contact, setContact] = useState(() => ({
+    whatsapp: account?.phone ?? "",
+    phone: account?.phone ?? "",
+    email: account?.email ?? "",
+  }));
+  const contactValue = (contact[contactMethod] ?? "").trim();
   const [price, setPrice] = useState("");
   const [canStart, setCanStart] = useState("");
   const [proof, setProof] = useState([]); // chosen portfolio entry ids
@@ -342,16 +349,27 @@ function ReplyBox({ opportunity, busy, run }) {
 
   if (mine) {
     const editable = mine.status === "pending" && opportunity.status === "open";
+    const how = contactLabel(mine);
+    const description =
+      mine.status === "picked"
+        ? opportunity.status === "completed"
+          ? "They chose your business and marked the work completed."
+          : opportunity.status === "closed"
+            ? "They chose your business, then closed this opportunity."
+            : "They chose your business. They'll mark it completed here when the work is done."
+        : opportunity.status === "open"
+          ? `Sent. If they'd like to talk, they'll reach you${how ? ` on ${how}` : ""}.`
+          : opportunity.status === "closed"
+            ? "This opportunity was closed."
+            : "They chose another business this time.";
     return (
-      <Section
-        id="reply"
-        title="Your reply"
-        description={
-          mine.status === "picked"
-            ? "You were picked. You're on the project."
-            : "Sent. They'll pick who to work with from the replies."
-        }
-      >
+      <Section id="reply" title="Your reply" description={description}>
+        {mine.status === "picked" && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-800 dark:text-emerald-200">
+            <Check className="h-4 w-4 shrink-0" />
+            {opportunity.status === "completed" ? "Completed" : "Chosen"}
+          </div>
+        )}
         <div className="space-y-4">
           <PitchFacts reply={mine} />
           <p className="whitespace-pre-line rounded-xl bg-secondary px-4 py-3 text-sm text-foreground">{mine.message}</p>
@@ -409,7 +427,7 @@ function ReplyBox({ opportunity, busy, run }) {
     <Section
       id="reply"
       title="Can your business help?"
-      description="Say what you'd provide. Only they see your reply."
+      description="Say what you'd provide and how to reach you. Only they see your reply."
     >
       <div className="space-y-5">
         <Textarea
@@ -418,6 +436,13 @@ function ReplyBox({ opportunity, busy, run }) {
           maxLength={1000}
           rows={4}
           placeholder="What your business would provide, similar work you've done, anything you'd need from them…"
+        />
+
+        <ContactField
+          method={contactMethod}
+          values={contact}
+          onMethod={setContactMethod}
+          onValue={(v) => setContact((c) => ({ ...c, [contactMethod]: v }))}
         />
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -533,7 +558,7 @@ function ReplyBox({ opportunity, busy, run }) {
         </div>
 
         <Button
-          disabled={busy === "reply" || !message.trim()}
+          disabled={busy === "reply" || !message.trim() || !contactValue}
           onClick={async () => {
             const ok = await run(
               "reply",
@@ -543,6 +568,8 @@ function ReplyBox({ opportunity, busy, run }) {
                   price,
                   canStart,
                   portfolioEntryIds: proof,
+                  contactMethod,
+                  contactValue,
                 });
                 return (await uploadAll(files)) ?? sent;
               },
@@ -561,12 +588,12 @@ function ReplyBox({ opportunity, busy, run }) {
   );
 }
 
+// The poster's side while it's open: every reply with its way in. Talk to
+// them off ABRI, then choose one.
 function RepliesForPoster({ opportunity, busy, run }) {
-  const [selected, setSelected] = useState([]);
+  const [choosing, setChoosing] = useState(null); // the reply being confirmed
   const replies = opportunity.replies ?? [];
-  const canPick = ["open", "in_progress"].includes(opportunity.status);
-  const pending = replies.filter((r) => r.status === "pending");
-  const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const open = opportunity.status === "open";
 
   return (
     <Section
@@ -575,38 +602,30 @@ function RepliesForPoster({ opportunity, busy, run }) {
       description={
         replies.length === 0
           ? "No replies yet. You'll get a notification when a business replies."
-          : canPick && pending.length
-            ? opportunity.project
-              ? "Pick more partners to add them to the project."
-              : "Pick the businesses you want to work with. Picking starts the project."
+          : open
+            ? "Contact them to talk it through, then choose the business you'll work with."
             : null
       }
     >
       {replies.length > 0 && (
         <ul className="space-y-3">
           {replies.map((r) => {
-            const picked = r.status === "picked";
-            const checked = selected.includes(r.id);
+            const chosen = r.status === "picked";
             return (
               <li
                 key={r.id}
                 className={cn(
-                  "rounded-xl border p-4 transition-colors",
-                  checked ? "border-foreground/40 bg-secondary" : "border-border",
+                  "rounded-xl border p-4",
+                  chosen ? "border-foreground/40 bg-secondary" : "border-border",
+                  !open && !chosen && "opacity-70",
                 )}
               >
                 <div className="flex items-start justify-between gap-3">
                   <BusinessLine business={r.business} suffix={timeAgo(r.createdAt)} />
-                  {picked ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-foreground">
-                      <Check className="h-3 w-3" /> On the project
+                  {chosen && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground">
+                      <Check className="h-3 w-3" /> Chosen
                     </span>
-                  ) : (
-                    canPick && (
-                      <Button size="sm" variant={checked ? "default" : "outline"} onClick={() => toggle(r.id)}>
-                        {checked ? "Selected" : "Select"}
-                      </Button>
-                    )
                   )}
                 </div>
                 <div className="mt-3 space-y-3">
@@ -614,132 +633,121 @@ function RepliesForPoster({ opportunity, busy, run }) {
                   <p className="whitespace-pre-line text-sm text-muted-foreground">{r.message}</p>
                   <PitchProof opportunityId={opportunity.id} reply={r} />
                 </div>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {r.contactMethod ? (
+                    <ContactButton reply={r} title={opportunity.title} />
+                  ) : (
+                    <Link to={`/app/business/${r.business.id}`} className="text-sm text-muted-foreground underline">
+                      Contact details on their profile
+                    </Link>
+                  )}
+                  {open && (
+                    <Button size="sm" className="sm:ml-auto" onClick={() => setChoosing(r)}>
+                      Choose {r.business.name.length > 24 ? "them" : r.business.name}
+                    </Button>
+                  )}
+                </div>
               </li>
             );
           })}
         </ul>
       )}
-      {selected.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button
-            disabled={busy === "pick"}
-            onClick={async () => {
-              const ok = await run(
-                "pick",
-                () => pickPartners(opportunity.id, selected),
-                opportunity.project ? "Added to the project" : "Project started",
-              );
-              if (ok) setSelected([]);
-            }}
-          >
-            {busy === "pick"
-              ? "Saving…"
-              : opportunity.project
-                ? `Add ${selected.length} to the project`
-                : `Start project with ${selected.length} ${selected.length === 1 ? "partner" : "partners"}`}
-          </Button>
-          <Button variant="ghost" onClick={() => setSelected([])}>
-            Clear
-          </Button>
-        </div>
-      )}
+
+      <Dialog open={!!choosing} onOpenChange={(v) => !v && setChoosing(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Choose {choosing?.business.name}?</DialogTitle>
+            <DialogDescription>
+              This post stops taking replies and they're told you chose them. When the work is done, mark it
+              completed here.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setChoosing(null)}>
+              Not yet
+            </Button>
+            <Button
+              disabled={busy === "pick"}
+              onClick={async () => {
+                const r = choosing;
+                setChoosing(null);
+                await run("pick", () => chooseReply(opportunity.id, r.id), `You chose ${r.business.name}`);
+              }}
+            >
+              Choose them
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Section>
   );
 }
 
-function ProjectSection({ opportunity, busy, run }) {
-  const project = opportunity.project;
-  const [body, setBody] = useState("");
-  const [completing, setCompleting] = useState(false);
-  const [note, setNote] = useState("");
-  if (!project) return null;
-
-  const active = project.status === "active";
-  const statusLine = {
-    active: `Started ${timeAgo(project.createdAt)}`,
-    completed: `Completed ${timeAgo(project.completedAt)}`,
-    cancelled: `Cancelled ${timeAgo(project.cancelledAt)}`,
-  }[project.status];
+// The poster's side once they've chosen: the business, a way to reach them,
+// "Mark as completed", and then the ask to endorse them.
+function ChosenForPoster({ opportunity: o, busy, run, onCompleted }) {
+  const chosen = o.chosen;
+  const reply = o.replies?.find((r) => r.status === "picked");
+  if (!chosen || !["in_progress", "completed"].includes(o.status)) return null;
+  const name = chosen.business.name;
 
   return (
-    <Section id="project" title="Project" description={statusLine}>
-      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        On this project ({project.participants.length})
-      </div>
-      <ul className="mt-3 space-y-3">
-        {project.participants.map((p) => (
-          <li key={p.business.id}>
-            <BusinessLine business={p.business} suffix={p.role === "owner" ? "Posted this" : "Partner"} />
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-6 text-xs font-medium uppercase tracking-wider text-muted-foreground">Progress</div>
-      {project.isParticipant ? (
-        <div className="mt-4 space-y-4">
-          <ProjectTimeline updates={project.updates} />
-
-          {active && (
-            <div className="rounded-xl border border-border p-4">
-              <Textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                maxLength={2000}
-                rows={3}
-                placeholder="Post a progress update for everyone on the project…"
-              />
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Button
-                  disabled={busy === "update" || !body.trim()}
-                  onClick={async () => {
-                    if (await run("update", () => postProjectUpdate(opportunity.id, body), "Update posted")) setBody("");
-                  }}
-                >
-                  {busy === "update" ? "Posting…" : "Post update"}
-                </Button>
-                {opportunity.isPoster && !completing && (
-                  <Button variant="outline" onClick={() => setCompleting(true)}>
-                    <Check className="h-4 w-4" /> Mark complete
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {active && opportunity.isPoster && completing && (
-            <div className="rounded-xl border border-border p-4">
-              <div className="text-sm font-medium text-foreground">Mark the project complete</div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Everyone on the project is notified and the timeline closes.
-              </p>
-              <Textarea
-                className="mt-3"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={2000}
-                rows={2}
-                placeholder="A closing note (optional)"
-              />
-              <div className="mt-3 flex gap-2">
-                <Button
-                  disabled={busy === "complete"}
-                  onClick={() => run("complete", () => completeProject(opportunity.id, note), "Project completed")}
-                >
-                  {busy === "complete" ? "Saving…" : "Complete project"}
-                </Button>
-                <Button variant="ghost" onClick={() => setCompleting(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
+    <Section
+      id="chosen"
+      title={o.status === "completed" ? "Completed" : "You chose"}
+      description={
+        o.status === "completed"
+          ? `Marked completed ${timeAgo(o.closedAt)}.`
+          : `Chosen ${timeAgo(chosen.pickedAt)}. When the work is done, mark it completed.`
+      }
+    >
+      <BusinessLine business={chosen.business} />
+      {o.status === "in_progress" && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {reply?.contactMethod && <ContactButton reply={reply} title={o.title} size="default" />}
+          <Button
+            className="sm:ml-auto"
+            disabled={busy === "complete"}
+            onClick={async () => {
+              if (await run("complete", () => completeOpportunity(o.id), "Marked as completed")) onCompleted();
+            }}
+          >
+            <Check className="h-4 w-4" /> {busy === "complete" ? "Saving…" : "Mark as completed"}
+          </Button>
         </div>
-      ) : (
-        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-          <Lock className="h-3.5 w-3.5" /> Only the businesses on this project can see its progress.
-        </p>
       )}
+      {o.status === "completed" && <EndorsePrompt opportunity={o} onEndorse={onCompleted} name={name} />}
     </Section>
+  );
+}
+
+// After the work: endorse the business you chose, or where that endorsement is.
+function EndorsePrompt({ opportunity: o, onEndorse, name }) {
+  const e = o.endorsement;
+  if (e && e.status !== "cancelled") {
+    const line =
+      e.status === "published"
+        ? `You endorsed ${name}. It's on their profile.`
+        : `Endorsement sent. ${name} reviews it before it shows on their profile.`;
+    return (
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3">
+        <span className="text-sm text-foreground">{line}</span>
+        <Link to="/app/network/endorsements" className="text-sm text-muted-foreground underline">
+          See endorsements
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-4 rounded-xl border border-border bg-secondary px-4 py-4">
+      <div className="text-sm font-medium text-foreground">How did {name} do?</div>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Endorse them so other businesses can see you'd work with them again.
+      </p>
+      <Button className="mt-3" onClick={onEndorse}>
+        Endorse {name.length > 28 ? "them" : name}
+      </Button>
+    </div>
   );
 }
 
@@ -771,18 +779,22 @@ function PhoneTopBar({ backTo, title }) {
 // on screen, so it never sits on top of the form it points to.
 function PhoneActionBar({ opportunity: o }) {
   const action = o.isPoster
-    ? { target: "replies", label: `Replies (${o.replyCount ?? o.replies?.length ?? 0})` }
+    ? o.status === "open"
+      ? { target: "replies", label: `Replies (${o.replyCount ?? o.replies?.length ?? 0})` }
+      : o.status === "in_progress"
+        ? { target: "chosen", label: "Mark as completed" }
+        : o.status === "completed" && (!o.endorsement || o.endorsement.status === "cancelled")
+          ? { target: "chosen", label: "Endorse them" }
+          : null
     : o.myReply
       ? {
           target: "reply",
-          label: o.myReply.status === "picked" ? "You're on the project" : "Your reply · waiting",
+          label: o.myReply.status === "picked" ? "You were chosen" : "Your reply",
           quiet: true,
         }
       : o.canReply
         ? { target: "reply", label: "Reply" }
-        : o.project?.isParticipant
-          ? { target: "project", label: "Project" }
-          : null;
+        : null;
 
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
@@ -834,6 +846,7 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
   };
   const [busy, run] = useAction(setOpportunity);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [endorsing, setEndorsing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -889,7 +902,7 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
             label="Options for this post"
             items={[
               {
-                label: o.project ? "Cancel project" : "Close opportunity",
+                label: "Close opportunity",
                 icon: XCircle,
                 destructive: true,
                 onClick: () => setConfirmClose(true),
@@ -906,27 +919,38 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
       {!o.isPoster && (
         <p className="mt-4 text-sm text-muted-foreground">
           {o.replyCount} {o.replyCount === 1 ? "reply" : "replies"} so far
-          {o.status === "in_progress" && " · the poster has picked partners and stopped taking replies"}
+          {o.status === "in_progress" && !o.myReply && " · they've chosen a business"}
         </p>
       )}
 
       <div className="mt-8 space-y-6">
+        {o.isPoster && <ChosenForPoster opportunity={o} busy={busy} run={run} onCompleted={() => setEndorsing(true)} />}
         {o.isPoster ? (
           <RepliesForPoster opportunity={o} busy={busy} run={run} />
         ) : (
           <ReplyBox opportunity={o} busy={busy} run={run} />
         )}
-        <ProjectSection opportunity={o} busy={busy} run={run} />
       </div>
+
+      {o.isPoster && o.chosen && (
+        <EndorseDialog
+          open={endorsing}
+          onOpenChange={setEndorsing}
+          targetBusiness={o.chosen.business}
+          title={`Endorse ${o.chosen.business.name}`}
+          description="The work is done. Say how it went: they review your endorsement before it shows on their profile."
+          onSuccess={() => run("refresh", () => fetchOpportunity(o.id))}
+        />
+      )}
 
       <PhoneActionBar opportunity={o} />
       <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{o.project ? "Cancel this project?" : "Close this opportunity?"}</DialogTitle>
+            <DialogTitle>Close this opportunity?</DialogTitle>
             <DialogDescription>
-              {o.project
-                ? "The project ends and everyone on it is told. This can't be undone."
+              {o.chosen
+                ? `${o.chosen.business.name}, the business you chose, is told. This can't be undone.`
                 : "It stops taking replies and leaves the open list. This can't be undone."}
             </DialogDescription>
           </DialogHeader>
@@ -939,10 +963,10 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
               disabled={busy === "close"}
               onClick={async () => {
                 setConfirmClose(false);
-                await run("close", () => closeOpportunity(o.id), o.project ? "Project cancelled" : "Opportunity closed");
+                await run("close", () => closeOpportunity(o.id), "Opportunity closed");
               }}
             >
-              {o.project ? "Cancel project" : "Close opportunity"}
+              Close opportunity
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -73,16 +73,14 @@ function withdrawReply(id) {
   return apiFetch(`/opportunities/${id}/reply`, { method: "DELETE" }).then((d) => d.opportunity);
 }
 
-function pickPartners(id, replyIds) {
-  return post(`/opportunities/${id}/pick`, { replyIds });
+// The poster chooses one business from the replies.
+function chooseReply(id, replyId) {
+  return post(`/opportunities/${id}/pick`, { replyId });
 }
 
-function postProjectUpdate(id, body) {
-  return post(`/opportunities/${id}/updates`, { body });
-}
-
-function completeProject(id, note) {
-  return post(`/opportunities/${id}/complete`, { note: note || undefined });
+// The poster marks the work done.
+function completeOpportunity(id) {
+  return post(`/opportunities/${id}/complete`);
 }
 
 function closeOpportunity(id) {
@@ -100,8 +98,7 @@ export {
   createOpportunity,
   replyToOpportunity,
   withdrawReply,
-  pickPartners,
-  postProjectUpdate,
-  completeProject,
+  chooseReply,
+  completeOpportunity,
   closeOpportunity,
 };
