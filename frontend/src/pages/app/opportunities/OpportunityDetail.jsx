@@ -164,6 +164,7 @@ function BusinessLine({ business, suffix }) {
 }
 
 // Run a write, replace the page's state with what it returns, toast the result.
+// Resolves to the new opportunity, or false if the write failed.
 function useAction(setOpportunity) {
   const [busy, setBusy] = useState(null);
   async function run(key, fn, success) {
@@ -172,7 +173,7 @@ function useAction(setOpportunity) {
       const next = await fn();
       setOpportunity(next);
       if (success) toast.success(success);
-      return true;
+      return next;
     } catch (err) {
       toast.error(err.message);
       return false;
@@ -709,7 +710,11 @@ function ChosenForPoster({ opportunity: o, busy, run, onCompleted }) {
             className="sm:ml-auto"
             disabled={busy === "complete"}
             onClick={async () => {
-              if (await run("complete", () => completeOpportunity(o.id), "Marked as completed")) onCompleted();
+              const done = await run("complete", () => completeOpportunity(o.id), "Marked as completed");
+              // Ask for an endorsement only if they haven't already given
+              // this business one: there's one per pair, and an earlier one
+              // (from other work) still stands.
+              if (done && (!done.endorsement || done.endorsement.status === "cancelled")) onCompleted();
             }}
           >
             <Check className="h-4 w-4" /> {busy === "complete" ? "Saving…" : "Mark as completed"}
