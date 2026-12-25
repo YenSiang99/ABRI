@@ -60,7 +60,10 @@ function Privacy() {
           if you sign in with Google or Facebook, your name, your email address and the ID they
           give us for you. We don&rsquo;t receive your password or post anything for you;
         </li>
-        <li>which browsers you are signed in on, so you can see them and sign them out;</li>
+        <li>
+          the browser and IP address of each place you are signed in, so you can see them and sign
+          them out;
+        </li>
         <li>
           the business you claim, the SSM registration number you give us and the documents you
           upload, which our team reviews to verify the business;
