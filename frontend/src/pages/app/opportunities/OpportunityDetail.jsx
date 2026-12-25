@@ -33,6 +33,7 @@ import {
   withdrawReply,
 } from "@/lib/api/opportunities";
 import { toast } from "@/lib/toast";
+import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "./shared";
@@ -168,12 +169,15 @@ function BusinessLine({ business, suffix }) {
 // Run a write, replace the page's state with what it returns, toast the result.
 // Resolves to the new opportunity, or false if the write failed.
 function useAction(setOpportunity) {
+  const { refreshAccount } = useAuth();
   const [busy, setBusy] = useState(null);
   async function run(key, fn, success) {
     setBusy(key);
     try {
       const next = await fn();
       setOpportunity(next);
+      // Replies and open posts are counted against the plan.
+      refreshAccount();
       if (success) toast.success(success);
       return next;
     } catch (err) {
@@ -197,6 +201,9 @@ const MAX_FILES = 3;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic";
 
+// Malaysia time, like the allowance itself (backend lib/limits.js).
+const dayMonth = (d) =>
+  new Date(d).toLocaleDateString("en-MY", { day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" });
 const monthYear = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" });
 const fileSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -424,6 +431,21 @@ function ReplyBox({ opportunity, busy, run }) {
 
   if (!opportunity.canReply) return null;
 
+  // Out of replies: say so before they write one, not after.
+  const allowance = business?.usage?.replies;
+  if (allowance?.blocked && !opportunity.replyCounted) {
+    return (
+      <Section id="reply" title="Can your business help?">
+        <LockedFeature
+          title="No replies left this month"
+          description={`${allowance.blocked.message} Yours start again on ${dayMonth(business.usage.resetsAt)}.`}
+          requiredMembershipTier={allowance.blocked.requiredMembershipTier}
+        />
+      </Section>
+    );
+  }
+  const left = allowance?.max != null && !opportunity.replyCounted ? allowance.max - allowance.used : null;
+
   const toggleProof = (id) =>
     setProof((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_PROOF ? p : [...p, id]));
 
@@ -587,6 +609,11 @@ function ReplyBox({ opportunity, busy, run }) {
         >
           {busy === "reply" ? "Sending…" : `Reply as ${business?.name ?? "your business"}`}
         </Button>
+        {left !== null && (
+          <p className="-mt-2 text-xs text-muted-foreground">
+            {left} of {allowance.max} replies left this month
+          </p>
+        )}
       </div>
     </Section>
   );

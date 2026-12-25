@@ -212,7 +212,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
     const result = await connect(business.id, SOURCE_DIRECTORY);
     setConnecting(false);
     if (!result.ok) {
-      toast.error(result.error);
+      if (!result.limited) toast.error(result.error);
       return;
     }
     // Worded from what actually happened, not from what was pressed. A

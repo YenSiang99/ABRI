@@ -30,6 +30,7 @@ import { startPaidYear } from "../lib/businessClaim.js";
 import { getObjectStream } from "../lib/documentStore.js";
 import { serializeSsmDocument } from "../lib/ssmDocuments.js";
 import { audit, diff, requireReason } from "../lib/audit.js";
+import { closeUpgradeRequests } from "../lib/upgradeRequests.js";
 
 const router = Router();
 
@@ -561,7 +562,7 @@ router.post(
       }
       const reason = requireReason(req);
       const verified = ENDORSABLE_VERIFICATION_LEVELS.has(business.verificationLevel);
-      const data = verified ? startPaidYear(membershipTier) : { pendingMembershipTier: membershipTier };
+      const data = verified ? startPaidYear(membershipTier, business) : { pendingMembershipTier: membershipTier };
       const [updated] = await prisma.$transaction([
         prisma.business.update({ where: { id: business.id }, data }),
         audit(prisma, {
@@ -571,6 +572,7 @@ router.post(
           changes: diff(business, { ...business, ...data }, PLAN_FIELDS),
           reason,
         }),
+        closeUpgradeRequests(prisma, business.id, "paid"),
       ]);
       return res.json({ business: updated, startsAtVerification: !verified });
     }
@@ -595,9 +597,58 @@ router.post(
         changes: diff(business, { ...business, ...data }, PLAN_FIELDS),
         reason,
       }),
+      // Put on a plan by hand: whatever they asked for has been answered.
+      ...(membershipTier === "free" ? [] : [closeUpgradeRequests(prisma, business.id, "paid")]),
     ]);
 
     res.json({ business: updated });
+  }),
+);
+
+// Members who pressed "Request upgrade", oldest first. Recording the payment
+// (POST /businesses/:id/membership-tier with paid) closes the request.
+router.get(
+  "/upgrade-requests",
+  asyncHandler(async (req, res) => {
+    const requests = await prisma.upgradeRequest.findMany({
+      where: { status: "open" },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        tier: true,
+        createdAt: true,
+        account: { select: { name: true, email: true, phone: true } },
+        business: {
+          select: {
+            id: true,
+            name: true,
+            verificationLevel: true,
+            membershipTier: true,
+            membershipTierExpiresAt: true,
+            isFoundingMember: true,
+          },
+        },
+      },
+    });
+    res.json({ requests });
+  }),
+);
+
+router.post(
+  "/upgrade-requests/:id/dismiss",
+  asyncHandler(async (req, res) => {
+    const request = await prisma.upgradeRequest.findUnique({ where: { id: req.params.id }, include: { business: true } });
+    if (!request || request.status !== "open") return res.status(404).json({ error: "That request is already closed." });
+    await prisma.$transaction([
+      closeUpgradeRequests(prisma, request.businessId, "dismissed"),
+      audit(prisma, {
+        actor: req.account,
+        action: "plan.request_dismissed",
+        business: request.business,
+        changes: { pendingMembershipTier: [request.tier, null] },
+      }),
+    ]);
+    res.json({ ok: true });
   }),
 );
 

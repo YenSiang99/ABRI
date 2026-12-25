@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
+import { LimitDialog } from "@/components/app/LimitDialog";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { BUSINESS_CATEGORIES, BUSINESS_LOCATIONS } from "@/lib/businessVocab";
@@ -158,6 +159,7 @@ function Choice({ label, value, options, onChange }) {
 
 function PostOpportunityDialog({ open, onOpenChange }) {
   const navigate = useNavigate();
+  const { refreshAccount } = useAuth();
   const [form, setForm] = useState(BLANK);
   const [saving, setSaving] = useState(false);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -186,6 +188,7 @@ function PostOpportunityDialog({ open, onOpenChange }) {
         requirements: form.requirements.trim(),
         budget: form.budget.trim(),
       });
+      refreshAccount();
       toast.success("Posted. Businesses that can help will reply here.");
       onOpenChange(false);
       setForm(BLANK);
@@ -556,6 +559,7 @@ function Opportunities() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { business: myBusiness } = useAuth();
+  const postsBlocked = myBusiness?.usage?.openPosts.blocked ?? null;
   const [searchParams] = useSearchParams();
   const requested = searchParams.get("tab");
   const tab = TABS.includes(requested) ? requested : "open";
@@ -860,7 +864,14 @@ function Opportunities() {
         </div>
       )}
 
-      <PostOpportunityDialog open={posting} onOpenChange={setPosting} />
+      {/* At the limit the button answers with what to do about it, not with
+          a form that would be refused at the end. */}
+      <LimitDialog
+        title="You already have a post open"
+        limit={posting ? postsBlocked : null}
+        onClose={() => setPosting(false)}
+      />
+      <PostOpportunityDialog open={posting && !postsBlocked} onOpenChange={setPosting} />
     </div>
   );
 }

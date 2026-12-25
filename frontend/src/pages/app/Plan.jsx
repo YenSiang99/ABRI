@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PageFrame } from "@/components/app/SectionLayout";
 import { Check, Minus } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -13,6 +14,8 @@ import {
   membershipTierPriceNote,
   membershipTierUpgrades,
 } from "@/lib/membershipTiers";
+import { requestUpgrade } from "@/lib/api/businesses";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 // The in-app membership screen. CARDS, where the public
@@ -36,24 +39,39 @@ import { cn } from "@/lib/utils";
 
 // The lower tiers get no button. A Free member does not need an affordance
 // for "downgrade to nothing", and offering one on a Pro member's screen
-// invites a support ticket the product can't service — there is no billing
-// flow behind any of this yet. `to` matches the public cards' CTAs, which
-// are also the only destinations that exist.
+// invites a support ticket the product can't service.
+//
+// There is no checkout. The button asks ABRI for the plan, which puts it on
+// the admin's list (pages/admin/UpgradeRequests.jsx); someone gets in touch
+// and records the payment. A paid plan can be renewed the same way in its
+// last RENEW_DAYS.
 //
 // A Founding member gets no buttons at all: they pay nothing during the
 // founding period, so there is nothing to buy.
-function ctaFor(tier, currentTier, founding) {
+const RENEW_DAYS = 45;
+
+function ctaFor(tier, business) {
   const i = MEMBERSHIP_TIER_ORDER.indexOf(tier);
-  const current = MEMBERSHIP_TIER_ORDER.indexOf(currentTier);
-  if (i === current) return { label: "Current plan", current: true };
+  const current = MEMBERSHIP_TIER_ORDER.indexOf(business.membershipTier);
+  const founding = business.membershipTierGrant === "founding";
+  if (i === current) {
+    const daysLeft = (new Date(business.membershipTierExpiresAt) - Date.now()) / 86_400_000;
+    const ending = tier !== "free" && !founding && business.membershipTierExpiresAt && daysLeft <= RENEW_DAYS;
+    if (!ending) return { label: "Current plan", done: true };
+    if (business.upgradeRequest?.tier === tier) return { label: "Renewal requested", done: true };
+    return { label: `Renew ${membershipTierLabel[tier]}`, request: true };
+  }
   if (i < current || founding) return null;
-  if (tier === "enterprise") return { label: "Talk to us", to: "/register" };
-  return { label: `Upgrade to ${membershipTierLabel[tier]}`, to: "/register" };
+  // Already paid for, waiting on verification (see PlanTerm).
+  if (i <= MEMBERSHIP_TIER_ORDER.indexOf(business.pendingMembershipTier)) return null;
+  if (business.upgradeRequest?.tier === tier) return { label: "Requested", done: true };
+  if (tier === "enterprise") return { label: "Talk to us", request: true };
+  return { label: `Request ${membershipTierLabel[tier]}`, request: true };
 }
 
-function TierCard({ tier, currentTier, founding }) {
-  const cta = ctaFor(tier, currentTier, founding);
-  const isCurrent = tier === currentTier;
+function TierCard({ tier, business, onRequest, busy }) {
+  const cta = ctaFor(tier, business);
+  const isCurrent = tier === business.membershipTier;
   const below = MEMBERSHIP_TIER_ORDER[MEMBERSHIP_TIER_ORDER.indexOf(tier) - 1];
   const features = membershipTierUpgrades(tier);
 
@@ -87,17 +105,16 @@ function TierCard({ tier, currentTier, founding }) {
 
       <div className="mt-5">
         {cta ? (
-          cta.current ? (
+          cta.done ? (
             <Button variant="outline" size="lg" className="w-full" disabled>
               {cta.label}
             </Button>
           ) : (
             <Button
-              variant={isCurrent ? "outline" : "default"}
               size="lg"
               className="w-full"
-              render={<Link to={cta.to} />}
-              nativeButton={false}
+              disabled={busy}
+              onClick={() => onRequest(tier)}
             >
               {cta.label}
             </Button>
@@ -175,9 +192,69 @@ function PlanTerm({ business }) {
   return null;
 }
 
+const USAGE_ROWS = [
+  ["replies", "Replies to opportunities"],
+  ["requests", "Connection requests"],
+  ["openPosts", "Opportunities open"],
+];
+
+// How much of a limited plan is used. Unlimited rows are left out, so Pro
+// shows nothing here at all.
+function Usage({ usage }) {
+  const rows = USAGE_ROWS.filter(([kind]) => usage?.[kind].max != null);
+  if (!rows.length) return null;
+  const resets = new Date(usage.resetsAt).toLocaleDateString("en-MY", {
+    day: "numeric",
+    month: "long",
+    timeZone: "Asia/Kuala_Lumpur",
+  });
+  return (
+    <section className="mt-6 max-w-2xl rounded-2xl border border-border bg-card p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-foreground">This month</h2>
+        <span className="text-xs text-muted-foreground">Starts again on {resets}</span>
+      </div>
+      <dl className="mt-4 grid gap-5 sm:grid-cols-3">
+        {rows.map(([kind, label]) => {
+          const { used, max } = usage[kind];
+          return (
+            <div key={kind}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 text-sm font-medium text-foreground">
+                {used} of {max}
+                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                  <span
+                    className="block h-full rounded-full bg-foreground"
+                    style={{ width: `${Math.min(100, (used / max) * 100)}%` }}
+                  />
+                </span>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
 function Plan() {
-  const { business } = useAuth();
+  const { account, business, refreshAccount } = useAuth();
+  const [busy, setBusy] = useState(false);
   const currentTier = business.membershipTier;
+  const asked = business.upgradeRequest;
+
+  async function request(tier) {
+    setBusy(true);
+    try {
+      await requestUpgrade(tier);
+      await refreshAccount();
+      toast.success(`Request sent. We'll contact you at ${account.email} about payment.`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <PageFrame
@@ -201,11 +278,20 @@ function Plan() {
           )}
         </div>
         <PlanTerm business={business} />
+        {asked && (
+          <p className="mt-2 text-sm text-foreground">
+            You asked for {membershipTierLabel[asked.tier]} on{" "}
+            {new Date(asked.createdAt).toLocaleDateString("en-MY", { day: "numeric", month: "long" })}. We&rsquo;ll
+            contact you at {account.email} about payment.
+          </p>
+        )}
       </div>
+
+      <Usage usage={business.usage} />
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {MEMBERSHIP_TIER_ORDER.map((tier) => (
-          <TierCard key={tier} tier={tier} currentTier={currentTier} founding={business.membershipTierGrant === "founding"} />
+          <TierCard key={tier} tier={tier} business={business} onRequest={request} busy={busy} />
         ))}
       </div>
 

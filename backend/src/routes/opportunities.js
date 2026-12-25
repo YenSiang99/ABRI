@@ -12,6 +12,7 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import { deleteObject, documentStoreReady, getObjectStream, putObject } from "../lib/documentStore.js";
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
 import { checkReviewTone } from "../lib/reviewTone.js";
+import { alreadySpent, spend } from "../lib/limits.js";
 
 // OPPORTUNITIES: a business posts a need, others reply with a pitch and how
 // to reach them, the poster talks to them off ABRI (WhatsApp, a call, email),
@@ -23,11 +24,14 @@ import { checkReviewTone } from "../lib/reviewTone.js";
 // Revived from the shelved Asks/Requests board in a smaller shape (the
 // seeding-stage rule: the smallest version that closes the loop):
 //   - a reply offers the replier THEMSELVES; no recommending a third party
-//   - no tier gate, no expiry, no moderation queue, no match alerts
+//   - no expiry, no moderation queue, no match alerts
 //   - one business is chosen per opportunity
 //
 // WHO MAY ACT: any account with an APPROVED claim on a business. Reads need
 // only a session, so an admin with no business can still look at the board.
+//
+// WHAT FREE MAY DO: read everything, and reply or post a little. The numbers,
+// and what is never limited, are in lib/limits.js.
 //
 // WHO SEES WHAT:
 //   - the opportunity and its poster: any member
@@ -232,7 +236,13 @@ async function detailFor(opportunity, viewerBusinessId) {
       select: { id: true, status: true },
     });
   }
-  return serializeDetail(opportunity, viewerBusinessId, endorsement);
+  const detail = serializeDetail(opportunity, viewerBusinessId, endorsement);
+  // They replied here this month and withdrew: replying again is free, so the
+  // reply box must not say they've run out.
+  const replyCounted =
+    Boolean(detail.canReply && viewerBusinessId) &&
+    (await alreadySpent(prisma, viewerBusinessId, "replies", opportunity.id));
+  return { ...detail, replyCounted };
 }
 
 // The board. ?view=
@@ -330,8 +340,10 @@ router.post(
     const category = body.category ? String(body.category) : null;
     if (category && !isValidCategory(category)) fail(400, "Pick a category from the list.");
 
-    const created = await prisma.opportunity.create({
-      data: { postedById: own.id, title, detail, category, ...cleanFacts(body) },
+    const data = { postedById: own.id, title, detail, category, ...cleanFacts(body) };
+    const created = await prisma.$transaction(async (tx) => {
+      await spend(tx, own, "openPosts");
+      return tx.opportunity.create({ data });
     });
     await notifyWatchersOfActivity(prisma, own.id, "watched_business_posted", { opportunityId: created.id });
     res.status(201).json({ opportunity: await detailFor(await loadOpportunity(created.id), own.id) });
@@ -370,9 +382,12 @@ router.post(
 
     try {
       await prisma.$transaction(async (tx) => {
+        // After the create, so a second reply to the same post is still told
+        // that and not that it ran out.
         await tx.opportunityReply.create({
           data: { opportunityId: opportunity.id, businessId: own.id, message, price, canStart, portfolioEntryIds, ...contact },
         });
+        await spend(tx, own, "replies", opportunity.id);
         await tx.opportunity.update({ where: { id: opportunity.id }, data: { lastActivityAt: new Date() } });
         await createActivityEvent(tx, {
           businessId: opportunity.postedById,

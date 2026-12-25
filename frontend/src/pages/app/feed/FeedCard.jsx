@@ -161,6 +161,7 @@ function FeedActions({ event, onEndorse }) {
     const wasIncoming = connectState === "incoming";
     const result = await connect(target.id, SOURCE_DIRECTORY);
     setConnectBusy(false);
+    if (result.limited) return;
     if (!result.ok) return toast.error(result.error);
     toast.success(
       wasIncoming || result.connection?.status === "accepted"

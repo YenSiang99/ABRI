@@ -61,9 +61,9 @@ Members can connect with other businesses, follow them, and see a trust feed of 
 Plus and Pro members get one ABRI NFC card. Tapping it opens your verified ABRI profile, so the people you meet see that your business is real before they see your contact details.
 
 ## Plans and pricing
-- **Free** (RM0, forever): listed in the directory, the ABRI Verified badge once checked, a full editable profile, the trust feed, your contact details visible to members, and a count of who viewed your profile.
-- **Plus** (RM490 / year): everything in Free, plus giving endorsements (20 a month), accepting endorsements and testimonials on your profile, seeing which of a business's endorsers you already know, and one NFC card.
-- **Pro** (RM1,490 / year): everything in Plus, plus 40 endorsements a month, seeing who viewed your profile, watching businesses for verification changes, and a record of who you checked.
+- **Free** (RM0, forever): listed in the directory, the ABRI Verified badge once checked, a full editable profile, the trust feed, your contact details visible to members, and a count of who viewed your profile. You can read every opportunity, reply to 2 a month, keep 1 of your own open at a time, and send 5 connection requests a month. Accepting requests is always free.
+- **Plus** (RM490 / year): everything in Free, plus 20 replies to opportunities a month, unlimited posts and connection requests, giving endorsements (20 a month), accepting endorsements and testimonials on your profile, seeing which of a business's endorsers you already know, and one NFC card.
+- **Pro** (RM1,490 / year): everything in Plus, plus unlimited replies to opportunities, 40 endorsements a month, seeing who viewed your profile, watching businesses for verification changes, and a record of who you checked.
 - **Enterprise** (custom pricing, from RM3,500): for organisations. Contact us.
 
 Joining is free. Paid plans are optional.

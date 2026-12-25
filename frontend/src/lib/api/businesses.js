@@ -190,7 +190,14 @@ function updateMyBusiness(payload) {
   return apiFetch("/businesses/me", { method: "PATCH", body: payload });
 }
 
+// Asks ABRI to move this business to a paid plan, or renew it. Someone
+// contacts them to take the payment.
+function requestUpgrade(tier) {
+  return apiFetch("/businesses/me/upgrade-request", { method: "POST", body: { tier } });
+}
+
 export {
+  requestUpgrade,
   fetchBusinesses,
   fetchBusinessPage,
   fetchDirectoryFacets,

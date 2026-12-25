@@ -167,6 +167,14 @@ function fetchAudit(params = {}) {
   return apiFetch(`/admin/audit?${query}`);
 }
 
+function fetchUpgradeRequests() {
+  return apiFetch("/admin/upgrade-requests").then((data) => data.requests);
+}
+
+function dismissUpgradeRequest(id) {
+  return apiFetch(`/admin/upgrade-requests/${id}/dismiss`, { method: "POST" });
+}
+
 // Held and reported reviews (backend/src/routes/admin.js).
 function fetchAdminReviews() {
   return apiFetch("/admin/reviews").then((d) => d.reviews);
@@ -178,6 +186,8 @@ function decideAdminReview(id, decision) {
 }
 
 export {
+  fetchUpgradeRequests,
+  dismissUpgradeRequest,
   fetchAudit,
   fetchAdminReviews,
   decideAdminReview,

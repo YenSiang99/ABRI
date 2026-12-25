@@ -14,6 +14,7 @@ import {
 } from "../lib/connections.js";
 import { UNCLAIMED } from "../lib/verificationLevels.js";
 import { resolveCard } from "../lib/cards.js";
+import { spend } from "../lib/limits.js";
 
 const router = Router();
 
@@ -184,13 +185,16 @@ router.post(
     }
 
     try {
-      const connection = await prisma.$transaction((tx) =>
-        createConnection(tx, {
+      const connection = await prisma.$transaction(async (tx) => {
+        // Only a new request counts. A tap connects on the spot and is free,
+        // and answering someone who already asked returned above.
+        if (!AUTO_ACCEPT_SOURCES.has(source)) await spend(tx, own, "requests", target.id);
+        return createConnection(tx, {
           actorBusinessId: own.id,
           counterpartyId: target.id,
           source,
-        }),
-      );
+        });
+      });
       return respondWithConnection(res, connection.id, own.id, 201);
     } catch (err) {
       // The findUnique above is a pre-check, not a lock — two concurrent

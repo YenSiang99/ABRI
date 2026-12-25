@@ -33,7 +33,7 @@ function ReasonField({ value, onChange, placeholder, className }) {
 
 // "Are you sure, and why?" for an action that is a single button. onConfirm
 // gets the reason and resolves to true when it worked.
-function ReasonDialog({ open, title, description, confirmLabel, placeholder, onConfirm, onClose }) {
+function ReasonDialog({ open, title, description, confirmLabel, confirmVariant = "destructive", placeholder, onConfirm, onClose }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -63,7 +63,7 @@ function ReasonDialog({ open, title, description, confirmLabel, placeholder, onC
             <Button type="button" variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" variant="destructive" disabled={busy || !hasReason(reason)}>
+            <Button type="submit" variant={confirmVariant} disabled={busy || !hasReason(reason)}>
               {confirmLabel}
             </Button>
           </DialogFooter>

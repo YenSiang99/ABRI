@@ -6,6 +6,7 @@ import {
   acceptConnection as apiAcceptConnection,
   removeConnection as apiRemoveConnection,
 } from "@/lib/api/connections";
+import { LimitDialog } from "@/components/app/LimitDialog";
 import { useAuth } from "./AuthContext";
 
 // One copy of "who am I connected to, and who is waiting on whom", shared by
@@ -31,7 +32,8 @@ import { useAuth } from "./AuthContext";
 const ConnectionsContext = createContext(null);
 
 function ConnectionsProvider({ children }) {
-  const { business, loading: authLoading } = useAuth();
+  const { business, loading: authLoading, refreshAccount } = useAuth();
+  const [limit, setLimit] = useState(null);
   const [loaded, setLoaded] = useState({ businessId: null, connections: [], error: false });
 
   const businessId = business?.id ?? null;
@@ -173,10 +175,18 @@ function ConnectionsProvider({ children }) {
         connection,
         ...current.filter((c) => c.id !== connection.id),
       ]);
+      // The plan page and the monthly count read usage from the account.
+      if (created) refreshAccount();
       // `created` distinguishes a new edge from one that was already there —
       // CardTap words its confirmation from it.
       return { ok: true, connection, created };
     } catch (err) {
+      // Out of requests for the month. Shown here, once, for every Connect
+      // button; `limited` tells the caller there is nothing left to toast.
+      if (err.status === 402) {
+        setLimit({ message: err.message, requiredMembershipTier: err.requiredMembershipTier });
+        return { ok: false, limited: true, error: err.message };
+      }
       return { ok: false, error: err.message };
     }
   }
@@ -227,7 +237,12 @@ function ConnectionsProvider({ children }) {
     refreshConnections,
   };
 
-  return <ConnectionsContext.Provider value={value}>{children}</ConnectionsContext.Provider>;
+  return (
+    <ConnectionsContext.Provider value={value}>
+      {children}
+      <LimitDialog title="No connection requests left this month" limit={limit} onClose={() => setLimit(null)} />
+    </ConnectionsContext.Provider>
+  );
 }
 
 function useConnections() {

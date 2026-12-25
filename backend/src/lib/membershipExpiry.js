@@ -1,5 +1,6 @@
 import { prisma } from "../prisma.js";
 import { audit } from "./audit.js";
+import { sendExpiryNotices } from "./membershipNotices.js";
 
 // Membership tiers END now. membershipTierExpiresAt was recorded and never
 // read until the Founding programme gave every founding member a real end
@@ -56,7 +57,10 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 // Called once at boot (src/index.js). unref'd so it never holds the process
 // open, and a failed sweep only logs: the gates are already exact without it.
 function startMembershipSweep() {
-  const run = () => sweepExpiredMemberships().catch((err) => console.error("[membershipExpiry] sweep failed", err));
+  const run = () =>
+    sweepExpiredMemberships()
+      .then(() => sendExpiryNotices())
+      .catch((err) => console.error("[membershipExpiry] sweep failed", err));
   run();
   setInterval(run, SWEEP_EVERY_MS).unref();
 }

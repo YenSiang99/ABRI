@@ -90,6 +90,30 @@ const MEMBERSHIP_TIER_FEATURES = [
     pro: true,
     enterprise: true,
   },
+  // ENFORCED. These three repeat LIMITS in backend/src/lib/limits.js; change
+  // both together. A calendar month, unlike the endorsement cap below.
+  // Reading opportunities is open to every plan.
+  {
+    label: "Replies to opportunities",
+    free: "2 / mo",
+    plus: "20 / mo",
+    pro: "Unlimited",
+    enterprise: "Unlimited",
+  },
+  {
+    label: "Opportunities you can have open",
+    free: "1 at a time",
+    plus: "Unlimited",
+    pro: "Unlimited",
+    enterprise: "Unlimited",
+  },
+  {
+    label: "Connection requests",
+    free: "5 / mo",
+    plus: "Unlimited",
+    pro: "Unlimited",
+    enterprise: "Unlimited",
+  },
   // ENFORCED, by `networkOverlap` — and the only row here that gates on the
   // VIEWER's plan rather than the subject's. It is allowed to because it
   // withholds nothing the seller published: it compares the reader's own

@@ -147,7 +147,7 @@ function AppDirectory() {
     const result = await connect(target.id, SOURCE_DIRECTORY);
     setConnectingId(null);
     if (!result.ok) {
-      toast.error(result.error);
+      if (!result.limited) toast.error(result.error);
       return;
     }
     // Worded from what the server actually did, not from the button that was

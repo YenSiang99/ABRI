@@ -13,7 +13,9 @@ import { requireAuth, optionalAuth } from "../middleware/auth.js";
 import { messageFor, pruneActivityEvents } from "../lib/activityEvents.js";
 import { endorsementLevelFor } from "../lib/endorsementLevel.js";
 import { publicBusinessView } from "../lib/accountView.js";
-import { can } from "../lib/entitlements.js";
+import { can, MEMBERSHIP_TIER_RANK } from "../lib/entitlements.js";
+import { effectiveMembershipTier } from "../lib/membershipExpiry.js";
+import { openUpgradeRequest, requestUpgrade } from "../lib/upgradeRequests.js";
 import { contactVisibility } from "../lib/contactVisibility.js";
 import { normalizeBusinessEdit } from "../lib/contactFields.js";
 import { ensureDirectoryOrder } from "../lib/directoryOrder.js";
@@ -1449,6 +1451,28 @@ router.post(
       account: serializeAccount(account),
       business: publicBusinessView(business),
     });
+  }),
+);
+
+// "Request upgrade" (or renewal) on the Plan page. There is no checkout, so
+// this puts them on the admin's list; asking again changes which plan.
+router.post(
+  "/me/upgrade-request",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { businessId } = req.account;
+    if (!businessId) return res.status(403).json({ error: "You need a claimed business to do this." });
+    const business = await prisma.business.findUnique({ where: { id: businessId } });
+    const tier = req.body?.tier;
+    const current = effectiveMembershipTier(business);
+    if (!Object.hasOwn(MEMBERSHIP_TIER_RANK, tier) || tier === "free") {
+      return res.status(400).json({ error: "Pick a plan to move to." });
+    }
+    if (MEMBERSHIP_TIER_RANK[tier] < MEMBERSHIP_TIER_RANK[current]) {
+      return res.status(400).json({ error: "Your plan already includes that." });
+    }
+    await requestUpgrade({ businessId, accountId: req.account.id, tier });
+    res.status(201).json({ upgradeRequest: await openUpgradeRequest(businessId) });
   }),
 );
 

@@ -408,6 +408,7 @@ function Dashboard() {
     const wasIncoming = connectionStateWith(target.id).state === "incoming";
     const result = await connect(target.id, SOURCE_DIRECTORY);
     setConnectingId(null);
+    if (result.limited) return;
     if (!result.ok) return toast.error(result.error);
     toast.success(
       wasIncoming || result.connection?.status === "accepted"

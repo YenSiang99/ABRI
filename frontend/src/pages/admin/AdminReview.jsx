@@ -20,6 +20,7 @@ import { MEMBERSHIP_TIER_ORDER, membershipTierLabel } from "@/lib/membershipTier
 import { CLAIMED, SSM_VERIFIED } from "@/lib/verificationLevels";
 import { ReasonDialog, ReasonField } from "@/components/app/Reason";
 import { hasReason } from "@/lib/auditText";
+import { UpgradeRequests } from "./UpgradeRequests";
 import { FoundingSettings } from "@/pages/admin/FoundingSettings";
 
 // The claimant's SSM number beside what the public registers say about this
@@ -662,6 +663,7 @@ function AdminReview() {
         self-approved claims arrive in the verification queue instead. Removing an approved claim
         reverts the listing to unclaimed.
       </p>
+      <UpgradeRequests onRecorded={() => loadData().catch(() => {})} />
       <FoundingSettings />
       {allClaims.length === 0 ? (
         <p className="mt-10 text-sm text-muted-foreground">No claims to review yet.</p>

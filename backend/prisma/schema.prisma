@@ -294,6 +294,10 @@ model Business {
 
   reviewsGiven    Review[] @relation("ReviewFrom")
   reviewsReceived Review[] @relation("ReviewTo")
+
+  usageEvents       UsageEvent[]
+  upgradeRequests   UpgradeRequest[]
+  membershipNotices MembershipNotice[]
 }
 
 model Account {
@@ -383,6 +387,7 @@ model Account {
   claimCodes          ClaimCode[]
   passwordResetTokens PasswordResetToken[]
   sessions            Session[]
+  upgradeRequests     UpgradeRequest[]
   cards               Card[]
   ssmDocuments        SsmDocument[]
 }
@@ -1678,4 +1683,53 @@ model AuditLog {
 
   @@index([at])
   @@index([businessId, at])
+}
+
+// One use of a monthly allowance (lib/limits.js). Its own table because the
+// thing it counts can be taken back: withdrawing a reply or a connection
+// request deletes that row, and must not hand the allowance back with it.
+model UsageEvent {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  // "replies" | "requests"
+  kind       String
+  // The opportunity or business it was about.
+  subjectId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, kind, createdAt])
+}
+
+// A member asking to pay (Plan page → "Request upgrade"). There is no
+// checkout yet, so an admin follows it up and records the payment, which
+// closes it. status: "open" | "paid" | "dismissed"; one open per business,
+// kept by lib/upgradeRequests.js.
+model UpgradeRequest {
+  id         String    @id @default(cuid())
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  accountId  String
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  tier       String
+  status     String    @default("open")
+  createdAt  DateTime  @default(now())
+  closedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([businessId])
+}
+
+// A "your plan is ending" email that was sent (lib/membershipNotices.js), so
+// it is sent once for each end date.
+model MembershipNotice {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  // How many days before: 30 or 7.
+  days       Int
+  sentAt     DateTime @default(now())
+
+  @@unique([businessId, expiresAt, days])
 }

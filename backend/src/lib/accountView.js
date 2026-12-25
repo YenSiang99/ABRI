@@ -1,3 +1,5 @@
+import { usageFor } from "./limits.js";
+import { openUpgradeRequest } from "./upgradeRequests.js";
 import { logoUrlFor } from "./logoUrl.js";
 import { prisma } from "../prisma.js";
 import { ENDORSABLE_VERIFICATION_LEVELS } from "./verificationLevels.js";
@@ -297,10 +299,12 @@ async function loadAccountView(accountId) {
   // Same function the public route calls, so there is no owner-only variant of
   // this history. See lib/verificationTimeline.js: it deliberately keeps the
   // rows the feed drops, which is the half that can be unflattering.
-  const [portfolioRows, portfolioSummary, verificationTimeline] = await Promise.all([
+  const [portfolioRows, portfolioSummary, verificationTimeline, usage, upgradeRequest] = await Promise.all([
     confirmedPortfolioFor(business.id),
     portfolioSummaryFor(business.id),
     verificationTimelineFor(prisma, business),
+    usageFor(business),
+    openUpgradeRequest(business.id),
   ]);
 
   return {
@@ -313,6 +317,10 @@ async function loadAccountView(accountId) {
       entries: portfolioRows.map((e) => serializePortfolioEntry(e, business.id)),
       portfolioSummary,
       verificationTimeline,
+      // This month's allowances and what's used (lib/limits.js), and the plan
+      // they've asked for, if an admin hasn't dealt with it yet.
+      usage,
+      upgradeRequest,
     },
   };
 }

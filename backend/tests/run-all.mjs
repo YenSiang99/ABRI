@@ -97,6 +97,9 @@ const SUITES = [
   // The admin activity log: what gets an entry, and which changes refuse to
   // happen without a reason. Its own e2e-audit-* rows.
   "audit.mjs",
+  // What each plan may do in a month, upgrade requests, and the emails before
+  // a plan ends. Its own e2e-limit-* rows.
+  "limits.mjs",
 ];
 
 // `npm test -- google security` runs just those, in the order above.

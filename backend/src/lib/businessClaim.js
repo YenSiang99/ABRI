@@ -163,13 +163,19 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
 
 // The Business fields for a paid year of `tier` starting now. Twelve months,
 // because every paid tier is annual (see the pricing page).
-function startPaidYear(tier, now = new Date()) {
-  const expiresAt = new Date(now);
+// Renewing the same paid tier before it ends adds the year to the end, so
+// paying early never costs them the days they had left.
+function startPaidYear(tier, business = null, now = new Date()) {
+  const renewing =
+    business?.membershipTierGrant === "paid" &&
+    business.membershipTier === tier &&
+    business.membershipTierExpiresAt > now;
+  const expiresAt = new Date(renewing ? business.membershipTierExpiresAt : now);
   expiresAt.setFullYear(expiresAt.getFullYear() + 1);
   return {
     membershipTier: tier,
     membershipTierGrant: "paid",
-    membershipTierStartedAt: now,
+    ...(renewing ? {} : { membershipTierStartedAt: now }),
     membershipTierExpiresAt: expiresAt,
     pendingMembershipTier: null,
   };
