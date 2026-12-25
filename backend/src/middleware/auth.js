@@ -1,17 +1,15 @@
-import { prisma } from "../prisma.js";
-import { SESSION_COOKIE, verifySessionToken } from "../lib/jwt.js";
+import { findSession, needsMfa } from "../lib/session.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 
 // The half both middlewares below share: resolve the session cookie to an
 // Account row, or null. Never throws and never responds — every way a session
-// can fail (no cookie, forged or expired token, an account deleted since the
-// token was minted) collapses to null here, so the caller is the one that
-// decides whether that's a 401 or simply "nobody is logged in".
+// can fail (lib/session.js findSession) collapses to null here, so the caller
+// is the one that decides whether that's a 401 or simply "nobody is logged in".
 //
-// No `include: { business: true }` on purpose: businessId and isAdmin are
-// plain columns on Account, which is everything either caller needs today,
-// and keeping this to a single primary-key lookup is what makes optionalAuth
-// cheap enough to mount on a public, high-traffic route.
+// AN ADMIN WHO STILL OWES THEIR AUTHENTICATOR CODE IS NOBODY. Decided here
+// rather than in requireAdmin, so a stolen admin password opens nothing at
+// all: not the admin routes, and not the member ones either. The only routes
+// that see such a session are the ones that finish it (requireSession below).
 //
 // A CLAIM THAT ISN'T APPROVED OWNS NOTHING. A pending claimant can log in
 // (they confirm their own email and wait for the admin with the app open),
@@ -25,12 +23,22 @@ import { asyncHandler } from "../lib/asyncHandler.js";
 // routes about the claim (lib/accountView.js, POST /businesses/me/claim)
 // should touch.
 async function accountFromSession(req) {
-  const accountId = verifySessionToken(req.cookies[SESSION_COOKIE]);
-  if (!accountId) return null;
-  const account = await prisma.account.findUnique({ where: { id: accountId } });
-  if (!account || account.claimStatus === "approved") return account;
+  const found = await findSession(req);
+  if (!found || needsMfa(found.account, found.session)) return null;
+  req.session = found.session;
+  const { account } = found;
+  if (account.claimStatus === "approved") return account;
   return { ...account, businessId: null, claimBusinessId: account.businessId };
 }
+
+// For the few routes that work on the session itself and must also accept an
+// admin who hasn't entered their code yet: GET /auth/me and /auth/mfa.
+const requireSession = asyncHandler(async (req, res, next) => {
+  const found = await findSession(req);
+  if (!found) return res.status(401).json({ error: "Not authenticated." });
+  Object.assign(req, found);
+  next();
+});
 
 // Loads the account for the session cookie onto req.account. 401s if there's
 // no valid session — use this on any route that needs a logged-in account.
@@ -69,4 +77,4 @@ const optionalAuth = asyncHandler(async (req, res, next) => {
   next();
 });
 
-export { requireAuth, optionalAuth };
+export { requireAuth, optionalAuth, requireSession };

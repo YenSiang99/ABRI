@@ -15,6 +15,7 @@ import { hashPassword } from "../src/lib/password.js";
 import { sweepExpiredMemberships } from "../src/lib/membershipExpiry.js";
 import assert from "node:assert";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const P = "e2e-";
 const PASSWORD = "e2e-password-123";
@@ -52,6 +53,7 @@ await db.account.upsert({
             passwordHash: hash, emailVerified: true, isAdmin: true },
 });
 const admin = await login(`${P}admin@e2e.test`);
+await passMfa(db, "e2e-admin@e2e.test");
 
 const day = 24 * 60 * 60 * 1000;
 const inDays = (n) => new Date(Date.now() + n * day).toISOString();

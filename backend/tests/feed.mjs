@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password.js";
 import assert from "node:assert";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 const url = TEST_DATABASE_URL;
 const db = new PrismaClient({ datasourceUrl: url });
 const P = "e2e-";
@@ -52,6 +53,7 @@ const primary = await login(`${P}primary@e2e.test`);
 const a2 = await login(`${P}a2@e2e.test`);
 const a3 = await login(`${P}a3@e2e.test`);
 const admin = await login(`${P}admin@e2e.test`);
+await passMfa(db, "e2e-admin@e2e.test");
 
 const feed = async (client, scope = "network") => (await client(`/feed?scope=${scope}`)).data.events;
 const findByEndorsement = (events, id) => events.find((e) => e.type === "endorsement_published" && e.id === id);

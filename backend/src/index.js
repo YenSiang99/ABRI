@@ -21,6 +21,7 @@ import { cardRouter } from "./routes/cards.js";
 import { seoRouter } from "./routes/seo.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { startMembershipSweep } from "./lib/membershipExpiry.js";
+import { startSessionSweep } from "./lib/session.js";
 
 const app = express();
 // Behind nginx on the EC2 host, so the client's real IP and protocol arrive
@@ -71,6 +72,10 @@ app.use(errorHandler);
 
 const port = process.env.PORT || 4000;
 startMembershipSweep();
+startSessionSweep();
+if (process.env.NODE_ENV === "production" && !process.env.ENCRYPTION_KEY) {
+  console.warn("[auth] No ENCRYPTION_KEY: admins can't sign in on this server until it is set.");
+}
 
 app.listen(port, () => {
   console.log(`ABRI backend listening on http://localhost:${port}`);

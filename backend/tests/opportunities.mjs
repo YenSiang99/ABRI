@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import assert from "node:assert";
 import { hashPassword } from "../src/lib/password.js";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const P = "e2e-opp-";
@@ -194,6 +195,7 @@ ok("only the reviewed business reports, once, with a reason; the review stays up
 
 await db.account.create({ data: { email: "e2e-opp-admin@e2e.test", phone: "60100000001", name: "Opp admin", role: "Admin", passwordHash: hash, emailVerified: true, isAdmin: true } });
 const admin = await login("e2e-opp-admin@e2e.test");
+await passMfa(db, "e2e-opp-admin@e2e.test");
 assert.equal((await one("/admin/reviews")).status, 403);
 const queue = (await admin("/admin/reviews")).data.reviews;
 assert.ok(queue.some((r) => r.id === rev.id && r.reportReason === "unfair"));

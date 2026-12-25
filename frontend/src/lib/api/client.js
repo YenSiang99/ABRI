@@ -4,6 +4,10 @@
 // straight at the backend dev server instead, since there's no proxy.
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
+// Fired on window when the server says the session is over; AuthContext
+// listens. Not for /auth/ calls, where a 401 is a wrong password.
+const SESSION_ENDED = "abri:session-ended";
+
 // Shared fetch wrapper for every backend route module in this directory —
 // centralizes the base URL, cookie credentials, JSON handling, and error
 // shaping so each domain file (businesses.js, auth.js, admin.js) only has
@@ -28,6 +32,7 @@ async function apiFetch(path, { method = "GET", body } = {}) {
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SESSION_ENDED));
     throw Object.assign(new Error(data?.error ?? "Something went wrong. Please try again."), {
       status: res.status,
       // Present only on a membership-tier gate (a 402 from backend's
@@ -49,4 +54,4 @@ async function apiFetch(path, { method = "GET", body } = {}) {
   return data;
 }
 
-export { apiFetch, API_URL };
+export { apiFetch, API_URL, SESSION_ENDED };

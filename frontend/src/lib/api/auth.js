@@ -75,4 +75,29 @@ function resetPassword(token, password) {
   return apiFetch(`/auth/reset-password/${token}`, { method: "POST", body: { password } });
 }
 
-export { login, logout, getMe, getGoogleConfig, googleSignIn, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };
+// The authenticator step of an admin's sign-in (backend/src/lib/mfa.js).
+// setup: { secret, uri } for the QR code, first time only.
+function setupMfa() {
+  return apiFetch("/auth/mfa/setup", { method: "POST" });
+}
+
+// Answers like login, plus recoveryCodes the first time, or
+// recoveryCodesLeft when a recovery code was used.
+function submitMfa(code) {
+  return apiFetch("/auth/mfa", { method: "POST", body: { code } });
+}
+
+// "Where you're signed in".
+function fetchSessions() {
+  return apiFetch("/auth/sessions").then((d) => d.sessions);
+}
+
+function endSession(id) {
+  return apiFetch(`/auth/sessions/${id}`, { method: "DELETE" });
+}
+
+function endOtherSessions() {
+  return apiFetch("/auth/sessions/others", { method: "DELETE" });
+}
+
+export { setupMfa, submitMfa, fetchSessions, endSession, endOtherSessions, login, logout, getMe, getGoogleConfig, googleSignIn, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };

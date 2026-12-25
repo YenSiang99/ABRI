@@ -91,7 +91,19 @@ const SUITES = [
   // "Continue with Google": sign-in, linking, sign-up through a claim. Serves
   // its own key set; its own e2e-google-* rows, cleared at its start.
   "google.mjs",
+  // Password lockout, sessions and the admin's authenticator step. Its own
+  // e2e-sec-* accounts, cleared at its start and end.
+  "security.mjs",
 ];
+
+// `npm test -- google security` runs just those, in the order above.
+const wanted = process.argv.slice(2);
+const unknownSuites = wanted.filter((w) => !SUITES.includes(`${w}.mjs`));
+if (unknownSuites.length) {
+  console.error(`No such suite: ${unknownSuites.join(", ")}`);
+  process.exit(1);
+}
+const TO_RUN = wanted.length ? SUITES.filter((s) => wanted.includes(s.replace(/\.mjs$/, ""))) : SUITES;
 
 function run(file) {
   return new Promise((resolve) => {
@@ -155,6 +167,8 @@ async function startApi() {
       // answer, and a run never spends real quota. Blank for the same dotenv
       // reason as SMTP_HOST.
       GEMINI_API_KEY: "",
+      // Encrypts authenticator secrets (lib/secrets.js); security.mjs.
+      ENCRYPTION_KEY: "e2e-encryption-key-not-real",
       // mail-events.mjs signs its webhook deliveries with this.
       RESEND_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
       // google.mjs signs its own "Google" ID tokens with keys it serves here.
@@ -190,7 +204,7 @@ async function startApi() {
   throw new Error(`Test API did not become healthy on ${TEST_API_URL} within 30s.`);
 }
 
-console.log(`Starting test API on ${TEST_API_URL} (database: abri_test)…`);
+console.log(`Starting test API on ${TEST_API_URL} (database: ${new URL(TEST_DATABASE_URL).pathname.slice(1)})…`);
 const api = await startApi();
 
 // Killed on every exit path, including Ctrl-C, so an interrupted run does not
@@ -238,7 +252,7 @@ if (seeded.code !== 0) {
 }
 
 const results = [];
-for (const suite of SUITES) {
+for (const suite of TO_RUN) {
   const { code, out } = await run(suite);
   // Every suite ends with "N checks passed.", but fall back to the exit code
   // rather than insisting on a format none of them agreed to — a suite that

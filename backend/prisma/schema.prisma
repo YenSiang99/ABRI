@@ -325,6 +325,26 @@ model Account {
   // lib/googleAuth.js): Google's stable user id, set the first time they use
   // it. Null for password-only accounts.
   googleSub       String?   @unique
+  // The same for "Continue with Facebook" (lib/facebookAuth.js).
+  facebookSub     String?   @unique
+
+  // Wrong passwords in a row, and until when sign-in is paused because of
+  // them (lib/loginGuard.js). Cleared by a right password or a reset.
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
+
+  // The authenticator app every admin signs in with (lib/mfa.js). The secret
+  // is encrypted with ENCRYPTION_KEY; it is set when the QR code is first
+  // shown, and mfaEnabledAt when the first code from it checks out.
+  // mfaLastStep is the 30-second step of the last code used, so a code works
+  // once. Recovery codes are stored as SHA-256 hashes and removed when used.
+  mfaSecret         String?
+  mfaEnabledAt      DateTime?
+  mfaLastStep       Int?
+  mfaRecoveryHashes String[]
+  mfaFailures       Int       @default(0)
+  mfaLockedUntil    DateTime?
+
   createdAt     DateTime @default(now())
 
   // Not unique — several accounts can point at the same business while
@@ -362,6 +382,7 @@ model Account {
   endorsementFlagsResolved  EndorsementFlag[]          @relation("EndorsementFlagResolver")
   claimCodes          ClaimCode[]
   passwordResetTokens PasswordResetToken[]
+  sessions            Session[]
   cards               Card[]
   ssmDocuments        SsmDocument[]
 }
@@ -1599,4 +1620,31 @@ model Review {
 
   @@index([toBusinessId, status])
   @@index([status])
+}
+
+// One signed-in browser (Dec 2026; sessions used to be a 7-day JWT nobody
+// could take back). The cookie holds a random token and this row holds only
+// its SHA-256, so reading the table signs nobody in. Deleting the row is what
+// signing out is: from here, from Settings on another device, or by resetting
+// the password. Rules in lib/session.js.
+model Session {
+  id        String  @id @default(cuid())
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  tokenHash String  @unique
+
+  // "password" | "google" | "facebook" | "email-link"
+  method    String
+  ip        String?
+  userAgent String?
+  // When this session passed the authenticator step. Only admins have one,
+  // and an admin session without it can do nothing but enter the code.
+  mfaAt     DateTime?
+
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([accountId])
+  @@index([expiresAt])
 }

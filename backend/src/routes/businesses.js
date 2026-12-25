@@ -1409,7 +1409,7 @@ router.post(
     // Google already confirmed the email: approve and sign in now.
     if (google) {
       await approveClaimAndRejectRivals({ accountId: account.id, businessId: business.id, verificationMethod });
-      return res.status(201).json({ verificationMethod, signedIn: true, ...(await startSession(res, account.id)) });
+      return res.status(201).json({ verificationMethod, signedIn: true, ...(await startSession(req, res, account.id, "google")) });
     }
 
     // Confirms the claimant's OWN email, and opening it approves the claim

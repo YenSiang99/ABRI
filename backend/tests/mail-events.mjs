@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password.js";
 import assert from "node:assert";
 import { API, TEST_DATABASE_URL, TEST_WEBHOOK_SECRET } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const PASSWORD = "e2e-password-123";
 let pass = 0; const ok = (m) => { console.log("  ✓", m); pass++; };
@@ -24,6 +25,7 @@ await db.account.upsert({
 const login = await fetch(`${API}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ email: adminEmail, password: PASSWORD }) });
 const cookie = login.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+await passMfa(db, adminEmail);
 const admin = async (path) => (await fetch(`${API}${path}`, { headers: { cookie } })).json();
 
 // ── Clean slate ──

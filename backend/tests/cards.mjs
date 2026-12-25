@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import assert from "node:assert";
 import { hashPassword } from "../src/lib/password.js";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const P = "e2e-card-";
@@ -187,7 +188,9 @@ const admin = await (async () => {
     update: { isAdmin: true, emailVerified: true, passwordHash: hash, businessId: null },
     create: { email: "e2e-admin@e2e.test", phone: "60100000000", name: "E2E Admin", role: "Admin", passwordHash: hash, emailVerified: true, isAdmin: true },
   });
-  return login("e2e-admin@e2e.test");
+  const as = await login("e2e-admin@e2e.test");
+  await passMfa(db, "e2e-admin@e2e.test");
+  return as;
 })();
 
 async function claimAndApprove(email, cardToken, beforeApprove) {

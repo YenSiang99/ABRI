@@ -16,7 +16,7 @@ import { isPublicEmailDomain } from "../lib/domainVerification.js";
 import { uniqueBusinessId } from "../lib/slug.js";
 import { CATEGORY_SERVICES } from "../lib/categoryServices.js";
 import { getFoundingSettings, setFoundingSettings, parseDate } from "../lib/founding.js";
-import { serializeAccount } from "../lib/serialize.js";
+import { serializeAccount, withoutSecrets } from "../lib/serialize.js";
 import { dropAccountImages } from "../lib/accountPhoto.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
@@ -97,8 +97,8 @@ router.get(
     };
 
     res.json({
-      claims: claims.map(({ passwordHash, ...c }) => ({
-        ...c,
+      claims: claims.map(({ googleSub, facebookSub, ...c }) => ({
+        ...withoutSecrets(c),
         ...(c.claimStatus === "pending" ? { registerCheck: registerCheck(c) } : {}),
       })),
     });

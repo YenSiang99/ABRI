@@ -151,8 +151,15 @@ const linked = await db.account.findUnique({ where: { email: mail("pw") } });
 assert.equal(linked.googleSub, pwSub);
 assert.equal(linked.emailVerified, true);
 assert.equal(linked.claimStatus, "approved", "Google confirming the email approves the waiting claim");
-assert.equal((await call("/auth/login", { method: "POST", body: { email: mail("pw"), password: PASSWORD } })).status, 200, "the password still works");
-ok("a password account with the same email (any case) is linked, confirmed, approved and signed in");
+assert.equal((await call("/auth/login", { method: "POST", body: { email: mail("pw"), password: PASSWORD } })).status, 401);
+ok("a never-confirmed account is linked, confirmed, approved and signed in, and the password set by whoever made it stops working");
+
+// The usual case: they confirmed their own email, so the password is theirs.
+const own = await call("/auth/register", { method: "POST", body: { email: mail("own"), password: PASSWORD, name: "Olive Own", phone: "60120000000", role: "Director" } });
+await call(`/auth/verify-claim/${own.data.token}`, { method: "POST" });
+assert.equal((await signin({ sub: `e2e-sub-${randomUUID()}`, email: mail("own"), name: "Olive Own" })).status, 200);
+assert.equal((await call("/auth/login", { method: "POST", body: { email: mail("own"), password: PASSWORD } })).status, 200);
+ok("a confirmed account keeps its password when it's linked");
 
 const other = await signin({ sub: `e2e-sub-${randomUUID()}`, email: mail("pw"), name: "Someone Else" });
 assert.equal(other.status, 409);

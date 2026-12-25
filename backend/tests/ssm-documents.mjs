@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password.js";
 import assert from "node:assert";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const P = "e2e-";
@@ -68,6 +69,7 @@ await db.ssmDocument.deleteMany({ where: { businessId: `${P}t1` } });
 const t1 = client(await login(`${P}t1@e2e.test`));
 const a2 = client(await login(`${P}a2@e2e.test`));
 const admin = client(await login(`${P}admin@e2e.test`));
+await passMfa(db, "e2e-admin@e2e.test");
 const anon = client(null);
 
 // ─────────────────────────────────────────────────────────────────────────

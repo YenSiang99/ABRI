@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { login as apiLogin, logout as apiLogout, getMe, googleSignIn } from "@/lib/api/auth";
+import { SESSION_ENDED } from "@/lib/api/client";
 import { submitBusinessClaim, submitClaimAsMember } from "@/lib/api/businesses";
 import { markSignedIn } from "@/lib/returningVisitor";
 
@@ -14,10 +15,23 @@ function AuthProvider({ children }) {
   // owner or an admin. A pending claimant logs in to a limited app
   // (AppLayout) and this is what that app reads.
   const [claim, setClaim] = useState(null);
+  // Set while an admin has given their password but not their authenticator
+  // code: { enrolled }. The server answers nothing else until they do, and
+  // ProtectedRoute shows the code screen.
+  const [mfa, setMfa] = useState(null);
   // True until the initial /auth/me check resolves — the real session lives
   // in an httpOnly cookie, so (unlike the old localStorage-backed mock) we
   // can't know synchronously on first render whether one exists.
   const [loading, setLoading] = useState(true);
+
+  // What every sign-in answers with, and null for signed out. The cookie is
+  // already set, so there's nothing to fetch.
+  function applySession(data) {
+    setAccount(data?.account ?? null);
+    setBusiness(data?.business ?? null);
+    setClaim(data?.claim ?? null);
+    setMfa(data?.mfa ?? null);
+  }
 
   // A NETWORK FAILURE IS NOT A LOGOUT, and conflating the two is what made
   // this app sign people out whenever the backend blinked — a dev-server
@@ -36,9 +50,7 @@ function AuthProvider({ children }) {
       try {
         const data = await getMe();
         if (cancelled) return;
-        setAccount(data.account);
-        setBusiness(data.business);
-        setClaim(data.claim ?? null);
+        applySession(data);
       } catch (err) {
         if (cancelled) return;
         if (err?.status === 0 && attempt === 1) {
@@ -46,9 +58,7 @@ function AuthProvider({ children }) {
           if (cancelled) return;
           return bootstrap(2);
         }
-        setAccount(null);
-        setBusiness(null);
-        setClaim(null);
+        applySession(null);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -74,10 +84,7 @@ function AuthProvider({ children }) {
   // since AuthContext only fetches once on mount.
   async function refreshAccount() {
     try {
-      const data = await getMe();
-      setAccount(data.account);
-      setBusiness(data.business);
-      setClaim(data.claim ?? null);
+      applySession(await getMe());
     } catch (err) {
       // Same rule as the bootstrap above, and it matters more here: this runs
       // after an action the member just took, so clearing a live session
@@ -85,27 +92,33 @@ function AuthProvider({ children }) {
       // mid-task. An unreachable server leaves the state exactly as it was —
       // possibly a moment stale, which is strictly better than wrong.
       if (err?.status === 0) return;
-      setAccount(null);
-      setBusiness(null);
-      setClaim(null);
+      applySession(null);
     }
   }
+
+  // The session can end while the app is open: an admin's after 8 hours, or
+  // anyone's when it is signed out from another device. The first refused
+  // request says so (lib/api/client.js), and asking /auth/me again settles it.
+  const refresh = useRef(refreshAccount);
+  useEffect(() => {
+    refresh.current = refreshAccount;
+  });
+  useEffect(() => {
+    const recheck = () => refresh.current();
+    window.addEventListener(SESSION_ENDED, recheck);
+    return () => window.removeEventListener(SESSION_ENDED, recheck);
+  }, []);
 
   async function login(email, password) {
     try {
       const data = await apiLogin(email, password);
-      setAccount(data.account);
-      setBusiness(data.business);
-      setClaim(data.claim ?? null);
+      applySession(data);
       return { ok: true, isAdmin: Boolean(data.account?.isAdmin) };
     } catch (err) {
       return { ok: false, error: err.message, requiresEmailVerification: Boolean(err.requiresEmailVerification) };
     }
   }
 
-  // A session some other call started — the signup screen's listing-email
-  // code (Register's SubmittedStep) answers with the getMe() shape and the
-  // cookie set, so there's nothing to fetch.
   // "Continue with Google". { ok, needsSignup, email, name } when there is no
   // ABRI account for it yet: the caller sends them to sign-up.
   async function loginWithGoogle(credential) {
@@ -119,17 +132,9 @@ function AuthProvider({ children }) {
     }
   }
 
-  function applySession(data) {
-    setAccount(data.account);
-    setBusiness(data.business);
-    setClaim(data.claim ?? null);
-  }
-
   async function logout() {
     await apiLogout().catch(() => {});
-    setAccount(null);
-    setBusiness(null);
-    setClaim(null);
+    applySession(null);
   }
 
   // Submits a claim (either against an existing T0 listing or a brand new
@@ -195,9 +200,7 @@ function AuthProvider({ children }) {
   async function claimAsMember(payload) {
     try {
       const data = await submitClaimAsMember(payload);
-      setAccount(data.account);
-      setBusiness(data.business);
-      setClaim(data.claim ?? null);
+      applySession(data);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -208,6 +211,7 @@ function AuthProvider({ children }) {
     account,
     business,
     claim,
+    mfa,
     isAuthenticated: Boolean(account),
     isAdmin: Boolean(account?.isAdmin),
     loading,

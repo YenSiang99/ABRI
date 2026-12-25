@@ -2,12 +2,15 @@ import express, { Router } from "express";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "../prisma.js";
-import { hashPassword, verifyPassword } from "../lib/password.js";
-import { clearSessionCookie } from "../lib/cookies.js";
+import { hashPassword } from "../lib/password.js";
+import { checkPassword, LOGIN_ERROR } from "../lib/loginGuard.js";
+import { beginEnrolment, passMfa } from "../lib/mfa.js";
+import { SESSION_COOKIE, clearSessionCookie } from "../lib/cookies.js";
 import { serializeAccount } from "../lib/serialize.js";
 import { loadAccountView } from "../lib/accountView.js";
-import { startSession } from "../lib/session.js";
-import { requireAuth } from "../middleware/auth.js";
+import { deviceName, sessionView, startSession } from "../lib/session.js";
+import { sha256 } from "../lib/secrets.js";
+import { requireAuth, requireSession } from "../middleware/auth.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
 import { findOrCreateClaimTarget, approveClaimAndRejectRivals } from "../lib/businessClaim.js";
@@ -18,6 +21,7 @@ import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
 import { ACCOUNT_IMAGES, ACCOUNT_IMAGE_KINDS, dropAccountImages } from "../lib/accountPhoto.js";
 import { googleClientId, verifyGoogleCredential, GoogleAuthError } from "../lib/googleAuth.js";
+import { linkProvider } from "../lib/linkProvider.js";
 
 const router = Router();
 
@@ -107,18 +111,15 @@ router.post("/login", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Email and password are required." });
   }
 
-  const account = await prisma.account.findUnique({ where: { email } });
-  // Same error either way — confirming which emails exist is its own leak.
-  if (!account || !(await verifyPassword(password, account.passwordHash))) {
-    return res.status(401).json({ error: "Incorrect email or password." });
-  }
+  const account = await checkPassword(email, password);
+  if (!account) return res.status(401).json({ error: LOGIN_ERROR });
   // Safe to be specific here — they've already proven they own the
   // password, so this can't be used to probe which emails are registered.
   if (!account.emailVerified) {
     return res.status(403).json({ error: "Please verify your email before logging in.", requiresEmailVerification: true });
   }
 
-  res.json(await startSession(res, account.id));
+  res.json(await startSession(req, res, account.id, "password"));
 }));
 
 // "Continue with Google" (lib/googleAuth.js). The page asks for the client
@@ -148,31 +149,11 @@ router.post(
       throw err;
     }
 
-    const account =
-      (await prisma.account.findUnique({ where: { googleSub: google.sub } })) ??
-      (await prisma.account.findFirst({ where: { email: { equals: google.email, mode: "insensitive" } } }));
+    const account = await linkProvider("google", google);
     if (!account) {
       return res.json({ needsSignup: true, email: google.email, name: google.name });
     }
-    // The email matches but the account is already tied to another Google
-    // account (it changed hands, or was re-created on Google's side).
-    if (account.googleSub && account.googleSub !== google.sub) {
-      return res.status(409).json({ error: "This ABRI account is linked to a different Google account. Sign in with that one, or with your email and password." });
-    }
-
-    const linked = await prisma.account.update({
-      where: { id: account.id },
-      data: { googleSub: google.sub, emailVerified: true },
-    });
-    if (linked.claimStatus === "pending" && linked.businessId) {
-      await approveClaimAndRejectRivals({
-        accountId: linked.id,
-        businessId: linked.businessId,
-        verificationMethod:
-          { domain: "domain-auto", "listing-email": "email-match" }[linked.claimMatch] ?? "email-confirmed",
-      });
-    }
-    res.json(await startSession(res, linked.id));
+    res.json(await startSession(req, res, account.id, "google"));
   }),
 );
 
@@ -233,11 +214,10 @@ router.post("/resend-verification", asyncHandler(async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({ error: "Email and password are required." });
     }
-    account = await prisma.account.findUnique({ where: { email } });
-    // The same answer as /login, for the same reason.
-    if (!account || !(await verifyPassword(password, account.passwordHash))) {
-      return res.status(401).json({ error: "Incorrect email or password." });
-    }
+    // The same check and the same answer as /login: a second door with its
+    // own rules would be the one people guess at.
+    account = await checkPassword(email, password);
+    if (!account) return res.status(401).json({ error: LOGIN_ERROR });
   }
 
   if (account.emailVerified) {
@@ -304,23 +284,75 @@ router.post("/reset-password/:token", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Password must be at least 8 characters." });
   }
 
+  // Every other session ends: somebody resetting because their password got
+  // out needs whoever has it to be signed out too.
   await prisma.$transaction([
     prisma.account.update({
       where: { id: record.accountId },
-      data: { passwordHash: await hashPassword(password), emailVerified: true },
+      data: { passwordHash: await hashPassword(password), emailVerified: true, failedLogins: 0, lockedUntil: null },
     }),
+    prisma.session.deleteMany({ where: { accountId: record.accountId } }),
     prisma.passwordResetToken.updateMany({ where: { accountId: record.accountId }, data: { consumed: true } }),
   ]);
-  res.json(await startSession(res, record.accountId));
+  res.json(await startSession(req, res, record.accountId, "email-link"));
 }));
 
-router.post("/logout", (req, res) => {
+router.post("/logout", asyncHandler(async (req, res) => {
+  const token = req.cookies[SESSION_COOKIE];
+  if (token) await prisma.session.deleteMany({ where: { tokenHash: sha256(token) } });
   clearSessionCookie(res);
   res.json({ ok: true });
-});
+}));
 
-router.get("/me", requireAuth, asyncHandler(async (req, res) => {
-  res.json(await loadAccountView(req.account.id));
+router.get("/me", requireSession, asyncHandler(async (req, res) => {
+  res.json(await sessionView(req.account, req.session));
+}));
+
+// The authenticator step of an admin's sign-in (lib/mfa.js). Members have no
+// second step yet, so these answer 403 for them.
+const adminOnly = (req, res, next) =>
+  req.account.isAdmin ? next() : res.status(403).json({ error: "Admin access required." });
+
+router.post("/mfa/setup", requireSession, adminOnly, asyncHandler(async (req, res) => {
+  res.json(await beginEnrolment(req.account));
+}));
+
+router.post("/mfa", requireSession, adminOnly, asyncHandler(async (req, res) => {
+  const { session, ...result } = await passMfa(req.account, req.session, req.body?.code);
+  res.json({ ...(await sessionView(req.account, session)), ...result });
+}));
+
+// "Where you're signed in" in Settings.
+router.get("/sessions", requireAuth, asyncHandler(async (req, res) => {
+  const sessions = await prisma.session.findMany({
+    where: { accountId: req.account.id, expiresAt: { gt: new Date() } },
+    orderBy: { lastSeenAt: "desc" },
+  });
+  res.json({
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      current: s.id === req.session.id,
+      device: deviceName(s.userAgent),
+      method: s.method,
+      ip: s.ip,
+      createdAt: s.createdAt,
+      lastSeenAt: s.lastSeenAt,
+    })),
+  });
+}));
+
+// Before /sessions/:id, or "others" would be read as an id.
+router.delete("/sessions/others", requireAuth, asyncHandler(async (req, res) => {
+  const { count } = await prisma.session.deleteMany({
+    where: { accountId: req.account.id, id: { not: req.session.id } },
+  });
+  res.json({ signedOut: count });
+}));
+
+router.delete("/sessions/:id", requireAuth, asyncHandler(async (req, res) => {
+  const { count } = await prisma.session.deleteMany({ where: { id: req.params.id, accountId: req.account.id } });
+  if (!count) return res.status(404).json({ error: "That device is already signed out." });
+  res.json({ ok: true });
 }));
 
 // The member's own name and job title: the person on their ABRI card
@@ -465,7 +497,7 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
     // approval step (see the Card model). These links predate cards and
     // expire within a day, so the hint is simply dropped.
 
-    return res.json(await startSession(res, account.id));
+    return res.json(await startSession(req, res, account.id, "email-link"));
   }
 
   const account = await prisma.account.findUnique({ where: { id: record.accountId } });
@@ -490,7 +522,7 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
     });
   }
 
-  res.json(await startSession(res, verified.id));
+  res.json(await startSession(req, res, verified.id, "email-link"));
 }));
 
 export { router as authRouter };

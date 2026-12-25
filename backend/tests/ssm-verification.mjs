@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password.js";
 import assert from "node:assert";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 const url = TEST_DATABASE_URL;
 const db = new PrismaClient({ datasourceUrl: url });
 const P = "e2e-";
@@ -64,6 +65,7 @@ const addRegistrationDraft = () =>
 const t1 = await login(`${P}t1@e2e.test`);
 const a2 = await login(`${P}a2@e2e.test`);
 const admin = await login(`${P}admin@e2e.test`);
+await passMfa(db, "e2e-admin@e2e.test");
 
 const queueHas = async (id) =>
   (await admin("/admin/ssm-reviews")).data.businesses.some((b) => b.id === id);

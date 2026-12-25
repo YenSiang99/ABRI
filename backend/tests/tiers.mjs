@@ -12,6 +12,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password.js";
 import assert from "node:assert";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 const url = TEST_DATABASE_URL;
 // Set for the one place this file imports a src/ module directly (step 9).
 // The server has dotenv; a bare script does not, and src/prisma.js reads this.
@@ -89,6 +90,7 @@ await db.connection.create({ data: {
 
 const viewer = () => login(`${P}primary@e2e.test`);
 const admin = await login(`${P}admin@e2e.test`);
+await passMfa(db, "e2e-admin@e2e.test");
 const anon = async (path) => {
   const r = await fetch(`${API}${path}`);
   return { status: r.status, data: await r.json().catch(() => null) };

@@ -8,6 +8,7 @@ import assert from "node:assert";
 import { existsSync } from "node:fs";
 import { hashPassword } from "../src/lib/password.js";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const P = "e2e-photo-";
@@ -166,7 +167,9 @@ await call("/auth/me/banner", { method: "POST", cookie, raw: png(1200, 600) });
 const last = await photoKey();
 const lastBanner = await bannerKey();
 assert.ok(onDisk(last) && onDisk(lastBanner));
-const gone = await call(`/admin/accounts/${owner.id}`, { method: "DELETE", cookie: await login("admin"), body: { releaseBusiness: true } });
+const adminCookie = await login("admin");
+await passMfa(db, mail("admin"));
+const gone = await call(`/admin/accounts/${owner.id}`, { method: "DELETE", cookie: adminCookie, body: { releaseBusiness: true } });
 assert.equal(gone.status, 200, JSON.stringify(gone.data));
 assert.ok(!onDisk(last) && !onDisk(lastBanner));
 ok("deleting the account deletes their photo and banner");
