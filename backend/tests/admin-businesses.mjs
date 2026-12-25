@@ -46,7 +46,7 @@ const MATCH_DOMAIN = "adminbiz-match.e2e.test";
 let r = await admin("/admin/businesses?id=e2e-admin-biz&pageSize=100");
 for (const b of r.data.businesses) {
   await db.follow.deleteMany({ where: { OR: [{ followerId: b.id }, { followedId: b.id }] } });
-  assert.equal((await admin(`/admin/businesses/${b.id}`, { method: "DELETE" })).status, 200);
+  assert.equal((await admin(`/admin/businesses/${b.id}`, { method: "DELETE", body: { reason: "e2e test" } })).status, 200);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -161,22 +161,22 @@ ok("non-matching email: pending until confirmed, no admin needed");
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n7. Delete");
 await db.follow.create({ data: { followerId: other.id, followedId: `${P}a2` } });
-r = await admin(`/admin/businesses/${other.id}`, { method: "DELETE" });
+r = await admin(`/admin/businesses/${other.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 assert.equal(r.status, 409, "a business with network history is refused");
 assert.ok(await db.business.findUnique({ where: { id: other.id } }), "and is still there");
 await db.follow.deleteMany({ where: { followerId: other.id } });
 ok("refused while it has network activity");
 
-r = await admin(`/admin/businesses/${other.id}`, { method: "DELETE" });
+r = await admin(`/admin/businesses/${other.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.accountsDeleted, 1, "the pending claimant goes with it");
 assert.equal(await db.business.findUnique({ where: { id: other.id } }), null);
-r = await admin(`/admin/businesses/${match.id}`, { method: "DELETE" });
+r = await admin(`/admin/businesses/${match.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(await db.account.findUnique({ where: { email: matchEmail } }), null, "the approved claimant is gone too");
 assert.equal(await db.networkEvent.count({ where: { subjectBusinessId: match.id } }), 0, "and the claim's own announcement");
 assert.ok(await db.account.findUnique({ where: { email: `${P}admin@e2e.test` } }), "an admin account is never deleted");
-assert.equal((await admin(`/admin/businesses/${match.id}`, { method: "DELETE" })).status, 404);
+assert.equal((await admin(`/admin/businesses/${match.id}`, { method: "DELETE", body: { reason: "e2e test" } })).status, 404);
 ok("delete removes the business, its claimants and the claim's own rows");
 
 // Re-claiming with the same email works again: the point of delete.
@@ -187,7 +187,7 @@ assert.equal(r.status, 201, "the same email can claim the recreated listing");
 ok("delete then add again: the same email can claim again");
 
 for (const b of (await admin("/admin/businesses?id=e2e-admin-biz&pageSize=100")).data.businesses) {
-  await admin(`/admin/businesses/${b.id}`, { method: "DELETE" });
+  await admin(`/admin/businesses/${b.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 }
 await db.emailVerificationToken.deleteMany({ where: { email: { startsWith: `${P}adminbiz` } } });
 

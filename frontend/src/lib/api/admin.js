@@ -19,16 +19,18 @@ function rejectAdminClaim(accountId) {
   return apiFetch(`/admin/claims/${accountId}/reject`, { method: "POST" });
 }
 
-function revokeAdminClaim(accountId) {
-  return apiFetch(`/admin/claims/${accountId}/revoke`, { method: "POST" });
+// From here on, `reason` is why: the server refuses these without one and
+// keeps it in the activity log.
+function revokeAdminClaim(accountId, reason) {
+  return apiFetch(`/admin/claims/${accountId}/revoke`, { method: "POST", body: { reason } });
 }
 
 function verifySsm(businessId) {
   return apiFetch(`/admin/businesses/${businessId}/verify-ssm`, { method: "POST" });
 }
 
-function revokeSsm(businessId) {
-  return apiFetch(`/admin/businesses/${businessId}/revoke-ssm`, { method: "POST" });
+function revokeSsm(businessId, reason) {
+  return apiFetch(`/admin/businesses/${businessId}/revoke-ssm`, { method: "POST", body: { reason } });
 }
 
 // Sets the membership tier by hand — the only way to fulfil a sale until
@@ -36,10 +38,10 @@ function revokeSsm(businessId) {
 // enforced: an expired tier drops to Free. `paid: true` records a SALE
 // instead: a year that starts the day the business is SSM-Verified (now, if
 // it already is), and `expiresAt` is ignored.
-function setBusinessMembershipTier(businessId, { membershipTier, expiresAt, paid = false } = {}) {
+function setBusinessMembershipTier(businessId, { membershipTier, expiresAt, paid = false, reason } = {}) {
   return apiFetch(`/admin/businesses/${businessId}/membership-tier`, {
     method: "POST",
-    body: { membershipTier, expiresAt: expiresAt || null, paid },
+    body: { membershipTier, expiresAt: expiresAt || null, paid, reason },
   }).then((data) => data.business);
 }
 
@@ -102,8 +104,8 @@ function fetchFoundingSettings() {
   return apiFetch("/admin/settings/founding");
 }
 
-function saveFoundingSettings({ closesAt, proEndsAt }) {
-  return apiFetch("/admin/settings/founding", { method: "PUT", body: { closesAt, proEndsAt } });
+function saveFoundingSettings({ closesAt, proEndsAt, reason }) {
+  return apiFetch("/admin/settings/founding", { method: "PUT", body: { closesAt, proEndsAt, reason } });
 }
 
 // The Businesses page. `params` is { page, pageSize, name, id, domain, email,
@@ -124,8 +126,8 @@ function updateAdminBusiness(id, body) {
   return apiFetch(`/admin/businesses/${id}`, { method: "PATCH", body }).then((d) => d.business);
 }
 
-function deleteAdminBusiness(id) {
-  return apiFetch(`/admin/businesses/${id}`, { method: "DELETE" });
+function deleteAdminBusiness(id, reason) {
+  return apiFetch(`/admin/businesses/${id}`, { method: "DELETE", body: { reason } });
 }
 
 // params: { page, pageSize, email, name, verified, claimStatus }; blank
@@ -138,17 +140,18 @@ function fetchAdminAccounts(params = {}) {
   return apiFetch(`/admin/accounts?${query}`);
 }
 
-// body: any of { name, phone, role, email, emailVerified }.
+// body: any of { name, phone, role, email, emailVerified }, with `reason`
+// when the email changes.
 function updateAdminAccount(id, body) {
   return apiFetch(`/admin/accounts/${id}`, { method: "PATCH", body }).then((d) => d.account);
 }
 
 // releaseBusiness must be true to delete an approved claimant: their
 // business goes back to unclaimed.
-function deleteAdminAccount(id, { releaseBusiness = false } = {}) {
+function deleteAdminAccount(id, { releaseBusiness = false, reason } = {}) {
   return apiFetch(`/admin/accounts/${id}`, {
     method: "DELETE",
-    body: releaseBusiness ? { releaseBusiness: true } : undefined,
+    body: { releaseBusiness, reason },
   });
 }
 
@@ -156,6 +159,12 @@ function deleteAdminAccount(id, { releaseBusiness = false } = {}) {
 // For whoever programs the NFC tag or prints the QR code.
 function fetchAdminBusinessCard(id) {
   return apiFetch(`/admin/businesses/${id}/card`).then((data) => data.card);
+}
+
+// The activity log. params: { businessId, q, area, page, pageSize }.
+function fetchAudit(params = {}) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+  return apiFetch(`/admin/audit?${query}`);
 }
 
 // Held and reported reviews (backend/src/routes/admin.js).
@@ -169,6 +178,7 @@ function decideAdminReview(id, decision) {
 }
 
 export {
+  fetchAudit,
   fetchAdminReviews,
   decideAdminReview,
   fetchAdminBusinessCard,

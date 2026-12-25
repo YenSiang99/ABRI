@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { Check, ChevronRight, Lock, Search } from "lucide-react";
 
 import {
@@ -18,6 +18,8 @@ import { toast } from "@/lib/toast";
 import { useAuth } from "@/context/AuthContext";
 import { MEMBERSHIP_TIER_ORDER, membershipTierLabel } from "@/lib/membershipTiers";
 import { CLAIMED, SSM_VERIFIED } from "@/lib/verificationLevels";
+import { ReasonDialog, ReasonField } from "@/components/app/Reason";
+import { hasReason } from "@/lib/auditText";
 import { FoundingSettings } from "@/pages/admin/FoundingSettings";
 
 // The claimant's SSM number beside what the public registers say about this
@@ -180,6 +182,7 @@ function MembershipTierFields({ business, onSetMembershipTier }) {
   // A sale rather than a hand grant: a paid year that starts at SSM
   // verification (backend POST /admin/businesses/:id/membership-tier).
   const [paid, setPaid] = useState(false);
+  const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
   const dirty =
@@ -189,8 +192,9 @@ function MembershipTierFields({ business, onSetMembershipTier }) {
 
   async function handleSave() {
     setSaving(true);
-    await onSetMembershipTier(business.id, { membershipTier, expiresAt, paid });
+    await onSetMembershipTier(business.id, { membershipTier, expiresAt, paid, reason });
     setPaid(false);
+    setReason("");
     setSaving(false);
   }
 
@@ -230,10 +234,20 @@ function MembershipTierFields({ business, onSetMembershipTier }) {
           />
           Paid — a year from ABRI verification
         </label>
-        <Button size="sm" disabled={!dirty || saving} onClick={handleSave}>
-          {saving ? "Saving…" : paid ? "Record payment" : "Save tier"}
-        </Button>
       </div>
+      {dirty && (
+        <div className="mt-3 flex max-w-lg flex-wrap items-end gap-2">
+          <ReasonField
+            value={reason}
+            onChange={setReason}
+            placeholder={paid ? "e.g. Bank transfer 12 Dec, ref 88121" : "e.g. Extended after support call"}
+            className="min-w-56 flex-1"
+          />
+          <Button disabled={saving || !hasReason(reason)} onClick={handleSave}>
+            {saving ? "Saving…" : paid ? "Record payment" : "Save tier"}
+          </Button>
+        </div>
+      )}
       {business.pendingMembershipTier && (
         <p className="mt-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
           Paid for {membershipTierLabel[business.pendingMembershipTier] ?? business.pendingMembershipTier}
@@ -262,9 +276,8 @@ function ReviewTimeline({
   const ssmStatus = ssmStepState(account, business);
   const membershipTierStatus = membershipTierStepState(account);
 
-  function confirmRemove(message) {
-    if (window.confirm(message)) onRemove(account);
-  }
+  // "claim" | "verification" | null: which one is being taken away.
+  const [removing, setRemoving] = useState(null);
 
   return (
     <div>
@@ -307,25 +320,21 @@ function ReviewTimeline({
             <Button
               size="sm"
               variant="destructive"
-              onClick={() =>
-                confirmRemove(
-                  `Deny this claim on "${business.name}"? The claimant keeps their account and can claim again; they'll get an email saying it wasn't approved.`,
-                )
-              }
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Deny this claim on "${business.name}"? The claimant keeps their account and can claim again; they'll get an email saying it wasn't approved.`,
+                  )
+                ) {
+                  onRemove(account);
+                }
+              }}
             >
               Deny claim
             </Button>
           </div>
         ) : (
-          <UndoAction
-            onClick={() =>
-              confirmRemove(
-                `Remove this claim on "${business.name}"? The claimant's account will be deleted and the listing will go back to unclaimed.`,
-              )
-            }
-          >
-            Remove claim
-          </UndoAction>
+          <UndoAction onClick={() => setRemoving("claim")}>Remove claim</UndoAction>
         )}
       </BreadcrumbStep>
 
@@ -348,7 +357,7 @@ function ReviewTimeline({
           </div>
         )}
         {ssmStatus === "done" && (
-          <UndoAction onClick={() => onRevokeSsm(business.id)}>
+          <UndoAction onClick={() => setRemoving("verification")}>
             Remove ABRI verification
           </UndoAction>
         )}
@@ -382,6 +391,19 @@ function ReviewTimeline({
           />
         )}
       </BreadcrumbStep>
+
+      <ReasonDialog
+        open={removing !== null}
+        title={removing === "claim" ? "Remove this claim?" : "Remove ABRI verification?"}
+        description={
+          removing === "claim"
+            ? `${account.email} will be deleted and ${business.name} goes back to unclaimed.`
+            : `${business.name} goes back to Claimed, and businesses with notifications on for it are told.`
+        }
+        confirmLabel={removing === "claim" ? "Remove claim" : "Remove verification"}
+        onClose={() => setRemoving(null)}
+        onConfirm={(reason) => (removing === "claim" ? onRemove(account, reason) : onRevokeSsm(business.id, reason))}
+      />
     </div>
   );
 }
@@ -514,6 +536,12 @@ function ClaimTable({ claims, onApprove, onRemove, onVerifySsm, onRevokeSsm, onS
                         </div>
                       )}
                       <ClaimantLine account={account} />
+                      <Link
+                        to={`/app/admin/activity?business=${business.id}`}
+                        className="mt-2 inline-block text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                      >
+                        History
+                      </Link>
                       <div className="mt-4">
                         <ReviewTimeline
                           account={account}
@@ -583,18 +611,19 @@ function AdminReview() {
       await action();
     } catch (err) {
       toast.error(err.message);
-      return;
+      return false;
     }
     await loadData().catch(() => {});
+    return true;
   }
 
   const onApprove = (accountId, options) => withRefresh(() => approveAdminClaim(accountId, options));
-  const onRemove = (account) =>
+  const onRemove = (account, reason) =>
     withRefresh(() =>
-      account.claimStatus === "pending" ? rejectAdminClaim(account.id) : revokeAdminClaim(account.id),
+      account.claimStatus === "pending" ? rejectAdminClaim(account.id) : revokeAdminClaim(account.id, reason),
     );
   const onVerifySsm = (businessId) => withRefresh(() => verifySsm(businessId));
-  const onRevokeSsm = (businessId) => withRefresh(() => revokeSsm(businessId));
+  const onRevokeSsm = (businessId, reason) => withRefresh(() => revokeSsm(businessId, reason));
   const onSetMembershipTier = (businessId, fields) =>
     withRefresh(() => setBusinessMembershipTier(businessId, fields));
 

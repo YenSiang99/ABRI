@@ -9,6 +9,7 @@ import { notifyWatchers } from "./businessWatch.js";
 import { sendVerificationEmail } from "./mailer.js";
 import { foundingGrantForApproval } from "./founding.js";
 import { dropAccountImages } from "./accountPhoto.js";
+import { audit } from "./audit.js";
 
 // Resolves the Business a claim is being submitted against — an existing
 // listing, or a brand new one. Deliberately does NOT touch the verification level or set any
@@ -91,6 +92,7 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   // earned, is never taken back: see below.
   const grant = await foundingGrantForApproval();
 
+  const before = await prisma.business.findUnique({ where: { id: businessId }, select: { membershipTier: true } });
   const business = await prisma.business.update({
     where: { id: businessId },
     data: {
@@ -108,6 +110,19 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
       ...(grant.isFoundingMember ? { isFoundingMember: true } : {}),
     },
   });
+
+  if (grant.isFoundingMember) {
+    await audit(prisma, {
+      actor: "system",
+      action: "founding.granted",
+      business,
+      account,
+      changes: {
+        membershipTier: [before.membershipTier, business.membershipTier],
+        membershipTierExpiresAt: [null, business.membershipTierExpiresAt],
+      },
+    });
+  }
 
   // The claimant's number becomes the business's, now that they own it.
   // Skipped when they gave none (a claim from before numbers were required).
@@ -181,6 +196,17 @@ async function verifyBusinessSsm(businessId) {
       ...(before?.pendingMembershipTier ? startPaidYear(before.pendingMembershipTier) : {}),
     },
   });
+  if (before?.pendingMembershipTier) {
+    await audit(prisma, {
+      actor: "system",
+      action: "plan.started",
+      business: updated,
+      changes: {
+        membershipTier: [before.membershipTier, updated.membershipTier],
+        membershipTierExpiresAt: [before.membershipTierExpiresAt, updated.membershipTierExpiresAt],
+      },
+    });
+  }
   // Announced to the network. No matching write in revoke-ssm, and that
   // absence is the design: the feed only shows a level announcement while the
   // business is still at or above the level it announced, so dropping back to

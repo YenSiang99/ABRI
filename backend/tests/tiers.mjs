@@ -202,7 +202,7 @@ ok("verify-ssm notified the watcher once, naming the business, watch caught up")
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n8. Losing a level reads as a warning, not as news");
 await db.activityEvent.deleteMany({ where: { businessId: `${P}primary` } });
-r = await admin(`/admin/businesses/${P}t1/revoke-ssm`, { method: "POST" });
+r = await admin(`/admin/businesses/${P}t1/revoke-ssm`, { method: "POST", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 events = await db.activityEvent.findMany({ where: { businessId: `${P}primary` } });
 // The direction is the whole reason lastSeenLevel is stored: a member told

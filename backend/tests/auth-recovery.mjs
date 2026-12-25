@@ -49,7 +49,7 @@ await passMfa(db, "e2e-admin@e2e.test");
 // ── Clean slate ──
 const MATCH_DOMAIN = "recovery-match.e2e.test";
 for (const b of (await admin("/admin/businesses?id=e2e-recovery&pageSize=100")).data.businesses) {
-  await admin(`/admin/businesses/${b.id}`, { method: "DELETE" });
+  await admin(`/admin/businesses/${b.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 }
 await db.emailVerificationToken.deleteMany({ where: { email: { startsWith: `${P}recovery` } } });
 await db.account.deleteMany({ where: { email: { startsWith: `${P}recovery` } } });
@@ -140,7 +140,7 @@ ok("expired claim link re-sent as the same claim; it approves");
 
 // A link minted before claims created their account at submit carries the
 // whole claim in claimPayload. One still in an inbox at deploy must work.
-await admin(`/admin/accounts/${owner.id}`, { method: "DELETE", body: { releaseBusiness: true } });
+await admin(`/admin/accounts/${owner.id}`, { method: "DELETE", body: { releaseBusiness: true, reason: "e2e test" } });
 const legacy = await db.emailVerificationToken.create({ data: {
   email: claimEmail, businessId: match.id, expiresAt: new Date(Date.now() + 15 * 60 * 1000),
   claimPayload: { businessId: match.id, businessName: match.name, category: "Law", location: "Petaling Jaya",
@@ -199,7 +199,7 @@ ok("an expired reset link is refused");
 
 // ── Tidy up ──
 for (const b of (await admin("/admin/businesses?id=e2e-recovery&pageSize=100")).data.businesses) {
-  await admin(`/admin/businesses/${b.id}`, { method: "DELETE" });
+  await admin(`/admin/businesses/${b.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 }
 await db.emailVerificationToken.deleteMany({ where: { email: { startsWith: `${P}recovery` } } });
 await db.account.deleteMany({ where: { email: { startsWith: `${P}recovery` } } });

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { ReasonField } from "@/components/app/Reason";
+import { hasReason } from "@/lib/auditText";
 import { fetchFoundingSettings, saveFoundingSettings } from "@/lib/api/admin";
 import { toast } from "@/lib/toast";
 
@@ -18,6 +20,7 @@ function FoundingSettings() {
   const [settings, setSettings] = useState(null);
   const [closesAt, setClosesAt] = useState("");
   const [proEndsAt, setProEndsAt] = useState("");
+  const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -33,8 +36,9 @@ function FoundingSettings() {
   async function save() {
     setSaving(true);
     try {
-      const result = await saveFoundingSettings({ closesAt: fromInput(closesAt), proEndsAt: fromInput(proEndsAt) });
+      const result = await saveFoundingSettings({ closesAt: fromInput(closesAt), proEndsAt: fromInput(proEndsAt), reason });
       setSettings((s) => ({ ...s, ...result }));
+      setReason("");
       toast.success(`Saved. ${result.foundingProMembers} Founding member(s) on Pro now end ${proEndsAt || "never"}.`);
     } catch (err) {
       toast.error(err.message);
@@ -47,6 +51,7 @@ function FoundingSettings() {
     return <p className="mt-6 text-sm text-muted-foreground">Couldn't load the Founding settings.</p>;
   }
 
+  const dirty = closesAt !== toInput(settings.closesAt) || proEndsAt !== toInput(settings.proEndsAt);
   const open = !settings.closesAt || new Date(settings.closesAt) > new Date();
   return (
     <div className="mt-6 rounded-lg border border-border bg-card p-4">
@@ -80,7 +85,10 @@ function FoundingSettings() {
             className="mt-1 block rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
           />
         </label>
-        <Button size="sm" onClick={save} disabled={saving}>
+        {dirty && (
+          <ReasonField value={reason} onChange={setReason} placeholder="e.g. Launch moved to March" className="min-w-56 flex-1" />
+        )}
+        <Button size="sm" onClick={save} disabled={saving || !dirty || !hasReason(reason)}>
           {saving ? "Saving…" : "Save dates"}
         </Button>
       </div>

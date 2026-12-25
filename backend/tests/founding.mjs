@@ -57,7 +57,7 @@ await passMfa(db, "e2e-admin@e2e.test");
 
 const day = 24 * 60 * 60 * 1000;
 const inDays = (n) => new Date(Date.now() + n * day).toISOString();
-const setFounding = (body) => admin("/admin/settings/founding", { method: "PUT", body });
+const setFounding = (body) => admin("/admin/settings/founding", { method: "PUT", body: { reason: "e2e test", ...body } });
 
 // Claims a new business and has the admin approve it before the claimant
 // opens their link (an approval with a number lands on L2, ABRI Verified),
@@ -124,7 +124,7 @@ ok("closed: no badge, no Pro");
 console.log("\n5. A tier an admin set by hand ignores the Founding end date");
 await setFounding({ closesAt: null, proEndsAt: null });
 const three = await founder(3);
-r = await admin(`/admin/businesses/${three.businessId}/membership-tier`, { method: "POST", body: { membershipTier: "plus" } });
+r = await admin(`/admin/businesses/${three.businessId}/membership-tier`, { method: "POST", body: { membershipTier: "plus", reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 await setFounding({ closesAt: null, proEndsAt: inDays(5) });
 b = await row(three.businessId);
@@ -139,7 +139,7 @@ const t1Before = await row(`${P}t1`);
 await db.business.update({ where: { id: `${P}t1` }, data: {
   verificationLevel: "L1", ssm: null, ssmNormalized: null, membershipTier: "free",
   membershipTierGrant: null, membershipTierExpiresAt: null, pendingMembershipTier: null } });
-r = await admin(`/admin/businesses/${P}t1/membership-tier`, { method: "POST", body: { membershipTier: "plus", paid: true } });
+r = await admin(`/admin/businesses/${P}t1/membership-tier`, { method: "POST", body: { membershipTier: "plus", paid: true, reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.startsAtVerification, true);
 b = await row(`${P}t1`);
@@ -161,7 +161,7 @@ const yearOn = Date.now() + 365 * day;
 assert.ok(Math.abs(b.membershipTierExpiresAt.getTime() - yearOn) < 2 * day, "a year from verification");
 ok("a paid tier on an L1 waits, then starts with a full year at SSM verification");
 
-r = await admin(`/admin/businesses/${one.businessId}/membership-tier`, { method: "POST", body: { membershipTier: "pro", paid: true } });
+r = await admin(`/admin/businesses/${one.businessId}/membership-tier`, { method: "POST", body: { membershipTier: "pro", paid: true, reason: "e2e test" } });
 assert.equal(r.data.startsAtVerification, false);
 b = await row(one.businessId);
 assert.equal(b.membershipTier, "pro");

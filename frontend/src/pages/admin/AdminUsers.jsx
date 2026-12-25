@@ -11,6 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ReasonField } from "@/components/app/Reason";
+import { hasReason } from "@/lib/auditText";
 import { fetchAdminAccounts, updateAdminAccount, deleteAdminAccount } from "@/lib/api/admin";
 import { toast } from "@/lib/toast";
 
@@ -72,9 +74,11 @@ function EditDialog({ account, onClose, onSaved }) {
     setForm({
       ...Object.fromEntries(FORM_FIELDS.map((k) => [k, account[k] ?? ""])),
       emailVerified: account.emailVerified,
+      reason: "",
     });
   }, [account]);
 
+  const emailChanged = Boolean(account) && form.email?.trim() !== account.email;
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   async function save(e) {
@@ -104,9 +108,16 @@ function EditDialog({ account, onClose, onSaved }) {
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-3">
-          <Field label="Email" hint="Their login. Changing it cancels any confirmation link already sent.">
+          <Field label="Email" hint="Their login. Changing it signs them out and cancels any confirmation link already sent.">
             <Input type="email" value={form.email ?? ""} onChange={set("email")} required />
           </Field>
+          {emailChanged && (
+            <ReasonField
+              value={form.reason}
+              onChange={(reason) => setForm((f) => ({ ...f, reason }))}
+              placeholder="e.g. Owner asked by phone, changed companies"
+            />
+          )}
           <Field label="Name">
             <Input value={form.name ?? ""} onChange={set("name")} required />
           </Field>
@@ -136,7 +147,7 @@ function EditDialog({ account, onClose, onSaved }) {
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || (emailChanged && !hasReason(form.reason ?? ""))}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>
@@ -148,6 +159,7 @@ function EditDialog({ account, onClose, onSaved }) {
 
 function DeleteDialog({ account, onClose, onDeleted }) {
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState("");
   const business = account?.business;
   const owns = account?.claimStatus === "approved" && business;
   const pending = account?.claimStatus === "pending" && business;
@@ -155,7 +167,7 @@ function DeleteDialog({ account, onClose, onDeleted }) {
   async function confirm() {
     setBusy(true);
     try {
-      await deleteAdminAccount(account.id, { releaseBusiness: Boolean(owns) });
+      await deleteAdminAccount(account.id, { releaseBusiness: Boolean(owns), reason });
       toast.success(
         `${account.email} deleted${owns ? `; ${business.name} is unclaimed again` : ""}`,
       );
@@ -193,11 +205,12 @@ function DeleteDialog({ account, onClose, onDeleted }) {
             </p>
           </div>
         )}
+        <ReasonField value={reason} onChange={setReason} placeholder="e.g. Duplicate sign-up" />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={busy} onClick={confirm}>
+          <Button variant="destructive" disabled={busy || !hasReason(reason)} onClick={confirm}>
             {busy ? "Deleting…" : owns ? "Delete and release business" : "Delete"}
           </Button>
         </DialogFooter>
@@ -381,7 +394,7 @@ function AdminUsers() {
       </div>
 
       <EditDialog account={editing} onClose={() => setEditing(null)} onSaved={load} />
-      <DeleteDialog account={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
+      <DeleteDialog key={deleting?.id} account={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
     </div>
   );
 }

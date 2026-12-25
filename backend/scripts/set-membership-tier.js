@@ -13,6 +13,7 @@
 //        node scripts/set-membership-tier.js --list
 import { prisma } from "../src/prisma.js";
 import { MEMBERSHIP_TIER_RANK } from "../src/lib/entitlements.js";
+import { audit, diff } from "../src/lib/audit.js";
 
 // Derived from the entitlements rank rather than repeated, so this script
 // and POST /admin/businesses/:id/plan can never disagree about what a valid
@@ -62,6 +63,7 @@ if (!target || !PLANS.includes(plan)) {
   process.exit(1);
 }
 
+const before = await prisma.business.findUniqueOrThrow({ where: { id: target } });
 const business = await prisma.business.update({
   where: { id: target },
   data: {
@@ -73,6 +75,14 @@ const business = await prisma.business.update({
     // of membershipTier in the first place.
     ...(process.argv.includes("--founding") ? { isFoundingMember: true } : {}),
   },
+});
+
+await audit(prisma, {
+  actor: "script",
+  action: "plan.changed",
+  business,
+  changes: diff(before, business, ["membershipTier", "isFoundingMember"]),
+  reason: "Set with scripts/set-membership-tier.js",
 });
 
 console.log(

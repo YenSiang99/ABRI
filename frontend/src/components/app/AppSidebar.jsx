@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Star,
+  History,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -84,6 +85,8 @@ const ADMIN_ITEMS = [
   { title: "Businesses", url: "/app/admin/businesses", icon: Building2 },
   // Delete stuck or unwanted accounts so the email can sign up again.
   { title: "Users", url: "/app/admin/users", icon: UserCog },
+  // Who changed what, and why.
+  { title: "Activity", url: "/app/admin/activity", icon: History },
 ];
 
 // Counts capped at 9+ so a member who's been away for a month doesn't get a

@@ -1648,3 +1648,34 @@ model Session {
   @@index([accountId])
   @@index([expiresAt])
 }
+
+// What was done to a business or account by an admin, a server script or a
+// timer, and why (Dec 2026). Insert-only: nothing in the app updates or
+// deletes a row. No foreign keys, and names are copied in, because the
+// entries that matter most are about things that have since been deleted.
+// Written by lib/audit.js, read on the admin Activity page.
+model AuditLog {
+  id String   @id @default(cuid())
+  at DateTime @default(now())
+
+  // "admin" | "script" | "system"; actorId is the admin's Account id.
+  actorType String
+  actorId   String?
+  actorName String
+
+  // e.g. "plan.changed"; the page's wording is in the frontend's
+  // lib/auditText.js.
+  action String
+
+  businessId   String?
+  businessName String?
+  accountId    String?
+  accountEmail String?
+
+  // { field: [before, after] }
+  changes Json?
+  reason  String?
+
+  @@index([at])
+  @@index([businessId, at])
+}

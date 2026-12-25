@@ -1,4 +1,5 @@
 import { prisma } from "../prisma.js";
+import { audit } from "./audit.js";
 
 // Membership tiers END now. membershipTierExpiresAt was recorded and never
 // read until the Founding programme gave every founding member a real end
@@ -20,15 +21,32 @@ function effectiveMembershipTier(business, now = new Date()) {
 }
 
 async function sweepExpiredMemberships(now = new Date()) {
-  const { count } = await prisma.business.updateMany({
-    where: { membershipTier: { not: "free" }, membershipTierExpiresAt: { lte: now } },
-    data: {
-      membershipTier: "free",
-      membershipTierGrant: null,
-      membershipTierStartedAt: now,
-      membershipTierExpiresAt: null,
-    },
-  });
+  const expired = { membershipTier: { not: "free" }, membershipTierExpiresAt: { lte: now } };
+  const businesses = await prisma.business.findMany({ where: expired });
+  let count = 0;
+  for (const business of businesses) {
+    // One at a time, each with its own entry in the audit log. The condition
+    // is repeated in the write in case an admin extended it meanwhile.
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.business.updateMany({
+        where: { id: business.id, ...expired },
+        data: {
+          membershipTier: "free",
+          membershipTierGrant: null,
+          membershipTierStartedAt: now,
+          membershipTierExpiresAt: null,
+        },
+      });
+      if (!changed.count) return;
+      count += 1;
+      await audit(tx, {
+        actor: "system",
+        action: "plan.expired",
+        business,
+        changes: { membershipTier: [business.membershipTier, "free"] },
+      });
+    });
+  }
   if (count) console.log(`[membershipExpiry] ${count} membership(s) expired to Free`);
   return count;
 }

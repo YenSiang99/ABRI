@@ -135,7 +135,7 @@ assert.ok(events.some((e) => e.id === verified.id), "L2 -> L3 leaves the announc
 // Back to L2 so the route's own guard passes — it refuses to revoke anything
 // that isn't currently SSM-verified.
 await db.business.update({ where: { id: `${P}t1` }, data: { verificationLevel: "L2" } });
-r = await admin(`/admin/businesses/${P}t1/revoke-ssm`, { method: "POST" });
+r = await admin(`/admin/businesses/${P}t1/revoke-ssm`, { method: "POST", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 events = await feed(primary);
 assert.ok(!events.some((e) => e.id === verified.id), "revoking SSM retracts the announcement");

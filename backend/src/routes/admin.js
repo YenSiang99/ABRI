@@ -29,6 +29,7 @@ import { CLAIMED, SSM_VERIFIED, ENDORSABLE_VERIFICATION_LEVELS } from "../lib/ve
 import { startPaidYear } from "../lib/businessClaim.js";
 import { getObjectStream } from "../lib/documentStore.js";
 import { serializeSsmDocument } from "../lib/ssmDocuments.js";
+import { audit, diff, requireReason } from "../lib/audit.js";
 
 const router = Router();
 
@@ -39,6 +40,44 @@ const router = Router();
 const MANUAL_APPROVAL_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 router.use(requireAuth, requireAdmin);
+
+// EVERY ROUTE BELOW THAT CHANGES SOMETHING WRITES AN AUDIT ENTRY, in the same
+// transaction where it can. The ones that take something away from a member
+// or change what they pay for also call requireReason first.
+
+// The admin Activity page: newest first. ?businessId= is one business's own
+// history, which includes changes to the Founding dates if it is a member of
+// that programme, since those move its plan too.
+router.get(
+  "/audit",
+  asyncHandler(async (req, res) => {
+    const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 50, 1), 100);
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const and = [];
+    const { businessId, area, q } = req.query;
+    if (typeof businessId === "string" && businessId) {
+      const business = await prisma.business.findUnique({ where: { id: businessId }, select: { isFoundingMember: true } });
+      and.push({ OR: [{ businessId }, ...(business?.isFoundingMember ? [{ action: "founding.dates_changed" }] : [])] });
+    }
+    // "plan" matches plan.changed, plan.expired and so on.
+    if (typeof area === "string" && area) and.push({ OR: area.split(",").map((a) => ({ action: { startsWith: `${a}.` } })) });
+    if (typeof q === "string" && q.trim()) {
+      const has = { contains: q.trim().slice(0, 100), mode: "insensitive" };
+      and.push({ OR: [{ businessName: has }, { accountEmail: has }, { actorName: has }, { reason: has }] });
+    }
+    const where = { AND: and };
+    const [entries, total] = await prisma.$transaction([
+      prisma.auditLog.findMany({
+        where,
+        orderBy: [{ at: "desc" }, { id: "desc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      prisma.auditLog.count({ where }),
+    ]);
+    res.json({ entries, total, page, pageSize });
+  }),
+);
 
 // Lists every account that's ever made a claim — pending AND approved, not
 // just pending — grouped by businessId order so competing/related claims on
@@ -131,6 +170,7 @@ router.post(
         .json({ error: "No pending claim found for this account." });
     }
 
+    const before = await prisma.business.findUnique({ where: { id: pending.businessId } });
     const approved = await approveClaimAndRejectRivals({
       accountId: pending.id,
       businessId: pending.businessId,
@@ -145,6 +185,17 @@ router.post(
       // them in a second way; cancel them so one live path remains.
       await prisma.emailVerificationToken.deleteMany({ where: { accountId: account.id, consumed: false } });
     }
+
+    await audit(prisma, {
+      actor: req.account,
+      action: "claim.approved",
+      business,
+      account,
+      changes: {
+        verification: [before.verificationLevel, business.verificationLevel],
+        ...diff(pending, account, ["emailVerified"]),
+      },
+    });
 
     // A claimant who already confirmed their email (every claim since they
     // could log in while pending) just needs to hear the news; a link would
@@ -206,10 +257,13 @@ router.post(
     }
 
     const business = await prisma.business.findUnique({ where: { id: pending.businessId } });
-    await prisma.account.update({
-      where: { id: pending.id },
-      data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
-    });
+    await prisma.$transaction([
+      prisma.account.update({
+        where: { id: pending.id },
+        data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
+      }),
+      audit(prisma, { actor: req.account, action: "claim.rejected", business, account: pending }),
+    ]);
     await emailRejectedClaimant(pending, business?.name);
     res.json({ ok: true });
   }),
@@ -232,9 +286,20 @@ router.post(
         .json({ error: "No approved claim found for this account." });
     }
 
+    const reason = requireReason(req);
+    const before = await prisma.business.findUnique({ where: { id: account.businessId } });
+
     const { business } = await revokeApprovedClaim({
       accountId: account.id,
       businessId: account.businessId,
+    });
+    await audit(prisma, {
+      actor: req.account,
+      action: "claim.revoked",
+      business,
+      account,
+      changes: { verification: [before.verificationLevel, business.verificationLevel] },
+      reason,
     });
 
     res.json({ ok: true, business });
@@ -307,6 +372,12 @@ router.post(
     // The announcement, the member's notice and the watchers' alerts all live
     // in verifyBusinessSsm, shared with the combined claim approval above.
     const updated = await verifyBusinessSsm(business.id);
+    await audit(prisma, {
+      actor: req.account,
+      action: "verification.approved",
+      business,
+      changes: { verification: [business.verificationLevel, updated.verificationLevel] },
+    });
     res.json({ business: updated });
   }),
 );
@@ -353,6 +424,7 @@ router.post(
         where: { businessId: business.id, status: "submitted" },
         data: { status: "rejected", decidedAt: new Date() },
       }),
+      audit(prisma, { actor: req.account, action: "verification.rejected", business, changes: { ssm: [business.ssm, null] } }),
     ]);
     // No NetworkEvent. The network is never told that somebody FAILED a
     // check — the feed carries third-party positive acts only, and a
@@ -405,10 +477,20 @@ router.post(
         .status(400)
         .json({ error: "Business isn't currently ABRI Verified." });
     }
-    const updated = await prisma.business.update({
-      where: { id: business.id },
-      data: { verificationLevel: CLAIMED },
-    });
+    const reason = requireReason(req);
+    const [updated] = await prisma.$transaction([
+      prisma.business.update({
+        where: { id: business.id },
+        data: { verificationLevel: CLAIMED },
+      }),
+      audit(prisma, {
+        actor: req.account,
+        action: "verification.revoked",
+        business,
+        changes: { verification: [business.verificationLevel, CLAIMED] },
+        reason,
+      }),
+    ]);
     // Dated, so the profile timeline can say WHEN it lapsed rather than only
     // that it did. Written here because this is the only route that revokes;
     // it is recorded, not broadcast — see the type's comment in
@@ -439,6 +521,7 @@ router.post(
 // is the entire reason it was split out of membershipTier — so this route
 // doesn't touch the column at all, rather than offering a way to strip
 // founding status as a side effect of an unrelated downgrade.
+const PLAN_FIELDS = ["membershipTier", "membershipTierExpiresAt", "membershipTierGrant", "pendingMembershipTier"];
 router.post(
   "/businesses/:id/membership-tier",
   asyncHandler(async (req, res) => {
@@ -476,27 +559,43 @@ router.post(
       if (membershipTier === "free") {
         return res.status(400).json({ error: "A paid tier can't be Free." });
       }
+      const reason = requireReason(req);
       const verified = ENDORSABLE_VERIFICATION_LEVELS.has(business.verificationLevel);
-      const updated = await prisma.business.update({
-        where: { id: business.id },
-        data: verified ? startPaidYear(membershipTier) : { pendingMembershipTier: membershipTier },
-      });
+      const data = verified ? startPaidYear(membershipTier) : { pendingMembershipTier: membershipTier };
+      const [updated] = await prisma.$transaction([
+        prisma.business.update({ where: { id: business.id }, data }),
+        audit(prisma, {
+          actor: req.account,
+          action: "plan.paid",
+          business,
+          changes: diff(business, { ...business, ...data }, PLAN_FIELDS),
+          reason,
+        }),
+      ]);
       return res.json({ business: updated, startsAtVerification: !verified });
     }
 
-    const updated = await prisma.business.update({
-      where: { id: business.id },
-      data: {
-        membershipTier,
-        // Only restarted when the tier actually moves. Correcting an expiry
-        // date shouldn't rewrite when the membership began.
-        ...(business.membershipTier === membershipTier ? {} : { membershipTierStartedAt: new Date() }),
-        membershipTierExpiresAt,
-        // Hand-set now, so a later change to the Founding end date leaves it
-        // alone (lib/founding.js moves only "founding" grants).
-        membershipTierGrant: membershipTier === "free" ? null : "admin",
-      },
-    });
+    const reason = requireReason(req);
+    const data = {
+      membershipTier,
+      // Only restarted when the tier actually moves. Correcting an expiry
+      // date shouldn't rewrite when the membership began.
+      ...(business.membershipTier === membershipTier ? {} : { membershipTierStartedAt: new Date() }),
+      membershipTierExpiresAt,
+      // Hand-set now, so a later change to the Founding end date leaves it
+      // alone (lib/founding.js moves only "founding" grants).
+      membershipTierGrant: membershipTier === "free" ? null : "admin",
+    };
+    const [updated] = await prisma.$transaction([
+      prisma.business.update({ where: { id: business.id }, data }),
+      audit(prisma, {
+        actor: req.account,
+        action: "plan.changed",
+        business,
+        changes: diff(business, { ...business, ...data }, PLAN_FIELDS),
+        reason,
+      }),
+    ]);
 
     res.json({ business: updated });
   }),
@@ -527,7 +626,16 @@ router.put(
     if ((closesAt && !closes) || (proEndsAt && !ends)) {
       return res.status(400).json({ error: "That isn't a real date." });
     }
-    res.json(await setFoundingSettings({ closesAt: closes, proEndsAt: ends }));
+    const reason = requireReason(req);
+    const before = await getFoundingSettings();
+    const saved = await setFoundingSettings({ closesAt: closes, proEndsAt: ends });
+    await audit(prisma, {
+      actor: req.account,
+      action: "founding.dates_changed",
+      changes: { ...diff(before, saved, ["closesAt", "proEndsAt"]), membersMoved: [null, saved.foundingProMembers] },
+      reason,
+    });
+    res.json(saved);
   }),
 );
 
@@ -692,7 +800,15 @@ router.post(
       return res.status(400).json({ error: "Add a note telling them what needs to change." });
     }
 
+    const receiver = await prisma.business.findUnique({ where: { id: endorsement.toBusinessId } });
     await prisma.$transaction(async (tx) => {
+      await audit(tx, {
+        actor: req.account,
+        action: "endorsement.decided",
+        business: receiver,
+        changes: { status: [endorsement.status, decision.status] },
+        reason: note,
+      });
       await tx.endorsement.update({
         where: { id: endorsement.id },
         data: {
@@ -782,7 +898,7 @@ router.post(
 
     const flag = await prisma.endorsementFlag.findUnique({
       where: { id: req.params.id },
-      include: { endorsement: { select: { status: true } } },
+      include: { endorsement: { select: { status: true } }, againstBusiness: { select: { id: true, name: true } } },
     });
     if (!flag) return res.status(404).json({ error: "Flag not found." });
     if (flag.endorsement.status === "under_review") {
@@ -791,16 +907,25 @@ router.post(
       });
     }
 
-    const updated = await prisma.endorsementFlag.update({
-      where: { id: flag.id },
-      data: {
-        status: "reviewed",
-        outcome,
-        resolvedAt: new Date(),
-        resolvedByAccountId: req.account.id,
-        note: req.body?.note?.trim() || flag.note,
-      },
-    });
+    const [updated] = await prisma.$transaction([
+      prisma.endorsementFlag.update({
+        where: { id: flag.id },
+        data: {
+          status: "reviewed",
+          outcome,
+          resolvedAt: new Date(),
+          resolvedByAccountId: req.account.id,
+          note: req.body?.note?.trim() || flag.note,
+        },
+      }),
+      audit(prisma, {
+        actor: req.account,
+        action: "endorsement.report_resolved",
+        business: flag.againstBusiness,
+        changes: { outcome: [null, outcome] },
+        reason: req.body?.note?.trim() || null,
+      }),
+    ]);
     res.json({ flag: updated });
   }),
 );
@@ -939,14 +1064,17 @@ router.post(
     const { data, error } = adminBusinessData(req.body, { creating: true });
     if (error) return res.status(400).json({ error });
     const id = await uniqueBusinessId(data.name);
-    const business = await prisma.business.create({
-      data: {
-        services: CATEGORY_SERVICES[data.category] ?? [],
-        ...data,
-        id,
-      },
-      select: BUSINESS_LIST_SELECT,
-    });
+    const [business] = await prisma.$transaction([
+      prisma.business.create({
+        data: {
+          services: CATEGORY_SERVICES[data.category] ?? [],
+          ...data,
+          id,
+        },
+        select: BUSINESS_LIST_SELECT,
+      }),
+      audit(prisma, { actor: req.account, action: "business.created", business: { id, name: data.name } }),
+    ]);
     res.status(201).json({ business: serializeAdminBusiness(business) });
   }),
 );
@@ -965,11 +1093,16 @@ router.patch(
       data.lat = null;
       data.lng = null;
     }
-    const business = await prisma.business.update({
-      where: { id: existing.id },
-      data,
-      select: BUSINESS_LIST_SELECT,
-    });
+    const changes = diff(existing, { ...existing, ...data }, Object.keys(data).filter((k) => !["ssmNormalized", "lat", "lng"].includes(k)));
+    const [business] = await prisma.$transaction([
+      prisma.business.update({
+        where: { id: existing.id },
+        data,
+        select: BUSINESS_LIST_SELECT,
+      }),
+      // The form sends every field; saving it untouched isn't an event.
+      ...(changes ? [audit(prisma, { actor: req.account, action: "business.edited", business: existing, changes })] : []),
+    ]);
     res.json({ business: serializeAdminBusiness(business) });
   }),
 );
@@ -1015,9 +1148,11 @@ router.delete(
       });
     }
 
+    const reason = requireReason(req);
+
     const accounts = await prisma.account.findMany({
       where: { businessId: id, isAdmin: false },
-      select: { id: true, photoKey: true, bannerKey: true },
+      select: { id: true, email: true, photoKey: true, bannerKey: true },
     });
     const accountIds = accounts.map((a) => a.id);
     await prisma.$transaction([
@@ -1037,6 +1172,13 @@ router.delete(
       // An admin who somehow holds this business keeps their account.
       prisma.account.updateMany({ where: { businessId: id }, data: { businessId: null, claimStatus: null } }),
       prisma.business.delete({ where: { id } }),
+      audit(prisma, {
+        actor: req.account,
+        action: "business.deleted",
+        business,
+        changes: accounts.length ? { accountsDeleted: [accounts.map((a) => a.email).join(", "), null] } : null,
+        reason,
+      }),
     ]);
     await Promise.all(accounts.map((a) => dropAccountImages(a)));
     res.json({ deleted: id, accountsDeleted: accountIds.length });
@@ -1116,6 +1258,13 @@ router.get(
 // screens.
 const ACCOUNT_EMAIL_RE = /^\S+@\S+\.\S+$/;
 
+// The business an entry about an account is filed under, so it also shows in
+// that business's own history.
+const businessOf = (account) =>
+  account.businessId
+    ? prisma.business.findUnique({ where: { id: account.businessId }, select: { id: true, name: true } })
+    : null;
+
 router.patch(
   "/accounts/:id",
   asyncHandler(async (req, res) => {
@@ -1147,11 +1296,29 @@ router.patch(
       if (taken) return res.status(409).json({ error: "Another account already uses this email." });
     }
 
+    // Their login moves to another inbox, which is also what taking an account
+    // over looks like, so it needs a reason and ends their sessions.
+    const reason = emailChanged ? requireReason(req) : null;
+    const changes = diff(existing, { ...existing, ...data }, Object.keys(data));
+
     const [account] = await prisma.$transaction([
       prisma.account.update({ where: { id: existing.id }, data, select: ACCOUNT_LIST_SELECT }),
+      ...(emailChanged ? [prisma.session.deleteMany({ where: { accountId: existing.id } })] : []),
       // A link sent to the old address must not confirm the new one.
       ...(emailChanged
         ? [prisma.emailVerificationToken.deleteMany({ where: { accountId: existing.id, consumed: false } })]
+        : []),
+      ...(changes
+        ? [
+            audit(prisma, {
+              actor: req.account,
+              action: emailChanged ? "account.email_changed" : "account.edited",
+              business: await businessOf(existing),
+              account: existing,
+              changes,
+              reason,
+            }),
+          ]
         : []),
     ]);
     res.json({ account });
@@ -1187,6 +1354,16 @@ router.delete(
       });
     }
 
+    const reason = requireReason(req);
+    const entry = audit(prisma, {
+      actor: req.account,
+      action: "account.deleted",
+      business: account.business,
+      account,
+      changes: approved ? { verification: [account.business.verificationLevel, "L0"] } : null,
+      reason,
+    });
+
     // Tokens have no FK. One left behind is a claim link that still works
     // after the account it belonged to is gone.
     const tokens = prisma.emailVerificationToken.deleteMany({
@@ -1195,8 +1372,9 @@ router.delete(
     if (approved) {
       await tokens;
       await revokeApprovedClaim({ accountId: account.id, businessId: account.businessId });
+      await entry;
     } else {
-      await prisma.$transaction([tokens, prisma.account.delete({ where: { id: account.id } })]);
+      await prisma.$transaction([tokens, prisma.account.delete({ where: { id: account.id } }), entry]);
       await dropAccountImages(account);
     }
     res.json({ deleted: account.id, releasedBusiness: approved ? account.businessId : null });
@@ -1221,7 +1399,9 @@ router.post(
   asyncHandler(async (req, res) => {
     const business = await prisma.business.findUnique({ where: { id: req.params.id } });
     if (!business) return res.status(404).json({ error: "Business not found." });
-    res.json({ card: serializeCard(await reissueCard(business.id)) });
+    const card = await reissueCard(business.id);
+    await audit(prisma, { actor: req.account, action: "card.reissued", business });
+    res.json({ card: serializeCard(card) });
   }),
 );
 
@@ -1272,7 +1452,10 @@ router.post(
     if (!["publish", "remove"].includes(decision)) {
       return res.status(400).json({ error: "Decide publish or remove." });
     }
-    const review = await prisma.review.findUnique({ where: { id: req.params.id } });
+    const review = await prisma.review.findUnique({
+      where: { id: req.params.id },
+      include: { toBusiness: REVIEW_SELECT_BUSINESS },
+    });
     if (!review || review.status === "removed") return res.status(404).json({ error: "Review not found." });
     await prisma.$transaction(async (tx) => {
       await tx.review.update({
@@ -1282,6 +1465,12 @@ router.post(
           decidedAt: new Date(),
           decidedById: req.account.id,
         },
+      });
+      await audit(tx, {
+        actor: req.account,
+        action: decision === "publish" ? "review.published" : "review.removed",
+        business: review.toBusiness,
+        changes: diff(review, { status: decision === "publish" ? "published" : "removed" }, ["status"]),
       });
       if (decision === "publish" && review.status === "held") {
         await createActivityEvent(tx, {

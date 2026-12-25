@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Link2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Plus, Pencil, Trash2, Link2, History } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,8 @@ import {
   deleteAdminBusiness,
   fetchAdminBusinessCard,
 } from "@/lib/api/admin";
+import { ReasonField } from "@/components/app/Reason";
+import { hasReason } from "@/lib/auditText";
 import { BUSINESS_CATEGORIES, BUSINESS_LOCATIONS } from "@/lib/businessVocab";
 import { toast } from "@/lib/toast";
 
@@ -182,11 +185,12 @@ function BusinessFormDialog({ business, open, onOpenChange, onSaved }) {
 
 function DeleteDialog({ business, onClose, onDeleted }) {
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState("");
 
   async function confirm() {
     setBusy(true);
     try {
-      const { accountsDeleted } = await deleteAdminBusiness(business.id);
+      const { accountsDeleted } = await deleteAdminBusiness(business.id, reason);
       toast.success(
         `${business.name} deleted${accountsDeleted ? ` with ${accountsDeleted} account(s)` : ""}`,
       );
@@ -220,11 +224,12 @@ function DeleteDialog({ business, onClose, onDeleted }) {
             ))}
           </ul>
         )}
+        <ReasonField value={reason} onChange={setReason} placeholder="e.g. Duplicate listing" />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={busy} onClick={confirm}>
+          <Button variant="destructive" disabled={busy || !hasReason(reason)} onClick={confirm}>
             {busy ? "Deleting…" : "Delete"}
           </Button>
         </DialogFooter>
@@ -412,6 +417,16 @@ function AdminBusinesses() {
                         <Link2 className="h-4 w-4" />
                       </Button>
                     )}
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`History of ${b.name}`}
+                      title="History"
+                      render={<Link to={`/app/admin/activity?business=${b.id}`} />}
+                      nativeButton={false}
+                    >
+                      <History className="h-4 w-4" />
+                    </Button>
                     <Button size="icon-sm" variant="ghost" aria-label={`Edit ${b.name}`} onClick={() => setFormFor(b)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
@@ -470,7 +485,7 @@ function AdminBusinesses() {
         onOpenChange={(o) => !o && setFormFor(undefined)}
         onSaved={load}
       />
-      <DeleteDialog business={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
+      <DeleteDialog key={deleting?.id} business={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
     </div>
   );
 }

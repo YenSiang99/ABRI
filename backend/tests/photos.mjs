@@ -169,7 +169,7 @@ const lastBanner = await bannerKey();
 assert.ok(onDisk(last) && onDisk(lastBanner));
 const adminCookie = await login("admin");
 await passMfa(db, mail("admin"));
-const gone = await call(`/admin/accounts/${owner.id}`, { method: "DELETE", cookie: adminCookie, body: { releaseBusiness: true } });
+const gone = await call(`/admin/accounts/${owner.id}`, { method: "DELETE", cookie: adminCookie, body: { releaseBusiness: true, reason: "e2e test" } });
 assert.equal(gone.status, 200, JSON.stringify(gone.data));
 assert.ok(!onDisk(last) && !onDisk(lastBanner));
 ok("deleting the account deletes their photo and banner");

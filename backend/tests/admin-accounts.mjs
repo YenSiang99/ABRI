@@ -44,7 +44,7 @@ const member = (await login(`${P}t1@e2e.test`)).as;
 // ── Clean slate: last run's listings and accounts ──
 const MATCH_DOMAIN = "adminacct-match.e2e.test";
 let r = await admin("/admin/businesses?id=e2e-admin-acct&pageSize=100");
-for (const b of r.data.businesses) await admin(`/admin/businesses/${b.id}`, { method: "DELETE" });
+for (const b of r.data.businesses) await admin(`/admin/businesses/${b.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 await db.emailVerificationToken.deleteMany({ where: { email: { startsWith: `${P}adminacct` } } });
 await db.account.deleteMany({ where: { email: { startsWith: `${P}adminacct` } } });
 
@@ -83,13 +83,13 @@ ok("list, email/verified/claim filters, page cap");
 console.log("\n2. Delete a stuck signup");
 const stuck = await byEmail(stuckEmail);
 assert.ok(await db.emailVerificationToken.count({ where: { accountId: stuck.id } }) > 0);
-r = await admin(`/admin/accounts/${stuck.id}`, { method: "DELETE" });
+r = await admin(`/admin/accounts/${stuck.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.releasedBusiness, null);
 assert.equal(await byEmail(stuckEmail), null);
 assert.equal(await db.emailVerificationToken.count({ where: { OR: [{ accountId: stuck.id }, { email: stuckEmail }] } }), 0,
   "its confirmation links go with it");
-assert.equal((await admin(`/admin/accounts/${stuck.id}`, { method: "DELETE" })).status, 404);
+assert.equal((await admin(`/admin/accounts/${stuck.id}`, { method: "DELETE", body: { reason: "e2e test" } })).status, 404);
 r = await register(stuckEmail);
 assert.equal(r.status, 201, "the same email can register again");
 ok("deleted with its tokens; the email registers again");
@@ -97,7 +97,7 @@ ok("deleted with its tokens; the email registers again");
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n3. Admins can't be deleted");
 const adminRow = await byEmail(adminEmail);
-assert.equal((await admin(`/admin/accounts/${adminRow.id}`, { method: "DELETE" })).status, 400);
+assert.equal((await admin(`/admin/accounts/${adminRow.id}`, { method: "DELETE", body: { reason: "e2e test" } })).status, 400);
 assert.ok(await byEmail(adminEmail), "including yourself");
 ok("admin delete refused");
 
@@ -113,7 +113,7 @@ const pendingAcct = await byEmail(pendingEmail);
 assert.equal(pendingAcct.claimStatus, "pending");
 r = await admin(`/admin/accounts?email=${pendingEmail}`);
 assert.equal(r.data.accounts[0].business.id, other.id, "the list shows the business they claimed");
-r = await admin(`/admin/accounts/${pendingAcct.id}`, { method: "DELETE" });
+r = await admin(`/admin/accounts/${pendingAcct.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, "no release needed for a pending claim");
 assert.equal(await byEmail(pendingEmail), null);
 assert.equal((await db.business.findUnique({ where: { id: other.id } })).verificationLevel, "L0");
@@ -133,14 +133,14 @@ const owner = await byEmail(ownerEmail);
 assert.equal(owner.claimStatus, "approved");
 assert.equal((await db.business.findUnique({ where: { id: match.id } })).verificationLevel, "L1");
 
-r = await admin(`/admin/accounts/${owner.id}`, { method: "DELETE" });
+r = await admin(`/admin/accounts/${owner.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 assert.equal(r.status, 409);
 assert.equal(r.data.business.id, match.id, "the refusal names the business");
 assert.ok(await byEmail(ownerEmail), "and nothing was deleted");
 assert.equal((await db.business.findUnique({ where: { id: match.id } })).verificationLevel, "L1");
 ok("refused without releaseBusiness");
 
-r = await admin(`/admin/accounts/${owner.id}`, { method: "DELETE", body: { releaseBusiness: true } });
+r = await admin(`/admin/accounts/${owner.id}`, { method: "DELETE", body: { releaseBusiness: true, reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.releasedBusiness, match.id);
 assert.equal(await byEmail(ownerEmail), null);
@@ -174,7 +174,7 @@ assert.equal((await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", b
 r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { email: adminEmail.toUpperCase() } });
 assert.equal(r.status, 409, "an email already in use, in any case, is refused");
 const newEmail = `${P}adminacct-edit2@e2e.test`;
-r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { email: newEmail } });
+r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { email: newEmail, reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(await db.emailVerificationToken.count({ where: { accountId: editAcct.id, consumed: false } }), 0,
   "the link sent to the old address no longer works");
@@ -188,7 +188,7 @@ ok("marking verified lets a stuck signup log in");
 
 // ── Tidy up ──
 for (const b of (await admin("/admin/businesses?id=e2e-admin-acct&pageSize=100")).data.businesses) {
-  await admin(`/admin/businesses/${b.id}`, { method: "DELETE" });
+  await admin(`/admin/businesses/${b.id}`, { method: "DELETE", body: { reason: "e2e test" } });
 }
 await db.emailVerificationToken.deleteMany({ where: { email: { startsWith: `${P}adminacct` } } });
 await db.account.deleteMany({ where: { email: { startsWith: `${P}adminacct` } } });

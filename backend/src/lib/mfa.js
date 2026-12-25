@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 
 import { prisma } from "../prisma.js";
+import { audit } from "./audit.js";
 import { open, seal, sha256 } from "./secrets.js";
 import { newTotpSecret, totpUri, verifyTotp } from "./totp.js";
 
@@ -71,7 +72,10 @@ async function passMfa(account, session, input) {
         ...(recoveryCodes ? { mfaEnabledAt: new Date(), mfaRecoveryHashes: recoveryCodes.map(recoveryHash) } : {}),
       },
     });
-    if (count) result = recoveryCodes ? { recoveryCodes } : {};
+    if (count) {
+      result = recoveryCodes ? { recoveryCodes } : {};
+      if (recoveryCodes) await audit(prisma, { actor: account, action: "admin.mfa_enabled", account });
+    }
   } else if (account.mfaEnabledAt && account.mfaRecoveryHashes.includes(recoveryHash(code))) {
     const left = account.mfaRecoveryHashes.filter((h) => h !== recoveryHash(code));
     const { count } = await prisma.account.updateMany({

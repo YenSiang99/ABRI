@@ -94,6 +94,9 @@ const SUITES = [
   // Password lockout, sessions and the admin's authenticator step. Its own
   // e2e-sec-* accounts, cleared at its start and end.
   "security.mjs",
+  // The admin activity log: what gets an entry, and which changes refuse to
+  // happen without a reason. Its own e2e-audit-* rows.
+  "audit.mjs",
 ];
 
 // `npm test -- google security` runs just those, in the order above.
