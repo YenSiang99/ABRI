@@ -6,6 +6,8 @@ import { fetchBusinesses, fetchBusiness } from "@/lib/api/businesses";
 import { resolveCard } from "@/lib/api/cards";
 import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { FacebookButton } from "@/components/auth/FacebookButton";
+import { getFacebookPending } from "@/lib/api/auth";
 import { matchesBusinessDomain } from "@/lib/domainVerification";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -31,7 +33,30 @@ const EMPTY_FORM = {
   // Signed up with "Continue with Google": Google's ID token, which stands in
   // for the email check and the password (backend POST /businesses/claim).
   googleCredential: null,
+  // The same with Facebook: true once Facebook has said who this is. The
+  // server holds the answer; repEmail and repName only show it.
+  facebook: false,
 };
+
+// Facebook takes the whole page away and back. What was typed before leaving
+// waits here (never the password), so nobody fills the form in twice.
+const DRAFT_KEY = "abri:register-draft";
+function saveDraft(form) {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...form, password: "", confirmPassword: "" }));
+  } catch {
+    // Storage is off: they retype it.
+  }
+}
+function takeDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+    sessionStorage.removeItem(DRAFT_KEY);
+    return draft;
+  } catch {
+    return null;
+  }
+}
 
 // The email and name inside a Google ID token, to show on the form. Only
 // for display: the server checks the token itself before trusting any of it.
@@ -75,12 +100,16 @@ function Register() {
   const [connectBusinessInfo, setConnectBusinessInfo] = useState(null);
   // Arrived from "Continue with Google" on the login page with no account
   // yet: the Google sign-in comes along and fills the email and name.
-  const fromGoogle = useLocation().state?.google ?? null;
+  const location = useLocation();
+  const fromGoogle = location.state?.google ?? null;
+  // Back from "Continue with Facebook" with no account yet.
+  const [fromFacebook, setFromFacebook] = useState(null);
   const baseForm = {
     ...EMPTY_FORM,
     connectCard,
     businessName: invitedName ?? "",
     ...(fromGoogle && { googleCredential: fromGoogle.credential, repEmail: fromGoogle.email, repName: fromGoogle.name ?? "" }),
+    ...(fromFacebook && { facebook: true, repEmail: fromFacebook.email, repName: fromFacebook.name ?? "" }),
   };
 
   const [step, setStep] = useState("search");
@@ -91,6 +120,25 @@ function Register() {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(baseForm);
   const [errors, setErrors] = useState({});
+
+  const backFromFacebook = searchParams.get("facebook") === "1";
+  useEffect(() => {
+    if (!backFromFacebook) return;
+    let cancelled = false;
+    getFacebookPending()
+      .then(({ email, name }) => {
+        if (cancelled || !email) return;
+        const draft = takeDraft();
+        setFromFacebook({ email, name });
+        setForm((f) => ({ ...f, ...draft, facebook: true, repEmail: email, repName: draft?.repName || name || "" }));
+        // They left from this step, with the business already filled in.
+        if (draft) setStep("personal");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [backFromFacebook]);
 
   // Pre-fills the claim form from a "Claim your business" link on an
   // unclaimed listing's profile page — only takes if the business is still
@@ -110,7 +158,8 @@ function Register() {
           location: business.location,
           domain: business.domain,
         }));
-        setStep("details");
+        // Unless Facebook has just brought them back to a later step.
+        setStep((s) => (s === "search" ? "details" : s));
       })
       .catch(() => {});
     return () => {
@@ -182,10 +231,10 @@ function Register() {
   // name, if empty) and drops the password fields.
   const useGoogle = useCallback((credential) => {
     const { email, name } = googleIdentity(credential);
-    setForm((f) => ({ ...f, googleCredential: credential, repEmail: email, repName: f.repName.trim() ? f.repName : name }));
+    setForm((f) => ({ ...f, googleCredential: credential, facebook: false, repEmail: email, repName: f.repName.trim() ? f.repName : name }));
     setErrors({});
   }, []);
-  const dropGoogle = useCallback(() => setForm((f) => ({ ...f, googleCredential: null, repEmail: "" })), []);
+  const dropGoogle = useCallback(() => setForm((f) => ({ ...f, googleCredential: null, facebook: false, repEmail: "" })), []);
 
   function handlePersonalSubmit(e) {
     e.preventDefault();
@@ -195,7 +244,7 @@ function Register() {
       nextErrors.repEmail = "Enter a valid email";
     if (!form.repPhone.trim()) nextErrors.repPhone = "Required";
     if (!form.repRole.trim()) nextErrors.repRole = "Required";
-    if (!form.googleCredential) {
+    if (!form.googleCredential && !form.facebook) {
       if (form.password.length < 8) nextErrors.password = "At least 8 characters";
       if (form.confirmPassword !== form.password)
         nextErrors.confirmPassword = "Passwords don't match";
@@ -230,7 +279,7 @@ function Register() {
       setErrors({ submit: result.error });
       return;
     }
-    // With Google they are signed in already; the isAuthenticated check
+    // With Google or Facebook they are signed in already; the isAuthenticated check
     // below takes them into the app.
     if (result.signedIn) return;
     setSubmittedName(form.businessName);
@@ -258,9 +307,9 @@ function Register() {
       </Link>
 
       <div className="mt-6 rounded-lg border border-grey-200 bg-white p-8 dark:border-border dark:bg-card">
-        {step === "search" && fromGoogle && form.googleCredential && (
+        {step === "search" && (form.googleCredential || form.facebook) && (
           <p className="mb-6 rounded-sm bg-surface-2 px-4 py-3 text-[13.5px] text-ink dark:bg-muted dark:text-foreground">
-            You&rsquo;re signing up with Google as <strong>{form.repEmail}</strong>. Find your business
+            You&rsquo;re signing up with {form.facebook ? "Facebook" : "Google"} as <strong>{form.repEmail}</strong>. Find your business
             to finish joining ABRI.
           </p>
         )}
@@ -281,6 +330,8 @@ function Register() {
             errors={errors}
             onChange={updateField}
             onGoogle={useGoogle}
+            facebookFrom={`/register${location.search}`}
+            onFacebook={() => saveDraft(form)}
             onDropGoogle={dropGoogle}
             onBack={() => setStep("details")}
             onSubmit={handlePersonalSubmit}
@@ -503,9 +554,11 @@ function DetailsStep({ form, errors, onChange, onSubmit }) {
   );
 }
 
-function PersonalStep({ form, errors, onChange, onGoogle, onDropGoogle, onBack, onSubmit }) {
+function PersonalStep({ form, errors, onChange, onGoogle, facebookFrom, onFacebook, onDropGoogle, onBack, onSubmit }) {
   const [googleShown, setGoogleShown] = useState(false);
   const onGoogleReady = useCallback((shown) => setGoogleShown(shown), []);
+  const [facebookShown, setFacebookShown] = useState(false);
+  const social = form.googleCredential || form.facebook;
   return (
     <form onSubmit={onSubmit}>
       <span className="text-[11px] font-bold tracking-[0.14em] text-grey-500 uppercase dark:text-muted-foreground">
@@ -519,10 +572,10 @@ function PersonalStep({ form, errors, onChange, onGoogle, onDropGoogle, onBack, 
         log in as {form.businessName || "your business"}.
       </p>
 
-      {form.googleCredential ? (
+      {social ? (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-sm bg-surface-2 px-4 py-3 text-[13.5px] text-ink dark:bg-muted dark:text-foreground">
           <span>
-            Signed up with Google as <strong>{form.repEmail}</strong>. No password needed.
+            Signed up with {form.facebook ? "Facebook" : "Google"} as <strong>{form.repEmail}</strong>. No password needed.
           </span>
           <button type="button" onClick={onDropGoogle} className="font-bold underline underline-offset-2">
             Use a different email
@@ -531,7 +584,10 @@ function PersonalStep({ form, errors, onChange, onGoogle, onDropGoogle, onBack, 
       ) : (
         <div className="mt-6">
           <GoogleButton onCredential={onGoogle} text="signup_with" onReady={onGoogleReady} />
-          {googleShown && (
+          <div className={cn(googleShown && facebookShown && "mt-3")}>
+            <FacebookButton from={facebookFrom} onClick={onFacebook} onReady={setFacebookShown} />
+          </div>
+          {(googleShown || facebookShown) && (
             <div className="mt-5 flex items-center gap-3 text-[12px] font-bold tracking-[0.1em] text-grey-500 uppercase dark:text-muted-foreground">
               <span className="h-px flex-1 bg-grey-200 dark:bg-border" />
               or with email
@@ -553,7 +609,7 @@ function PersonalStep({ form, errors, onChange, onGoogle, onDropGoogle, onBack, 
           {errors.repName && <p className={errorClass}>{errors.repName}</p>}
         </div>
 
-        {!form.googleCredential && (
+        {!social && (
           <div>
             <label className={labelClass}>Email</label>
             <input
@@ -590,7 +646,7 @@ function PersonalStep({ form, errors, onChange, onGoogle, onDropGoogle, onBack, 
           {errors.repRole && <p className={errorClass}>{errors.repRole}</p>}
         </div>
 
-        {!form.googleCredential && (
+        {!social && (
         <>
         <div>
           <label className={labelClass}>Password</label>
@@ -716,9 +772,9 @@ function VerifyStep({ form, errors, domainMatch, submitting, connectBusinessName
         What happens next
       </h1>
       <ul className="mt-4 flex list-disc flex-col gap-2 pl-5 text-[14px] text-grey-600 dark:text-muted-foreground">
-        {form.googleCredential ? (
+        {form.googleCredential || form.facebook ? (
           <li>
-            Google has confirmed <strong>{form.repEmail}</strong>, so your claim is approved as soon
+            {form.facebook ? "Facebook" : "Google"} has confirmed <strong>{form.repEmail}</strong>, so your claim is approved as soon
             as you submit, and you&rsquo;re logged in straight away.
           </li>
         ) : (
@@ -727,7 +783,7 @@ function VerifyStep({ form, errors, domainMatch, submitting, connectBusinessName
             log in.
           </li>
         )}
-        {form.googleCredential ? null : domainMatch ? (
+        {form.googleCredential || form.facebook ? null : domainMatch ? (
           <li>
             Your email matches {form.businessName || "the business"}&rsquo;s website, so that
             link also approves your claim.

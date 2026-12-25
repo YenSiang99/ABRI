@@ -56,6 +56,21 @@ function googleSignIn(credential) {
   return apiFetch("/auth/google", { method: "POST", body: { credential } });
 }
 
+// "Continue with Facebook" (backend/src/lib/facebookAuth.js). The start
+// address is a page to visit, not a call: Facebook sends the browser back.
+function getFacebookConfig() {
+  return apiFetch("/auth/facebook/config");
+}
+
+function facebookStartUrl(from) {
+  return `${API_URL}/auth/facebook/start${from ? `?from=${encodeURIComponent(from)}` : ""}`;
+}
+
+// { email, name } of someone sent to sign-up by Facebook, or nulls.
+function getFacebookPending() {
+  return apiFetch("/auth/facebook/pending");
+}
+
 function verifyClaimToken(token) {
   return apiFetch(`/auth/verify-claim/${token}`, { method: "POST" });
 }
@@ -100,4 +115,4 @@ function endOtherSessions() {
   return apiFetch("/auth/sessions/others", { method: "DELETE" });
 }
 
-export { setupMfa, submitMfa, fetchSessions, endSession, endOtherSessions, login, logout, getMe, getGoogleConfig, googleSignIn, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };
+export { getFacebookConfig, facebookStartUrl, getFacebookPending, setupMfa, submitMfa, fetchSessions, endSession, endOtherSessions, login, logout, getMe, getGoogleConfig, googleSignIn, updateMe, uploadMyImage, removeMyImage, verifyClaimToken, resendVerification, forgotPassword, resetPassword };

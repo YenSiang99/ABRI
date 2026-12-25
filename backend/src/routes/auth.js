@@ -22,6 +22,14 @@ import { sendStoredImage } from "../lib/imageResponse.js";
 import { ACCOUNT_IMAGES, ACCOUNT_IMAGE_KINDS, dropAccountImages } from "../lib/accountPhoto.js";
 import { googleClientId, verifyGoogleCredential, GoogleAuthError } from "../lib/googleAuth.js";
 import { linkProvider } from "../lib/linkProvider.js";
+import {
+  facebookOn,
+  startFacebook,
+  finishFacebook,
+  holdSignup,
+  heldSignup,
+  FacebookAuthError,
+} from "../lib/facebookAuth.js";
 
 const router = Router();
 
@@ -156,6 +164,57 @@ router.post(
     res.json(await startSession(req, res, account.id, "google"));
   }),
 );
+
+// "Continue with Facebook" (lib/facebookAuth.js). The browser itself visits
+// /start and /callback, so both answer with a redirect, never JSON. What
+// happens to the person is the same as for Google above.
+router.get("/facebook/config", (req, res) => {
+  res.json({ enabled: facebookOn() });
+});
+
+const facebookLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  message: "Too many sign-in attempts. Wait a few minutes and try again.",
+});
+
+router.get("/facebook/start", facebookLimit, (req, res) => {
+  if (!facebookOn()) return res.status(503).json({ error: "Facebook sign-in isn't set up yet." });
+  res.redirect(startFacebook(res, req.query.from));
+});
+
+router.get(
+  "/facebook/callback",
+  facebookLimit,
+  asyncHandler(async (req, res) => {
+    if (!facebookOn()) return res.status(503).json({ error: "Facebook sign-in isn't set up yet." });
+    const site = process.env.FRONTEND_URL;
+    try {
+      const { identity, from } = await finishFacebook(req, res);
+      const account = await linkProvider("facebook", identity);
+      if (account) {
+        await startSession(req, res, account.id, "facebook");
+        return res.redirect(`${site}${from.startsWith("/app") ? from : "/app"}`);
+      }
+      // New here: on to the claim form, keeping whatever brought them (the
+      // business or card on the /register address).
+      holdSignup(res, identity);
+      const signup = new URL(from.startsWith("/register") ? from : "/register", site);
+      signup.searchParams.set("facebook", "1");
+      return res.redirect(signup.href);
+    } catch (err) {
+      const word = err instanceof FacebookAuthError ? err.word : err.status === 409 ? "linked" : "failed";
+      if (word === "failed") console.error("[facebook]", err.message);
+      return res.redirect(`${site}/login?error=facebook_${word}`);
+    }
+  }),
+);
+
+// Who the sign-up form is for, after /callback sent them there.
+router.get("/facebook/pending", (req, res) => {
+  const held = heldSignup(req);
+  res.json({ email: held?.email ?? null, name: held?.name ?? null });
+});
 
 // "Send a new confirmation link", from two places a person gets stuck:
 //  - { email, password }: the login screen, after "please verify". The

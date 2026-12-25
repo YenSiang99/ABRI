@@ -19,6 +19,7 @@ One suite on its own, while you're debugging something:
 
 ```sh
 node tests/lookup.mjs
+npm test -- google security   # or some of them, on a server of their own
 ```
 
 `npm test` seeds fixtures first, runs everything even after a failure, and
@@ -42,6 +43,10 @@ prints the failing output at the end. It exits non-zero if any suite failed.
 | `logos.mjs` | business logos: the public logo route, an owner replacing or removing theirs, and the marker that keeps the fetch script off it |
 | `photos.mjs` | a member's own photo: upload, replace, remove, who can fetch it (the owner, or a live card), and cleanup when the account is deleted |
 | `google.mjs` | "Continue with Google": token checks, signing in a linked account, linking a password account by email (and approving its pending claim), sign-up through a claim with no password, and the 409 cases |
+| `facebook.mjs` | "Continue with Facebook", against a stand-in for Facebook: the state check, linking by email, no email shared, and sign-up through a claim |
+| `security.mjs` | sessions, login lockout, and the admin's authenticator step and recovery codes |
+| `audit.mjs` | the admin activity log: which changes refuse without a reason, what an entry holds, and that it outlives the business |
+| `limits.mjs` | what Free and Plus may do in a month, upgrade requests, renewals, and the emails 30 and 7 days before a plan ends |
 | `opportunities.mjs` | opportunities: post, reply, pick partners → project, the members-only timeline, complete and close, and who sees which replies |
 | `founding.mjs` | the Founding programme (Pro until the end date, moving it, expiry, closing it) and paying before SSM verification |
 

@@ -10,7 +10,7 @@ import { CONTACT_EMAIL, COMPANY_LEGAL_NAME } from "@/lib/site";
 // disclosed to, access and correction, and who to contact.
 function Privacy() {
   return (
-    <InfoPage eyebrow="Legal" title="Privacy notice" updated="12 October 2026" legal>
+    <InfoPage eyebrow="Legal" title="Privacy notice" updated="25 December 2026" legal>
       <p>
         ABRI is a directory and trust network for businesses in Malaysia, operated by{" "}
         {COMPANY_LEGAL_NAME} (&ldquo;ABRI&rdquo;, &ldquo;we&rdquo;). This notice explains what
@@ -56,6 +56,11 @@ function Privacy() {
       <ul>
         <li>your name, email address, phone number and role in the business;</li>
         <li>a password, which we store only in a scrambled (hashed) form we cannot read back;</li>
+        <li>
+          if you sign in with Google or Facebook, your name, your email address and the ID they
+          give us for you. We don&rsquo;t receive your password or post anything for you;
+        </li>
+        <li>which browsers you are signed in on, so you can see them and sign them out;</li>
         <li>
           the business you claim, the SSM registration number you give us and the documents you
           upload, which our team reviews to verify the business;
@@ -110,7 +115,8 @@ function Privacy() {
         We keep account data while your account is open and for a reasonable period afterwards
         to meet legal and record-keeping obligations. Listing data from public sources is kept
         while the listing is in the directory, and refreshed from those sources from time to
-        time.
+        time. We keep a log of changes our team makes to accounts and businesses, including the
+        login email involved, after an account is deleted.
       </p>
 
       <h2>8. Your rights, and how to contact us</h2>

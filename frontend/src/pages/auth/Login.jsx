@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { resendVerification } from "@/lib/api/auth";
 import { MissingEmailHelp } from "@/components/auth/MissingEmailHelp";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { FacebookButton } from "@/components/auth/FacebookButton";
 
 // text-base (not text-sm) below md: inputs under 16px make iOS Safari
 // auto-zoom on focus, and the zoom tends to stick around after navigating
@@ -31,6 +32,17 @@ function destinationAfterLogin(from, isAdmin) {
   return from;
 }
 
+// Why "Continue with Facebook" came back here (backend GET
+// /auth/facebook/callback).
+const FACEBOOK_ERROR = {
+  facebook_cancelled: "You left Facebook before finishing. Try again, or log in another way.",
+  facebook_no_email:
+    "Facebook didn't share an email with us, and ABRI needs one. Try again and allow it, or use another way.",
+  facebook_linked:
+    "This ABRI account is linked to a different Facebook account. Use that one, or your email and password.",
+  facebook_failed: "Facebook sign-in didn't work. Try again, or log in another way.",
+};
+
 function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -40,7 +52,10 @@ function Login() {
   const onGoogleReady = useCallback((shown) => setGoogleShown(shown), []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    () => FACEBOOK_ERROR[new URLSearchParams(location.search).get("error")] ?? "",
+  );
+  const [facebookShown, setFacebookShown] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // Set when login was refused only because the email was never confirmed.
   const [unverified, setUnverified] = useState(false);
@@ -116,7 +131,10 @@ function Login() {
 
         <div className="mt-6">
           <GoogleButton onCredential={handleGoogle} onReady={onGoogleReady} />
-          {googleShown && (
+          <div className={cn(googleShown && facebookShown && "mt-3")}>
+            <FacebookButton from={location.state?.from?.pathname} onReady={setFacebookShown} />
+          </div>
+          {(googleShown || facebookShown) && (
             <div className="mt-5 flex items-center gap-3 text-[12px] font-bold tracking-[0.1em] text-grey-500 uppercase dark:text-muted-foreground">
               <span className="h-px flex-1 bg-grey-200 dark:bg-border" />
               or with email
@@ -125,7 +143,7 @@ function Login() {
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className={cn("flex flex-col gap-4", googleShown ? "mt-5" : "mt-0")}>
+        <form onSubmit={handleSubmit} className={cn("flex flex-col gap-4", googleShown || facebookShown ? "mt-5" : "mt-0")}>
           <div>
             <label className={labelClass}>Email</label>
             <input

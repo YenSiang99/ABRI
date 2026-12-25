@@ -29,6 +29,7 @@ import { documentStoreReady, putObject, deleteObject } from "../lib/documentStor
 import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
 import { verifyGoogleCredential, GoogleAuthError } from "../lib/googleAuth.js";
+import { heldSignup, dropSignup } from "../lib/facebookAuth.js";
 import { startSession } from "../lib/session.js";
 import {
   MAX_DOCUMENT_BYTES,
@@ -1271,17 +1272,28 @@ router.post(
       // account's, already confirmed, so the claim is approved and they are
       // signed in on the spot, with no confirmation email.
       googleCredential,
+      // true: signed up with Facebook, whose answer waits in a signed cookie
+      // (lib/facebookAuth.js). Treated the same way from here on.
+      facebook,
     } = req.body ?? {};
-    let google = null;
+    // Who Google or Facebook said this is: { sub, email, name }.
+    let social = null;
+    const provider = googleCredential ? "Google" : "Facebook";
     if (googleCredential) {
       try {
-        google = await verifyGoogleCredential(googleCredential);
+        social = await verifyGoogleCredential(googleCredential);
       } catch (err) {
         if (err instanceof GoogleAuthError) return res.status(err.status).json({ error: err.message });
         throw err;
       }
     }
-    const repEmail = google ? google.email : req.body?.repEmail;
+    if (!googleCredential && facebook) {
+      social = heldSignup(req);
+      if (!social) {
+        return res.status(401).json({ error: "Your Facebook sign-in has expired. Continue with Facebook again." });
+      }
+    }
+    const repEmail = social ? social.email : req.body?.repEmail;
 
     if (!businessName?.trim() || !category?.trim() || !location?.trim()) {
       return res.status(400).json({ error: "Business name, category, and location are required." });
@@ -1304,17 +1316,20 @@ router.post(
     if (!repName?.trim() || !repPhone?.trim() || !repRole?.trim()) {
       return res.status(400).json({ error: "Your name, phone, and role are required." });
     }
-    if (!google && (!password || password.length < 8)) {
+    if (!social && (!password || password.length < 8)) {
       return res.status(400).json({ error: "Password must be at least 8 characters." });
     }
     const ssmError = claimSsmError(ssm);
     if (ssmError) return res.status(400).json({ error: ssmError });
 
     const existingAccount =
-      (google && (await prisma.account.findUnique({ where: { googleSub: google.sub } }))) ||
+      (social &&
+        (await prisma.account.findUnique({
+          where: googleCredential ? { googleSub: social.sub } : { facebookSub: social.sub },
+        }))) ||
       (await prisma.account.findFirst({ where: { email: { equals: repEmail, mode: "insensitive" } } }));
-    if (existingAccount && google) {
-      return res.status(409).json({ error: "You already have an ABRI account. Log in with Google instead." });
+    if (existingAccount && social) {
+      return res.status(409).json({ error: `You already have an ABRI account. Log in with ${provider} instead.` });
     }
     if (existingAccount) {
       return res.status(409).json({
@@ -1354,9 +1369,9 @@ router.post(
     // from registering their business.
     const connectCard = await resolveConnectCard(connectCardToken, businessId);
 
-    // A Google account has no password of ours; this one is random and
+    // A Google or Facebook account has no password of ours; this one is random and
     // never shown, so it can't be guessed. "Forgot password" sets a real one.
-    const passwordHash = await hashPassword(google ? `${randomUUID()}${randomUUID()}` : password);
+    const passwordHash = await hashPassword(social ? `${randomUUID()}${randomUUID()}` : password);
 
     // Either proves the claimant reads an inbox the business already had: a
     // company domain, or the listing's own email (lib/claimCode.js). Each is
@@ -1390,8 +1405,8 @@ router.post(
         claimSsm: ssm.trim(),
         verificationMethod: null,
         claimMatch,
-        emailVerified: Boolean(google),
-        googleSub: google?.sub ?? null,
+        emailVerified: Boolean(social),
+        ...(social ? { [googleCredential ? "googleSub" : "facebookSub"]: social.sub } : {}),
         // No SMS/OTP provider wired up yet — this stays false until that's
         // built (the frontend mock faked it by accepting any 4+ digit code).
         phoneVerified: false,
@@ -1408,10 +1423,11 @@ router.post(
         .catch((err) => console.error("Failed to queue connect intent", err));
     }
 
-    // Google already confirmed the email: approve and sign in now.
-    if (google) {
+    // Google or Facebook already confirmed the email: approve and sign in now.
+    if (social) {
+      if (!googleCredential) dropSignup(res);
       await approveClaimAndRejectRivals({ accountId: account.id, businessId: business.id, verificationMethod });
-      return res.status(201).json({ verificationMethod, signedIn: true, ...(await startSession(req, res, account.id, "google")) });
+      return res.status(201).json({ verificationMethod, signedIn: true, ...(await startSession(req, res, account.id, provider.toLowerCase())) });
     }
 
     // Confirms the claimant's OWN email, and opening it approves the claim

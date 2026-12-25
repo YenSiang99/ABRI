@@ -157,6 +157,8 @@ function AuthProvider({ children }) {
     // Signed up with Google instead of a password: Google's ID token. The
     // claim is then approved and they are signed in at once.
     googleCredential,
+    // The same with Facebook, whose answer the server holds in a cookie.
+    facebook,
     // The tapped card's token, when the claim started from a card tap while
     // logged out (/register?card=<token>). The backend parks it and connects
     // the two once this account's first session begins, which may be days
@@ -174,8 +176,9 @@ function AuthProvider({ children }) {
         repEmail,
         repPhone,
         repRole,
-        password: googleCredential ? undefined : password,
+        password: googleCredential || facebook ? undefined : password,
         googleCredential: googleCredential || undefined,
+        facebook: facebook || undefined,
         connectCardToken: connectCard,
       });
       if (result.signedIn) {

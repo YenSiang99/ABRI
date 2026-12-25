@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { TEST_DATABASE_URL, TEST_WEBHOOK_SECRET, TEST_GOOGLE_CLIENT_ID, TEST_GOOGLE_JWKS_PORT } from "./env.mjs";
+import { TEST_DATABASE_URL, TEST_WEBHOOK_SECRET, TEST_GOOGLE_CLIENT_ID, TEST_GOOGLE_JWKS_PORT, TEST_FACEBOOK_PORT } from "./env.mjs";
 
 // Runs every suite in this directory, in order, against a backend IT STARTS
 // ITSELF on TEST_PORT, pointed at TEST_DATABASE_URL.
@@ -100,6 +100,9 @@ const SUITES = [
   // What each plan may do in a month, upgrade requests, and the emails before
   // a plan ends. Its own e2e-limit-* rows.
   "limits.mjs",
+  // "Continue with Facebook", against a stand-in for Facebook. Its own
+  // e2e-facebook-* rows.
+  "facebook.mjs",
 ];
 
 // `npm test -- google security` runs just those, in the order above.
@@ -180,6 +183,10 @@ async function startApi() {
       // google.mjs signs its own "Google" ID tokens with keys it serves here.
       GOOGLE_CLIENT_ID: TEST_GOOGLE_CLIENT_ID,
       GOOGLE_JWKS_URL: `http://127.0.0.1:${TEST_GOOGLE_JWKS_PORT}/certs`,
+      FACEBOOK_APP_ID: "e2e-facebook-app",
+      FACEBOOK_APP_SECRET: "e2e-facebook-secret-not-real",
+      FACEBOOK_REDIRECT_URI: "",
+      FACEBOOK_GRAPH_URL: `http://127.0.0.1:${TEST_FACEBOOK_PORT}`,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -49,4 +49,8 @@ const TEST_WEBHOOK_SECRET = "whsec_" + Buffer.from("abri-e2e-webhook-secret-not-
 const TEST_GOOGLE_CLIENT_ID = "e2e-google-client.apps.googleusercontent.com";
 const TEST_GOOGLE_JWKS_PORT = 4019;
 
-export { TEST_DATABASE_URL, API, TEST_WEBHOOK_SECRET, TEST_GOOGLE_CLIENT_ID, TEST_GOOGLE_JWKS_PORT };
+// "Continue with Facebook": facebook.mjs stands in for Facebook's Graph API on
+// this port.
+const TEST_FACEBOOK_PORT = 4018;
+
+export { TEST_DATABASE_URL, API, TEST_WEBHOOK_SECRET, TEST_GOOGLE_CLIENT_ID, TEST_GOOGLE_JWKS_PORT, TEST_FACEBOOK_PORT };

@@ -170,6 +170,8 @@ function AccountSettings() {
           </span>
         </Row>
         <Row label="Google sign-in">{account?.google ? "Connected" : "Not connected. Sign in with Google once to connect it."}</Row>
+        {/* Only once connected: the button may not be on yet. */}
+        {account?.facebook && <Row label="Facebook sign-in">Connected</Row>}
         <Row
           label="Password"
           action={
