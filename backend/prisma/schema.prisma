@@ -291,6 +291,9 @@ model Business {
   @@index([ssmNormalized])
   @@index([domain])
   @@index([directoryKey, id])
+
+  reviewsGiven    Review[] @relation("ReviewFrom")
+  reviewsReceived Review[] @relation("ReviewTo")
 }
 
 model Account {
@@ -1434,6 +1437,7 @@ model Opportunity {
   closedAt       DateTime?
 
   replies        OpportunityReply[]
+  review         Review?
   project        Project?
   activityEvents ActivityEvent[]
 
@@ -1550,4 +1554,49 @@ model ProjectUpdate {
   createdAt DateTime @default(now())
 
   @@index([projectId, createdAt])
+}
+
+// A client's review of one finished job (Dec 2026): stars and a comment, left
+// by the business that posted an opportunity about the business it chose,
+// once the poster marked it completed. One per opportunity, so the same client
+// can review each job separately; an endorsement stays one per pair.
+//
+// MODERATION. Before it's saved the comment goes through a tone check
+// (lib/reviewTone.js): sarcasm, passive-aggressive digs, personal attacks,
+// off-topic remarks, and stars that don't match the words. A flagged review
+// isn't saved; the writer is told why and can reword it, or post anyway, which
+// saves it as "held" for an admin. The reviewed business can't hide or edit a
+// review (or every review would be glowing), but can report one; it stays up
+// while an admin looks.
+//   status: "published" | "held" (waiting for an admin) | "removed"
+model Review {
+  id String @id @default(cuid())
+
+  opportunityId String      @unique
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  fromBusinessId String
+  fromBusiness   Business @relation("ReviewFrom", fields: [fromBusinessId], references: [id])
+  toBusinessId   String
+  toBusiness     Business @relation("ReviewTo", fields: [toBusinessId], references: [id])
+
+  rating  Int // 1 to 5
+  comment String
+
+  status   String  @default("published")
+  // Why the tone check flagged it, when it was posted anyway.
+  toneNote String?
+
+  // The reviewed business's report, if any.
+  reportedAt   DateTime?
+  reportReason String?
+  // An admin's ruling on a held or reported review. An Account id, as on
+  // EndorsementAction.adminAccountId: admins have no business.
+  decidedAt    DateTime?
+  decidedById  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([toBusinessId, status])
+  @@index([status])
 }

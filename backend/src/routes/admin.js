@@ -1225,4 +1225,75 @@ router.post(
   }),
 );
 
+// ── Reviews ────────────────────────────────────────────────────────────────
+// The queue: reviews the tone check flagged and the writer posted anyway
+// ("held", not public yet), and published reviews the reviewed business
+// reported (still public). An admin publishes or removes each.
+const REVIEW_SELECT_BUSINESS = { select: { id: true, name: true } };
+
+router.get(
+  "/reviews",
+  asyncHandler(async (req, res) => {
+    const rows = await prisma.review.findMany({
+      where: {
+        OR: [{ status: "held" }, { status: "published", reportedAt: { not: null }, decidedAt: null }],
+      },
+      include: {
+        fromBusiness: REVIEW_SELECT_BUSINESS,
+        toBusiness: REVIEW_SELECT_BUSINESS,
+        opportunity: { select: { id: true, title: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    res.json({
+      reviews: rows.map((r) => ({
+        id: r.id,
+        status: r.status,
+        rating: r.rating,
+        comment: r.comment,
+        toneNote: r.toneNote,
+        reportedAt: r.reportedAt,
+        reportReason: r.reportReason,
+        createdAt: r.createdAt,
+        fromBusiness: r.fromBusiness,
+        toBusiness: r.toBusiness,
+        opportunity: r.opportunity,
+      })),
+    });
+  }),
+);
+
+// { decision: "publish" | "remove" }. Publishing a held review tells the
+// reviewed business it's there; publishing a reported one keeps it up.
+router.post(
+  "/reviews/:id/decide",
+  asyncHandler(async (req, res) => {
+    const decision = req.body?.decision;
+    if (!["publish", "remove"].includes(decision)) {
+      return res.status(400).json({ error: "Decide publish or remove." });
+    }
+    const review = await prisma.review.findUnique({ where: { id: req.params.id } });
+    if (!review || review.status === "removed") return res.status(404).json({ error: "Review not found." });
+    await prisma.$transaction(async (tx) => {
+      await tx.review.update({
+        where: { id: review.id },
+        data: {
+          status: decision === "publish" ? "published" : "removed",
+          decidedAt: new Date(),
+          decidedById: req.account.id,
+        },
+      });
+      if (decision === "publish" && review.status === "held") {
+        await createActivityEvent(tx, {
+          businessId: review.toBusinessId,
+          actorBusinessId: review.fromBusinessId,
+          type: "review_received",
+          opportunityId: review.opportunityId,
+        });
+      }
+    });
+    res.json({ ok: true });
+  }),
+);
+
 export { router as adminRouter };

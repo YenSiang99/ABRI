@@ -21,6 +21,7 @@ import {
   EndorsementsSection,
 } from "@/components/business/ProfileSections";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
+import { ReviewsSection } from "@/components/business/ReviewsSection";
 import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "@/lib/toast";
@@ -330,6 +331,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
       <ContactSection business={business} first hideClaim={Boolean(inApp && actingBusiness)} />
       <AboutSection business={business} />
       <VerificationSection business={business} />
+      <ReviewsSection business={business} />
       <EndorsementsSection business={business} EndorsementCard={EndorsementCard} />
       <PortfolioSection business={business} />
       <CardSection business={business} />

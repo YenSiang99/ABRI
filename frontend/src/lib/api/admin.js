@@ -158,7 +158,19 @@ function fetchAdminBusinessCard(id) {
   return apiFetch(`/admin/businesses/${id}/card`).then((data) => data.card);
 }
 
+// Held and reported reviews (backend/src/routes/admin.js).
+function fetchAdminReviews() {
+  return apiFetch("/admin/reviews").then((d) => d.reviews);
+}
+
+// decision: "publish" | "remove"
+function decideAdminReview(id, decision) {
+  return apiFetch(`/admin/reviews/${id}/decide`, { method: "POST", body: { decision } });
+}
+
 export {
+  fetchAdminReviews,
+  decideAdminReview,
   fetchAdminBusinessCard,
   fetchAdminAccounts,
   updateAdminAccount,

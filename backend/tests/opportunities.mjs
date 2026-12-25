@@ -38,7 +38,9 @@ const allIds = Object.values(ids);
 await db.opportunity.deleteMany({ where: { postedById: { in: allIds } } });
 await db.activityEvent.deleteMany({ where: { OR: [{ businessId: { in: allIds } }, { actorBusinessId: { in: allIds } }] } });
 await db.endorsement.deleteMany({ where: { fromBusinessId: { in: allIds } } });
+await db.review.deleteMany({ where: { fromBusinessId: { in: allIds } } });
 await db.account.deleteMany({ where: { email: { startsWith: P } } });
+await db.account.deleteMany({ where: { email: "e2e-opp-admin@e2e.test" } });
 await db.business.deleteMany({ where: { id: { in: allIds } } });
 
 const hash = await hashPassword(PASSWORD);
@@ -158,6 +160,47 @@ await db.endorsement.create({ data: { fromBusinessId: ids.poster, toBusinessId: 
 assert.equal((await poster(`/opportunities/${oppId}`)).data.opportunity.endorsement.status, "pending");
 assert.equal((await one(`/opportunities/${oppId}`)).data.opportunity.endorsement, null, "only the poster sees it");
 ok("only the poster completes; the chosen business is told; the poster's endorsement of them shows once started");
+
+// ── Reviewing the job ────────────────────────────────────────────────────
+const review = (c, body) => c(`/opportunities/${oppId}/review`, { method: "POST", body });
+assert.equal((await review(one, { rating: 5, comment: "Great client to work with." })).status, 403);
+assert.equal((await review(poster, { rating: 6, comment: "Sharp, quick and clear." })).status, 400);
+assert.equal((await review(poster, { rating: 0, comment: "Sharp, quick and clear." })).status, 400);
+assert.equal((await review(poster, { rating: 4, comment: "ok" })).status, 400);
+ok("only the poster reviews, with 1 to 5 stars and a real comment");
+
+const reviewed = await review(poster, { rating: 4, comment: "Agreement was clear and back in a week. One round of edits." });
+assert.equal(reviewed.status, 201, JSON.stringify(reviewed.data));
+assert.equal(reviewed.data.opportunity.review.rating, 4);
+assert.equal(reviewed.data.opportunity.review.status, "published", "with no model configured, the check is skipped");
+assert.equal((await review(poster, { rating: 5, comment: "Second go at the same job." })).status, 409);
+assert.equal(await notes(ids.one, "review_received"), 1);
+assert.equal((await one(`/opportunities/${oppId}`)).data.opportunity.review.rating, 4, "the chosen business sees it");
+assert.equal((await outsider(`/opportunities/${oppId}`)).data.opportunity.review, null);
+const onProfile = (await anon(`/reviews?businessId=${ids.one}`)).data;
+assert.equal(onProfile.count, 1);
+assert.equal(onProfile.average, 4);
+assert.equal(onProfile.reviews[0].job, "Need a contract lawyer for a supplier deal");
+assert.equal(onProfile.reviews[0].canReport, false, "a stranger can't report");
+ok("one review per job; the chosen business is told and sees it; it's on their profile with the job and the average");
+
+const rev = onProfile.reviews[0];
+assert.equal((await outsider(`/reviews/${rev.id}/report`, { method: "POST", body: { reason: "abusive" } })).status, 403);
+assert.equal((await one(`/reviews/${rev.id}/report`, { method: "POST", body: { reason: "nonsense" } })).status, 400);
+assert.equal((await one(`/reviews/${rev.id}/report`, { method: "POST", body: { reason: "unfair" } })).status, 200);
+assert.equal((await one(`/reviews/${rev.id}/report`, { method: "POST", body: { reason: "unfair" } })).status, 409);
+assert.equal((await anon(`/reviews?businessId=${ids.one}`)).data.count, 1, "a reported review stays up");
+ok("only the reviewed business reports, once, with a reason; the review stays up meanwhile");
+
+await db.account.create({ data: { email: "e2e-opp-admin@e2e.test", phone: "60100000001", name: "Opp admin", role: "Admin", passwordHash: hash, emailVerified: true, isAdmin: true } });
+const admin = await login("e2e-opp-admin@e2e.test");
+assert.equal((await one("/admin/reviews")).status, 403);
+const queue = (await admin("/admin/reviews")).data.reviews;
+assert.ok(queue.some((r) => r.id === rev.id && r.reportReason === "unfair"));
+assert.equal((await admin(`/admin/reviews/${rev.id}/decide`, { method: "POST", body: { decision: "remove" } })).status, 200);
+assert.equal((await anon(`/reviews?businessId=${ids.one}`)).data.count, 0);
+assert.ok(!(await admin("/admin/reviews")).data.reviews.some((r) => r.id === rev.id));
+ok("admins see reported reviews and can remove one, which takes it off the profile");
 
 const second = await poster("/opportunities", { method: "POST", body: { title: "Bookkeeper", detail: "Monthly books." } });
 const secondId = second.data.opportunity.id;

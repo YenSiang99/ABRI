@@ -107,6 +107,7 @@ const ACTIVITY_MESSAGES = {
   project_update: (actorName) => `${actorName} posted a progress update on your project.`,
   project_completed: (actorName) => `${actorName} marked the work they chose you for as completed.`,
   project_cancelled: (actorName) => `${actorName} closed the opportunity they chose you for.`,
+  review_received: (actorName) => `${actorName} left a review of the work you did for them.`,
 };
 
 function messageFor(type, actorName) {

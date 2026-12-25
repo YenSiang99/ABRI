@@ -11,6 +11,7 @@ import { isValidCategory, isValidLocation } from "../lib/businessVocab.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { deleteObject, documentStoreReady, getObjectStream, putObject } from "../lib/documentStore.js";
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
+import { checkReviewTone } from "../lib/reviewTone.js";
 
 // OPPORTUNITIES: a business posts a need, others reply with a pitch and how
 // to reach them, the poster talks to them off ABRI (WhatsApp, a call, email),
@@ -38,6 +39,8 @@ const TITLE_MAX = 120;
 const DETAIL_MAX = 2000;
 const MESSAGE_MAX = 1000;
 const CONTACT_METHODS = new Set(["whatsapp", "phone", "email"]);
+const REVIEW_MIN = 10;
+const REVIEW_MAX = 500;
 const FACT_MAX = 60;
 // A reply's proof of work: up to three of the replier's confirmed portfolio
 // entries and up to three files.
@@ -124,6 +127,7 @@ function cleanText(value, label, max, { required = true } = {}) {
 
 const DETAIL_INCLUDE = {
   postedBy: { select: BUSINESS_SELECT },
+  review: true,
   replies: {
     include: { business: { select: BUSINESS_SELECT }, attachments: { orderBy: { createdAt: "asc" } } },
     orderBy: { createdAt: "asc" },
@@ -207,6 +211,12 @@ function serializeDetail(o, viewerBusinessId, endorsement = null) {
     replies: isPoster ? o.replies.map(serializeReply) : null,
     canReply: !!viewerBusinessId && !isPoster && !mine && o.status === "open",
     chosen: seesChosen && chosen ? { business: withLogoUrl(chosen.business), pickedAt: chosen.pickedAt } : null,
+    // The poster's review of the business they chose: the poster sees it in
+    // any state; the chosen business once it's published.
+    review:
+      o.review && (isPoster || (seesChosen && o.review.status === "published"))
+        ? { rating: o.review.rating, comment: o.review.comment, status: o.review.status, createdAt: o.review.createdAt }
+        : null,
     endorsement: isPoster && endorsement ? { id: endorsement.id, status: endorsement.status } : null,
   };
 }
@@ -455,6 +465,63 @@ router.post(
       });
     });
     res.json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
+  }),
+);
+
+// The poster reviews the business they chose, once the work is completed:
+// 1 to 5 stars and a comment. One per opportunity. The tone check runs first
+// (lib/reviewTone.js); a flagged review isn't saved and comes back as
+// { toneIssue } for the writer to reword, unless they post anyway
+// (postAnyway: true), which saves it held for an admin.
+router.post(
+  "/:id/review",
+  requireAuth,
+  rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many tries. Wait a few minutes and try again." }),
+  asyncHandler(async (req, res) => {
+    const own = await loadOwnBusiness(req);
+    const opportunity = await loadOpportunity(req.params.id);
+    if (opportunity.postedById !== own.id) fail(403, "Only the business that posted this can review it.");
+    const chosen = opportunity.replies.find((r) => r.status === "picked");
+    if (opportunity.status !== "completed" || !chosen) fail(400, "Mark the work completed before reviewing it.");
+    if (opportunity.review) fail(409, "You've already reviewed this job.");
+
+    const rating = Number(req.body?.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail(400, "Pick 1 to 5 stars.");
+    const comment = cleanText(req.body?.comment, "Your review", REVIEW_MAX);
+    if (comment.length < REVIEW_MIN) fail(400, "Add a sentence about how the work went.");
+
+    const tone = await checkReviewTone({ rating, comment, job: opportunity.title });
+    if (!tone.ok && req.body?.postAnyway !== true) return res.json({ toneIssue: tone.reason });
+    const held = !tone.ok;
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.review.create({
+          data: {
+            opportunityId: opportunity.id,
+            fromBusinessId: own.id,
+            toBusinessId: chosen.businessId,
+            rating,
+            comment,
+            status: held ? "held" : "published",
+            toneNote: held ? tone.reason : null,
+          },
+        });
+        // A held review tells them nothing until an admin publishes it.
+        if (!held) {
+          await createActivityEvent(tx, {
+            businessId: chosen.businessId,
+            actorBusinessId: own.id,
+            type: "review_received",
+            opportunityId: opportunity.id,
+          });
+        }
+      });
+    } catch (err) {
+      if (err.code === "P2002") fail(409, "You've already reviewed this job.");
+      throw err;
+    }
+    res.status(201).json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
 
