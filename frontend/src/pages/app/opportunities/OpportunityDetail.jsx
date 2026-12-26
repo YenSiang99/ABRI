@@ -37,6 +37,7 @@ import {
 import { toast } from "@/lib/toast";
 import { useBlocked } from "@/components/app/Blocked";
 import { clearDraft, readDraft, saveDraft } from "@/lib/drafts";
+import { useKeptDraft } from "@/lib/useKeptDraft";
 import { CLAIMED } from "@/lib/verificationLevels";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -329,6 +330,14 @@ function ReplyBox({ opportunity, busy, run }) {
   const [myProof, setMyProof] = useState(null);
   const mine = opportunity.myReply;
   const fileInput = useRef(null);
+  useKeptDraft({
+    businessId: business?.id,
+    name: draftName,
+    kind: "reply",
+    noteKey: opportunity.id,
+    value: { message, contactMethod, contact, price, canStart, proof },
+    started: !mine && message.trim().length >= 10,
+  });
 
   useEffect(() => {
     if (mine || !opportunity.canReply) return;

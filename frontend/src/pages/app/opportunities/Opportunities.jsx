@@ -18,6 +18,7 @@ import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
 import { useBlocked } from "@/components/app/Blocked";
 import { clearDraft, readDraft, saveDraft } from "@/lib/drafts";
+import { useKeptDraft } from "@/lib/useKeptDraft";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { BUSINESS_CATEGORIES, BUSINESS_LOCATIONS } from "@/lib/businessVocab";
@@ -101,6 +102,9 @@ const EXAMPLES = [
   },
 ];
 
+const isExample = (form) =>
+  EXAMPLES.some((ex) => ex.title === form.title.trim() || ex.need === form.need.trim());
+
 const BLANK = {
   title: "",
   category: "",
@@ -164,6 +168,13 @@ function PostOpportunityDialog({ open, onOpenChange }) {
   const blocked = useBlocked();
   const [form, setForm] = useState(() => ({ ...BLANK, ...(business && readDraft(business.id, "post")) }));
   const [saving, setSaving] = useState(false);
+  useKeptDraft({
+    businessId: business?.id,
+    name: "post",
+    kind: "post",
+    value: form,
+    started: `${form.title}${form.need}`.trim().length >= 10 && !isExample(form),
+  });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const setValue = (key) => (v) => setForm((f) => ({ ...f, [key]: v }));
 
@@ -173,7 +184,7 @@ function PostOpportunityDialog({ open, onOpenChange }) {
       return;
     }
     // An example is a starting point, not a post.
-    if (EXAMPLES.some((ex) => ex.title === form.title.trim() || ex.need === form.need.trim())) {
+    if (isExample(form)) {
       toast.error("Change the example to your own details first");
       return;
     }

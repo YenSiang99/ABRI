@@ -1,6 +1,7 @@
 import { prisma } from "../prisma.js";
 import { audit, sweepOldAudit } from "./audit.js";
 import { sendWorkInviteReminders } from "./workInvites.js";
+import { runNudges } from "./nudges.js";
 import { sendExpiryNotices } from "./membershipNotices.js";
 
 // Membership tiers END now. membershipTierExpiresAt was recorded and never
@@ -62,6 +63,7 @@ function startMembershipSweep() {
     sweepExpiredMemberships()
       .then(() => sendExpiryNotices())
       .then(() => sendWorkInviteReminders())
+      .then(() => runNudges())
       .then(() => sweepOldAudit())
       .catch((err) => console.error("[membershipExpiry] sweep failed", err));
   run();

@@ -57,6 +57,9 @@ function Login() {
   );
   const [facebookShown, setFacebookShown] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // With its query, so a link in an email opens what it named.
+  const back = location.state?.from;
+  const from = back && `${back.pathname}${back.search ?? ""}`;
   // Set when login was refused only because the email was never confirmed.
   const [unverified, setUnverified] = useState(false);
   const [resend, setResend] = useState({ status: "idle", message: "" });
@@ -88,7 +91,7 @@ function Login() {
       setSubmitting(false);
       return;
     }
-    navigate(destinationAfterLogin(location.state?.from?.pathname, result.isAdmin), { replace: true });
+    navigate(destinationAfterLogin(from, result.isAdmin), { replace: true });
   }
 
   async function handleSubmit(e) {
@@ -111,7 +114,7 @@ function Login() {
     }
     // Deliberately leaves `submitting` set: the navigate below unmounts this
     // form, and clearing it first flashes the idle button for a frame.
-    navigate(destinationAfterLogin(location.state?.from?.pathname, result.isAdmin), {
+    navigate(destinationAfterLogin(from, result.isAdmin), {
       replace: true,
     });
   }
@@ -132,7 +135,7 @@ function Login() {
         <div className="mt-6">
           <GoogleButton onCredential={handleGoogle} onReady={onGoogleReady} />
           <div className={cn(googleShown && facebookShown && "mt-3")}>
-            <FacebookButton from={location.state?.from?.pathname} onReady={setFacebookShown} />
+            <FacebookButton from={from} onReady={setFacebookShown} />
           </div>
           {(googleShown || facebookShown) && (
             <div className="mt-5 flex items-center gap-3 text-[12px] font-bold tracking-[0.1em] text-grey-500 uppercase dark:text-muted-foreground">

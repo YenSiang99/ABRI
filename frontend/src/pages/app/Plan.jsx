@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageFrame } from "@/components/app/SectionLayout";
 import { Check, Minus } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -14,6 +14,7 @@ import {
   membershipTierPriceNote,
   membershipTierUpgrades,
 } from "@/lib/membershipTiers";
+import { noteUnfinished } from "@/lib/api/mail";
 import { requestUpgrade } from "@/lib/api/businesses";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -243,6 +244,13 @@ function Plan() {
   const [busy, setBusy] = useState(false);
   const currentTier = business.membershipTier;
   const asked = business.upgradeRequest;
+
+  // Looked and left: one email two days later. Not for a Founding member,
+  // who has nothing to buy.
+  const undecided = currentTier === "free" && !business.isFoundingMember && !asked;
+  useEffect(() => {
+    if (undecided) noteUnfinished("plan");
+  }, [undecided]);
 
   async function request(tier) {
     setBusy(true);

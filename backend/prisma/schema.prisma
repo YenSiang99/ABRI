@@ -396,6 +396,21 @@ model Account {
   upgradeRequests           UpgradeRequest[]
   cards                     Card[]
   ssmDocuments              SsmDocument[]
+
+  // When their claim was approved, and when they last used ABRI. Kept here
+  // for the follow-up emails: expired sessions are deleted, so the sessions
+  // can't say how long somebody has been away.
+  claimApprovedAt DateTime?
+  lastSeenAt      DateTime?
+
+  // Which follow-up emails they get (lib/nudges.js). Emails that answer
+  // something they did, such as a password reset, are always sent.
+  mailWaiting   Boolean @default(true) // somebody is waiting for them
+  mailReminders Boolean @default(true) // something they started
+  mailNews      Boolean @default(true) // views, new opportunities, plans
+
+  nudges      Nudge[]
+  unfinished  UnfinishedAction[]
 }
 
 // The endorsement feature is three tables, and which one a piece of text lives in
@@ -1878,4 +1893,39 @@ model MembershipNotice {
   sentAt     DateTime @default(now())
 
   @@unique([businessId, expiresAt, days])
+}
+
+// One follow-up email that was sent (lib/nudges.js). Written before sending,
+// so nobody gets the same one twice, and counted for the weekly limit.
+model Nudge {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind      String
+  // What it was about: an opportunity, a business, a week.
+  key       String
+  // 1 for the first reminder about it, 2 for the last.
+  step      Int      @default(1)
+  // The secret in this email's "stop these emails" link.
+  token     String   @unique
+  sentAt    DateTime @default(now())
+
+  @@unique([accountId, kind, key, step])
+  @@index([accountId, sentAt])
+}
+
+// Something a member began and left: a post or reply they were writing, or a
+// plan they looked at. Only that it exists; what they wrote stays in their
+// own browser. Deleted once they finish it, or after a month.
+model UnfinishedAction {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind      String // "post" | "reply" | "plan"
+  // The opportunity, for a reply; "" otherwise.
+  key       String   @default("")
+  at        DateTime @default(now())
+
+  @@unique([accountId, kind, key])
+  @@index([at])
 }

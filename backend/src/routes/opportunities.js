@@ -15,6 +15,7 @@ import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssm
 import { FROM_CUSTOMER, PROBLEM_REASONS, leaveFeedback, serializeMine, sidesOf } from "../lib/feedback.js";
 import { recordCompletedJob, titleOf } from "../lib/portfolio.js";
 import { alreadySpent, spend } from "../lib/limits.js";
+import { nudgeNow } from "../lib/nudges.js";
 import { requireVerified } from "../lib/verificationGate.js";
 
 // OPPORTUNITIES: a business posts a need, others reply with a pitch and how
@@ -356,6 +357,7 @@ router.post(
     const created = await prisma.$transaction(async (tx) => {
       await spend(tx, own, "openPosts");
       await auditMember(tx, req.account, own, "opportunity.posted", { about: title });
+      await tx.unfinishedAction.deleteMany({ where: { accountId: req.account.id, kind: "post" } });
       return tx.opportunity.create({ data });
     });
     await notifyWatchersOfActivity(prisma, own.id, "watched_business_posted", { opportunityId: created.id });
@@ -402,6 +404,7 @@ router.post(
           data: { opportunityId: opportunity.id, businessId: own.id, message, price, canStart, portfolioEntryIds, ...contact },
         });
         await spend(tx, own, "replies", opportunity.id);
+        await tx.unfinishedAction.deleteMany({ where: { accountId: req.account.id, kind: "reply", key: opportunity.id } });
         await tx.opportunity.update({ where: { id: opportunity.id }, data: { lastActivityAt: new Date() } });
         await createActivityEvent(tx, {
           businessId: opportunity.postedById,
@@ -470,6 +473,7 @@ router.post(
       });
       await auditMember(tx, req.account, own, "opportunity.business_chosen", { other: reply.business, about: opportunity.title });
     });
+    nudgeNow("chosen");
     res.json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );

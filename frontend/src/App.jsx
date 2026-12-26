@@ -14,6 +14,7 @@ import { BusinessProfile } from "@/pages/BusinessProfile";
 import { CardTap } from "@/pages/CardTap";
 import { Register } from "@/pages/auth/Register";
 import { WorkInvite } from "@/pages/WorkInvite";
+import { EmailStop } from "@/pages/EmailStop";
 import { VerifyClaimLink } from "@/pages/auth/VerifyClaimLink";
 import { AppLayout } from "@/pages/app/AppLayout";
 import { Dashboard } from "@/pages/app/Dashboard";
@@ -23,7 +24,7 @@ import { NetworkConnections } from "@/pages/app/network/NetworkConnections";
 import { AppDirectory } from "@/pages/app/AppDirectory";
 import { Opportunities } from "@/pages/app/opportunities/Opportunities";
 import { CheckedHistory, ProfileViewers } from "@/pages/app/CheckHistory";
-import { Settings, AccountSettings, PrivacySettings } from "@/pages/app/Settings";
+import { Settings, AccountSettings, EmailSettings, PrivacySettings } from "@/pages/app/Settings";
 import { NetworkSection, DirectorySection, Redirect, ChecksRedirect, AppNotFound } from "@/pages/app/Sections";
 import { Inbox } from "@/pages/app/Inbox";
 import { Verify } from "@/pages/app/Verify";
@@ -101,6 +102,7 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/verify-claim/:token" element={<VerifyClaimLink />} />
           <Route path="/work/:token" element={<WorkInvite />} />
+          <Route path="/email/:token" element={<EmailStop />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/faq" element={<Faq />} />
@@ -147,6 +149,7 @@ function App() {
               <Route index element={<AccountSettings />} />
               <Route path="plan" element={<Plan />} />
               <Route path="verification" element={<Verify />} />
+              <Route path="emails" element={<EmailSettings />} />
               <Route path="privacy" element={<PrivacySettings />} />
             </Route>
             <Route path="opportunities" element={<Opportunities />} />

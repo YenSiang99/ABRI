@@ -67,6 +67,7 @@ async function startSession(req, res, accountId, method) {
       expiresAt: new Date(Date.now() + sessionLifetime(account)),
     },
   });
+  await prisma.account.update({ where: { id: accountId }, data: { lastSeenAt: session.createdAt } });
   setSessionCookie(res, token, session.expiresAt);
   return sessionView(account, session);
 }
@@ -84,8 +85,12 @@ async function findSession(req) {
   const { account, ...session } = row;
   if (session.createdAt.getTime() + sessionLifetime(account) <= now) return null;
   if (now - session.lastSeenAt.getTime() > SEEN_EVERY_MS) {
-    prisma.session
-      .updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now), ip: req.ip ?? session.ip } })
+    // updateMany, because either row can be deleted in the meantime.
+    prisma
+      .$transaction([
+        prisma.session.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now), ip: req.ip ?? session.ip } }),
+        prisma.account.updateMany({ where: { id: account.id }, data: { lastSeenAt: new Date(now) } }),
+      ])
       .catch((err) => console.error("Failed to record session activity", err));
   }
   return { account, session };

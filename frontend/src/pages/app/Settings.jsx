@@ -3,11 +3,14 @@ import { Link, useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { SectionLayout, PageFrame } from "@/components/app/SectionLayout";
 import { PrivateBrowsingToggle } from "@/pages/app/CheckHistory";
 import { useAuth } from "@/context/AuthContext";
 import { endOtherSessions, endSession, fetchSessions, forgotPassword } from "@/lib/api/auth";
 import { fetchProfileViewers, setPrivateBrowsing } from "@/lib/api/watches";
+import { fetchMailPreferences, setMailPreference } from "@/lib/api/mail";
+import { MAIL_GROUPS } from "@/lib/mailGroups";
 import { toast } from "@/lib/toast";
 
 // Everything a member sets once and rarely visits: their sign-in, their plan,
@@ -18,11 +21,12 @@ function Settings() {
   return (
     <SectionLayout
       title="Settings"
-      description="Your sign-in, plan, verification and privacy."
+      description="Your sign-in, plan, verification, emails and privacy."
       tabs={[
         { to: "/app/settings", end: true, label: "Account" },
         { to: "/app/settings/plan", label: "Plan" },
         { to: "/app/settings/verification", label: "Verification" },
+        { to: "/app/settings/emails", label: "Emails" },
         { to: "/app/settings/privacy", label: "Privacy" },
       ]}
     />
@@ -235,4 +239,58 @@ function PrivacySettings() {
   );
 }
 
-export { Settings, AccountSettings, PrivacySettings };
+// Which follow-up emails they get. At most two a week whatever is on.
+function EmailSettings() {
+  const { account } = useAuth();
+  const [on, setOn] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    fetchMailPreferences()
+      .then((p) => live && setOn(p))
+      .catch((err) => live && setError(err.message));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function change(group, next) {
+    setBusy(true);
+    try {
+      setOn(await setMailPreference(group, next));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PageFrame title="Emails" description={`What we send to ${account?.email}.`}>
+      {!on ? (
+        <p className="text-sm text-muted-foreground">{error || "Loading…"}</p>
+      ) : (
+        <>
+          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+            {MAIL_GROUPS.map((g) => (
+              <div key={g.key} className="flex items-center justify-between gap-4 px-5 py-4">
+                <div className="min-w-0">
+                  <div className="text-[15px] text-foreground">{g.label}</div>
+                  <div className="mt-0.5 text-sm text-muted-foreground">{g.hint}</div>
+                </div>
+                <Switch label={g.label} checked={on[g.key]} disabled={busy} onChange={(v) => change(g.key, v)} />
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Emails about your sign-in, claim and plan are always sent.
+          </p>
+        </>
+      )}
+    </PageFrame>
+  );
+}
+
+export { Settings, AccountSettings, EmailSettings, PrivacySettings };

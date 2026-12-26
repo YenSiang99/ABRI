@@ -6,6 +6,7 @@ import { createActivityEvent } from "./activityEvents.js";
 import { createNetworkEvent } from "./networkEvents.js";
 import { normalizeSsm } from "./businessLookup.js";
 import { notifyWatchers } from "./businessWatch.js";
+import { nudgeNow } from "./nudges.js";
 import { sendVerificationEmail } from "./mailer.js";
 import { foundingGrantForApproval } from "./founding.js";
 import { dropAccountImages } from "./accountPhoto.js";
@@ -95,7 +96,7 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   const [account] = await prisma.$transaction([
     prisma.account.update({
       where: { id: accountId },
-      data: { claimStatus: "approved", verificationMethod, claimMatch: null },
+      data: { claimStatus: "approved", claimApprovedAt: new Date(), verificationMethod, claimMatch: null },
     }),
     // An admin's own approval is written down by their route, under their name.
     ...(verificationMethod === "manual"
@@ -263,6 +264,7 @@ async function verifyBusinessSsm(businessId) {
   // Everyone who asked to be told. Fired here rather than lazily on read
   // because the whole point of a watch is not having to come back and look.
   await notifyWatchers(businessId, { fromLevel: CLAIMED, toLevel: SSM_VERIFIED });
+  nudgeNow("verified");
   return updated;
 }
 

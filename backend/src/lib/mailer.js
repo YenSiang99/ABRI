@@ -64,13 +64,13 @@ async function recordMailEvent({ email, subject, status, detail }) {
 // `text` is the plain-text copy. Send one with every email: HTML with no text
 // part is one of the things company spam filters score against, and the
 // filters in front of work inboxes are where our confirmations went missing.
-async function sendMail({ to, subject, html, text }) {
+async function sendMail({ to, subject, html, text, headers }) {
   if (!transport) {
     console.warn(`[mailer] SMTP_HOST not set — skipping email to ${to} ("${subject}")`);
     return;
   }
   try {
-    await transport.sendMail({ from: FROM, replyTo: REPLY_TO, to, subject, html, text });
+    await transport.sendMail({ from: FROM, replyTo: REPLY_TO, to, subject, html, text, headers });
     await recordMailEvent({ email: to, subject, status: "sent" });
   } catch (err) {
     console.error(`[mailer] failed to send to ${to}:`, err.message);
@@ -99,13 +99,14 @@ const FOOTER_TEXT =
 // and one button, with different copy. Heading and message are plain text
 // and escaped here, because they carry names people typed.
 // `footer`: for the one email that goes to people who never used ABRI.
-function sendVerificationEmail({ to, subject, heading, message, link, buttonLabel, footer = FOOTER_TEXT }) {
+function sendVerificationEmail({ to, subject, heading, message, link, buttonLabel, footer = FOOTER_TEXT, stop }) {
   const label = buttonLabel ?? buttonLabelFor(link);
   const href = escapeHtml(link);
   return sendMail({
     to,
     subject,
-    text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${footer}\n`,
+    text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${footer}\n${stop ? `${stop.label}: ${stop.link}\n` : ""}`,
+    headers: stop?.headers,
     html: `
       <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #141413;">
         <p style="font-size: 18px; font-weight: bold; margin: 0 0 24px;">ABRI</p>
@@ -114,7 +115,7 @@ function sendVerificationEmail({ to, subject, heading, message, link, buttonLabe
         <p style="margin: 24px 0;"><a href="${href}" style="display: inline-block; padding: 12px 22px; background: #141413; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">${escapeHtml(label)}</a></p>
         <p style="color: #5e5d59; font-size: 13px; line-height: 1.5;">If the button doesn't work, copy this link into your browser:<br><a href="${href}" style="color: #5e5d59; word-break: break-all;">${href}</a></p>
         <hr style="border: none; border-top: 1px solid #e5e3dc; margin: 28px 0 16px;">
-        <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(footer)}</p>
+        <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(footer)}${stop ? ` <a href="${escapeHtml(stop.link)}" style="color: #5e5d59;">${escapeHtml(stop.label)}</a>.` : ""}</p>
       </div>
     `,
   });
@@ -147,4 +148,7 @@ function devOnlyToken(token) {
   return showLinks ? token : undefined;
 }
 
-export { sendMail, sendVerificationEmail, sendWorkInviteEmail, devOnlyToken, recordMailEvent };
+// Whether this server sends email at all.
+const mailReady = () => Boolean(transport);
+
+export { mailReady, sendMail, sendVerificationEmail, sendWorkInviteEmail, devOnlyToken, recordMailEvent };

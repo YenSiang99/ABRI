@@ -85,6 +85,14 @@ function Privacy() {
         so we can ask you to confirm it. We use it for that invitation and one reminder, and every
         invitation links to a page where you can stop them. Emails are delivered through an email service provider acting on our behalf.
       </p>
+      <p>
+        We also send members follow-up emails: when another business is waiting for you, when you
+        started something and didn&rsquo;t finish, and short summaries such as new opportunities or
+        how many businesses viewed you. To do this we keep a note of which ones we sent, when you
+        last used ABRI, and that you began a post or reply or looked at our plans. What you wrote
+        stays in your own browser until you send it. Every one of these emails has a link that
+        stops them, and you can turn each kind off in Settings.
+      </p>
 
       <h2>4. What you do on ABRI</h2>
       <p>
@@ -113,7 +121,7 @@ function Privacy() {
       <h2>5. Cookies and your browser</h2>
       <p>
         We use one cookie to keep you logged in. We store a few preferences, such as light or
-        dark theme, in your browser. We do not use advertising or third-party tracking cookies.
+        dark theme, and posts or replies you haven't sent yet, in your browser. We do not use advertising or third-party tracking cookies.
       </p>
 
       <h2>6. Who we share data with</h2>

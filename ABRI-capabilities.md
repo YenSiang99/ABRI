@@ -71,3 +71,34 @@ Who did what, when, and why. Admins open it at Activity, or History on one busin
 
 - Not recorded: page views, searches, follows, alerts, photos, Ask ABRI, or the words of replies, reports and disputes.
 - Kept for 7 years, or 2 years for dealings between members. Nobody can edit an entry.
+
+## Follow-up emails
+
+Short emails when something is waiting for a member, or was started and left. Each has one button and stops once the thing is done.
+
+| Email | When | Times |
+|---|---|---|
+| **Someone is waiting for you** | | |
+| A business replied to their opportunity | Same day (next working day if late), grouped | Once a day at most |
+| They were chosen for a job | Straight away | Once |
+| Replies, but nobody chosen | After 7 days | Once |
+| Connection, endorsement or past work to answer | After 3 days, all in one email | Once each |
+| **Finish what you started** | | |
+| Email not confirmed | After 1 day and 3 days | Twice |
+| No business claimed | After 1 day and 5 days | Twice |
+| No SSM documents sent | After 2 days and 7 days | Twice |
+| Post or reply started, not sent (verified members) | After 1 day | Once |
+| Completed job, no feedback from the business that hired | After 3 days | Once |
+| Chosen a business, job not marked completed | After 30 days | Once |
+| Profile has no logo, description or services | After 5 days | Once |
+| **News and summaries** | | |
+| They are now ABRI Verified | Straight away | Once |
+| Looked at the plans, still on Free (never Founding members) | After 2 days | Once |
+| Away for a month, and something happened | After 30 days | Once |
+| New opportunities in their category | Weekly, only if there are any | Weekly |
+| How many businesses viewed them | Start of the month, only if any did | Monthly |
+
+- **Limit:** one a day and two in 7 days per person. A new reply and being chosen don't count towards it, and being verified is never held back.
+- **Hours:** Monday to Friday, 9am to 6pm Malaysia time. Being chosen and being verified go out at any hour.
+- Members turn each of the three groups off in Settings, Emails, or from the link in the email. Emails about sign-in, claims and plans are always sent.
+- Never sent to admins, or to an address that bounced or marked us as spam in the last 6 months.

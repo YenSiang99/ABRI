@@ -86,6 +86,9 @@ const SUITES = [
   // and accounts; clears last run's at its start.
   "past-work.mjs",
   "audit-members.mjs",
+  // Follow-up emails: who is due what, the limits, and turning them off. Its
+  // own e2e-nudge-* rows; sends nothing.
+  "nudges.mjs",
   // The logo route and an owner's upload / removal. Its own e2e-logo-*
   // business; clears last run's at its start.
   "logos.mjs",

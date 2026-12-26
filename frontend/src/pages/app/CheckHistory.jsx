@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Bell, Building2, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { PageFrame } from "@/components/app/SectionLayout";
 import { EmptyState } from "@/components/app/PageHeader";
 
@@ -229,31 +230,7 @@ function PrivateBrowsingToggle({ value, onChange, busy }) {
             : "Businesses you open can see your name on their viewers list."}
         </p>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={value}
-        disabled={busy}
-        onClick={() => onChange(!value)}
-        className={
-          "relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 " +
-          (value ? "bg-foreground" : "bg-secondary")
-        }
-      >
-        {/* POSITIONED WITH `left`, NOT `translate`. The first version used
-            translate-x-* and no left, which left the span at its STATIC
-            position (22px into a 44px track) and then translated 24px on top
-            of it — putting the knob 46px in, just past the end of its own
-            track, where it read as a plain white pill with no knob at all.
-            An absolutely positioned element with no inset is only as
-            predictable as the layout it happens to fall out of. */}
-        <span
-          className={
-            "absolute top-1 h-4 w-4 rounded-full bg-background transition-all " +
-            (value ? "left-6" : "left-1")
-          }
-        />
-      </button>
+      <Switch label="Browse privately" checked={value} disabled={busy} onChange={onChange} />
     </div>
   );
 }
