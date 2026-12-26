@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { ClaimHome } from "@/pages/app/ClaimHome";
 import { PersonPhoto } from "@/components/app/PersonPhoto";
+import { cn } from "@/lib/utils";
 
 // Where an account with no approved business may go. A trailing slash means
 // "and everything under it".
@@ -16,6 +17,8 @@ const CLAIMANT_PATHS = ["/app", "/app/directory", "/app/business/"];
 // The desktop sidebar can shrink to an icon rail, for pages that want the
 // width (the Opportunities board). Remembered per browser.
 const COLLAPSED_KEY = "abri.sidebarCollapsed";
+
+const BURGER = "-ml-1.5 rounded-md p-1.5 text-foreground hover:bg-muted";
 
 function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -55,26 +58,39 @@ function AppLayout() {
     return <Navigate to="/app" replace />;
   }
 
+  // The welcome questions, once, on Home only: a link from an email still
+  // opens what it was about.
+  if (business && !business.answers?.doneAt && pathname === "/app") {
+    return <Navigate to="/app/welcome" replace />;
+  }
+
   return (
     <div className="flex min-h-screen w-full bg-background">
       <AppSidebar
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         collapsed={collapsed}
-        onToggleCollapsed={toggleCollapsed}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur">
+          {/* One burger: opens the menu on a phone, shrinks it on a desktop. */}
+          <button type="button" aria-label="Open menu" onClick={() => setMobileOpen(true)} className={cn(BURGER, "lg:hidden")}>
+            <Menu className="h-5 w-5" />
+          </button>
           <button
             type="button"
-            aria-label="Open menu"
-            onClick={() => setMobileOpen(true)}
-            className="rounded-md p-1.5 text-foreground hover:bg-muted lg:hidden"
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            title={collapsed ? "Expand menu" : "Collapse menu"}
+            aria-expanded={!collapsed}
+            onClick={toggleCollapsed}
+            className={cn(BURGER, "hidden lg:block")}
           >
-            <Menu className="h-4 w-4" />
+            <Menu className="h-5 w-5" />
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <ThemeToggle />
+            {/* Members choose light or dark in Settings; admins and claimants
+                have no Settings page. */}
+            {!business && <ThemeToggle />}
             {business && (
               <Link to="/app/profile" aria-label="Your profile" title="Your profile" className="rounded-full">
                 <PersonPhoto

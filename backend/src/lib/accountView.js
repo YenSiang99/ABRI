@@ -299,12 +299,13 @@ async function loadAccountView(accountId) {
   // Same function the public route calls, so there is no owner-only variant of
   // this history. See lib/verificationTimeline.js: it deliberately keeps the
   // rows the feed drops, which is the half that can be unflattering.
-  const [portfolioRows, portfolioSummary, verificationTimeline, usage, upgradeRequest] = await Promise.all([
+  const [portfolioRows, portfolioSummary, verificationTimeline, usage, upgradeRequest, answers] = await Promise.all([
     confirmedPortfolioFor(business.id),
     portfolioSummaryFor(business.id),
     verificationTimelineFor(prisma, business),
     usageFor(business),
     openUpgradeRequest(business.id),
+    prisma.businessAnswers.findUnique({ where: { businessId: business.id } }),
   ]);
 
   return {
@@ -321,6 +322,8 @@ async function loadAccountView(accountId) {
       // they've asked for, if an admin hasn't dealt with it yet.
       usage,
       upgradeRequest,
+      // The welcome questions; null until they've been asked.
+      answers,
     },
   };
 }

@@ -18,6 +18,7 @@ import { EmailStop } from "@/pages/EmailStop";
 import { VerifyClaimLink } from "@/pages/auth/VerifyClaimLink";
 import { AppLayout } from "@/pages/app/AppLayout";
 import { Dashboard } from "@/pages/app/Dashboard";
+import { Welcome } from "@/pages/app/Welcome";
 import { Profile, ProfileOverview, ProfilePastWork, ProfileYou } from "@/pages/app/Profile";
 import { Endorsements } from "@/pages/app/Endorsements";
 import { NetworkConnections } from "@/pages/app/network/NetworkConnections";
@@ -38,6 +39,7 @@ import { AdminBusinesses } from "@/pages/admin/AdminBusinesses";
 import { AdminUsers } from "@/pages/admin/AdminUsers";
 import { AdminActivity } from "@/pages/admin/AdminActivity";
 import { AdminEmails } from "@/pages/admin/AdminEmails";
+import { AdminMembers } from "@/pages/admin/AdminMembers";
 import { About } from "@/pages/legal/About";
 import { Contact } from "@/pages/legal/Contact";
 import { Faq } from "@/pages/legal/Faq";
@@ -121,6 +123,7 @@ function App() {
           <Route path="/ask" element={<Ask />} />
         </Route>
         <Route element={<ProtectedRoute />}>
+          <Route path="/app/welcome" element={<Welcome />} />
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
             <Route path="inbox" element={<Inbox />} />
@@ -176,6 +179,7 @@ function App() {
             <Route path="admin/ssm-reviews" element={<AdminSsmReviews />} />
             <Route path="admin/businesses" element={<AdminBusinesses />} />
             <Route path="admin/users" element={<AdminUsers />} />
+            <Route path="admin/members" element={<AdminMembers />} />
             <Route path="admin/emails" element={<AdminEmails />} />
             <Route path="admin/activity" element={<AdminActivity />} />
             <Route path="*" element={<AppNotFound />} />

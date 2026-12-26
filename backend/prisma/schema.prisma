@@ -285,6 +285,7 @@ model Business {
   usageEvents       UsageEvent[]
   upgradeRequests   UpgradeRequest[]
   membershipNotices MembershipNotice[]
+  answers           BusinessAnswers?
 
   // The first indexes this model has ever carried, added with the
   // check-a-business lookup (GET /businesses/lookup) that queries both.
@@ -1928,4 +1929,21 @@ model UnfinishedAction {
 
   @@unique([accountId, kind, key])
   @@index([at])
+}
+
+// What a member told us about their business on first opening the app
+// (lib/businessAnswers.js). Its own table, not Business columns, because it is
+// private to them and ABRI. No row: not asked yet.
+model BusinessAnswers {
+  businessId String    @id
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category   String?
+  teamSize   String?
+  sellsTo    String[]  @default([])
+  goals      String[]  @default([])
+  lookingFor String[]  @default([])
+  // When they finished or skipped; until then the questions open by themselves.
+  doneAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 }

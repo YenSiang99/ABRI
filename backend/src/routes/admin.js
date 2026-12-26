@@ -16,6 +16,7 @@ import { normalizeBusinessEdit } from "../lib/contactFields.js";
 import { isPublicEmailDomain } from "../lib/domainVerification.js";
 import { uniqueBusinessId } from "../lib/slug.js";
 import { CATEGORY_SERVICES } from "../lib/categoryServices.js";
+import { answersOverview } from "../lib/businessAnswers.js";
 import { describeNudges, emailTitle, setSwitch } from "../lib/nudges.js";
 import { getFoundingSettings, setFoundingSettings, parseDate } from "../lib/founding.js";
 import { serializeAccount, withoutSecrets } from "../lib/serialize.js";
@@ -688,6 +689,14 @@ router.put(
       reason,
     });
     res.json(saved);
+  }),
+);
+
+// What members told us when they first opened the app.
+router.get(
+  "/member-answers",
+  asyncHandler(async (req, res) => {
+    res.json(await answersOverview());
   }),
 );
 

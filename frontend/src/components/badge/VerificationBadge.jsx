@@ -23,7 +23,7 @@ const markVariants = cva(
       verificationLevel: {
         L0: "bg-transparent border border-dashed border-grey-300 text-grey-500 dark:border-border dark:text-muted-foreground",
         L1: "bg-grey-100 text-grey-600 dark:bg-grey-700 dark:text-muted-foreground",
-        L2: "bg-yellow",
+        L2: "bg-yellow text-yellow-ink",
         L3: "bg-ink text-yellow dark:bg-grey-700",
         L4: "bg-ink text-yellow dark:bg-grey-700",
       },

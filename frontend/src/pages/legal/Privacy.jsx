@@ -98,7 +98,10 @@ function Privacy() {
       <p>
         We record activity that the product is built on: endorsements you give and receive and their
         testimonials, past work you add with its photos, feedback on that work, connections and follows, businesses you check or watch, and which
-        businesses open your profile. Some of this is visible to others by design:
+        businesses open your profile. We also keep what you tell us when you first open the app, such as your
+        team size, what you want from ABRI and the kinds of business you want to meet. We use it to
+        suggest businesses and opportunities and to understand who uses ABRI. Other members don&rsquo;t see
+        those answers, apart from the services you pick, which go on your profile. Some of this is visible to others by design:
       </p>
       <ul>
         <li>published endorsements and testimonials appear on both businesses&rsquo; profiles;</li>

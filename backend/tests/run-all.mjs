@@ -89,6 +89,8 @@ const SUITES = [
   // Follow-up emails: who is due what, the limits, and turning them off. Its
   // own e2e-nudge-* rows; sends nothing.
   "nudges.mjs",
+  // The welcome questions. Its own e2e-welcome-* rows.
+  "welcome.mjs",
   // The logo route and an owner's upload / removal. Its own e2e-logo-*
   // business; clears last run's at its start.
   "logos.mjs",

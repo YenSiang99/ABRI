@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Mail,
+  ChartNoAxesColumn,
   UserCircle,
   Search,
   LogOut,
@@ -15,8 +16,6 @@ import {
   UserCog,
   Settings,
   Briefcase,
-  PanelLeftClose,
-  PanelLeftOpen,
   MessageSquare,
   TriangleAlert,
   History,
@@ -87,6 +86,8 @@ const ADMIN_ITEMS = [
   { title: "Businesses", url: "/app/admin/businesses", icon: Building2 },
   // Delete stuck or unwanted accounts so the email can sign up again.
   { title: "Users", url: "/app/admin/users", icon: UserCog },
+  // What members said about their business on first opening the app.
+  { title: "Members", url: "/app/admin/members", icon: ChartNoAxesColumn },
   // What the follow-up emails look like, and which are on.
   { title: "Emails", url: "/app/admin/emails", icon: Mail },
   // Who changed what, and why.
@@ -162,7 +163,6 @@ function SidebarNav({
   incomingCount,
   onSignOut,
   collapsed = false,
-  onToggleCollapsed,
 }) {
   // Prefix match, except for the urls that are prefixes of their own
   // children — /app is under everything, /app/admin is under
@@ -391,27 +391,12 @@ function SidebarNav({
           <LogOut className="h-4 w-4" />
           {!collapsed && "Sign out"}
         </button>
-        {onToggleCollapsed && (
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            title={collapsed ? "Expand menu" : "Collapse menu"}
-            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-            className={cn(
-              "mt-1 flex w-full items-center gap-2 rounded-lg py-2 text-left text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-              collapsed ? "justify-center" : "px-2.5",
-            )}
-          >
-            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-            {!collapsed && "Collapse"}
-          </button>
-        )}
       </div>
     </>
   );
 }
 
-function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false, onToggleCollapsed }) {
+function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { business, claim, isAdmin, logout } = useAuth();
@@ -449,7 +434,6 @@ function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false, onToggleColl
       >
         <SidebarNav
           collapsed={collapsed}
-          onToggleCollapsed={onToggleCollapsed}
           pathname={pathname}
           business={business}
           claim={claim}

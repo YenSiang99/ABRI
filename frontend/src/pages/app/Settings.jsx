@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check } from "lucide-react";
+import { Check, Moon, Sun } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SectionLayout, PageFrame } from "@/components/app/SectionLayout";
 import { PrivateBrowsingToggle } from "@/pages/app/CheckHistory";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { endOtherSessions, endSession, fetchSessions, forgotPassword } from "@/lib/api/auth";
 import { fetchProfileViewers, setPrivateBrowsing } from "@/lib/api/watches";
 import { fetchMailPreferences, setMailPreference } from "@/lib/api/mail";
 import { MAIL_GROUPS } from "@/lib/mailGroups";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 // Everything a member sets once and rarely visits: their sign-in, their plan,
 // their verification and their privacy. Kept out of the daily menu so the
@@ -132,6 +134,35 @@ function SignedInDevices() {
   );
 }
 
+const THEMES = [
+  ["light", "Light", Sun],
+  ["dark", "Dark", Moon],
+];
+
+// Light or dark, kept in this browser.
+function ThemeChoice() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <div role="radiogroup" aria-label="Appearance" className="flex gap-1 rounded-lg bg-secondary p-1">
+      {THEMES.map(([key, label, Icon]) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={theme === key}
+          onClick={() => setTheme(key)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium",
+            theme === key ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Icon className="h-4 w-4" /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function AccountSettings() {
   const { account, logout } = useAuth();
   const navigate = useNavigate();
@@ -157,7 +188,7 @@ function AccountSettings() {
   }
 
   return (
-    <PageFrame title="Account" description="How you sign in to ABRI.">
+    <PageFrame title="Account" description="How you sign in, and how ABRI looks.">
       <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
         <Row label="Name">
           {account?.name}
@@ -185,6 +216,19 @@ function AccountSettings() {
           }
         >
           We&rsquo;ll email you a link to set a new one.
+        </Row>
+        <Row label="Appearance" action={<ThemeChoice />}>
+          Light or dark, on this device.
+        </Row>
+        <Row
+          label="About your business"
+          action={
+            <Button size="sm" variant="outline" render={<Link to="/app/welcome" />} nativeButton={false}>
+              Change
+            </Button>
+          }
+        >
+          What you told us, so we can suggest the right businesses.
         </Row>
       </div>
       <p className="mt-4 text-sm text-muted-foreground">

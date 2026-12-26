@@ -72,6 +72,21 @@ Who did what, when, and why. Admins open it at Activity, or History on one busin
 - Not recorded: page views, searches, follows, alerts, photos, Ask ABRI, or the words of replies, reports and disputes.
 - Kept for 7 years, or 2 years for dealings between members. Nobody can edit an entry.
 
+## Welcome questions
+
+Asked once, the first time a member opens Home after their claim is approved. Five taps-only questions, all skippable, changeable later in Settings.
+
+| Question | What ABRI does with it |
+|---|---|
+| What kind of business are you? | Puts matching opportunities first on Home. Doesn't change where they're listed: the Members page shows admins where the answer and the listing differ |
+| What do you offer? | Fills in the services on their public profile |
+| Team size, and who they sell to | For ABRI to understand its members |
+| What do you want from ABRI? | Decides the first steps they're offered |
+| Who would you like to meet? (up to 5 kinds) | Suggests those members first on Home, and suggests them to members looking for their kind |
+
+- Answers are private to the member and ABRI. Only the services show on the profile.
+- Admins see the totals and the latest answers at Members in the admin menu. A new owner of a business starts fresh.
+
 ## Follow-up emails
 
 Short emails when something is waiting for a member, or was started and left. Each has one button and stops once the thing is done.

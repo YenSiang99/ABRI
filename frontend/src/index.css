@@ -135,8 +135,11 @@
   --popover-foreground: var(--ink);
   --primary: var(--yellow);
   --primary-foreground: var(--yellow-ink);
-  --secondary: var(--ink);
-  --secondary-foreground: var(--white);
+  /* A quiet fill that ordinary text sits on, as in the app. It was ink here
+     (cream in the dark), so shared parts such as Past work rows lost their
+     text on the public pages. */
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
   --muted: var(--surface-2);
   --muted-foreground: var(--grey-600);
   --accent: var(--surface-2);
@@ -173,8 +176,8 @@
   --popover-foreground: var(--surface);
   --primary: var(--yellow);
   --primary-foreground: var(--yellow-ink);
-  --secondary: var(--surface);
-  --secondary-foreground: var(--ink);
+  --secondary: #26251f;
+  --secondary-foreground: var(--surface);
   --muted: #26251f;
   --muted-foreground: var(--grey-400);
   --accent: #26251f;

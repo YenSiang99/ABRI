@@ -2,7 +2,9 @@ import { apiFetch, API_URL } from "./client";
 
 // Mirrors backend/src/routes/admin.js.
 
+// What members said in the welcome questions, added up.
 // The follow-up emails, with a preview of each. kind: one of them, or "all".
+const fetchMemberAnswers = () => apiFetch("/admin/member-answers");
 const fetchAdminEmails = () => apiFetch("/admin/emails");
 const setAdminEmail = (kind, on) => apiFetch(`/admin/emails/${kind}`, { method: "PUT", body: { on } });
 
@@ -202,6 +204,7 @@ function closeProblemReport(id, note) {
 }
 
 export {
+  fetchMemberAnswers,
   fetchAdminEmails,
   setAdminEmail,
   fetchUpgradeRequests,

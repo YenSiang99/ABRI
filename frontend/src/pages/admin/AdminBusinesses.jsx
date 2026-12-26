@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Pencil, Trash2, Link2, History } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -260,10 +260,12 @@ async function copyCardLink(business) {
 }
 
 function AdminBusinesses() {
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  // ?id= opens on one business: the Members page links here.
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, id: params.get("id") ?? "" }));
   // Text filters are applied after a short pause so each keystroke isn't a
   // request.
-  const [applied, setApplied] = useState(EMPTY_FILTERS);
+  const [applied, setApplied] = useState(filters);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [data, setData] = useState({ businesses: [], total: 0 });

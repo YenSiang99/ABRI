@@ -121,6 +121,10 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   // earned, is never taken back: see below.
   const grant = await foundingGrantForApproval();
 
+  // A new owner answers the welcome questions for themselves, and never sees
+  // what the last one said.
+  await prisma.businessAnswers.deleteMany({ where: { businessId } });
+
   const business = await prisma.business.update({
     where: { id: businessId },
     data: {

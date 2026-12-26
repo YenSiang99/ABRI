@@ -11,6 +11,7 @@ import { BusinessLogo } from "@/components/business/BusinessLogo";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { fetchBusinesses } from "@/lib/api/businesses";
+import { fetchMatches } from "@/lib/api/answers";
 import { fetchEndorsementRequests } from "@/lib/api/endorsements";
 import { fetchMyActivity } from "@/lib/api/activity";
 import { fetchProfileViewers } from "@/lib/api/watches";
@@ -339,9 +340,14 @@ function Dashboard() {
       })
       .catch(() => {});
     fetchOpportunities({ view: "open" })
-      .then((rows) => setOpportunities(rows.filter((o) => !o.isPoster).slice(0, 4)))
+      .then((rows) => {
+        // Work for their kind of business first, then the newest.
+        const forThem = (o) => o.category === business.category || (o.category && o.category === business.answers?.category);
+        const others = rows.filter((o) => !o.isPoster);
+        setOpportunities([...others.filter(forThem), ...others.filter((o) => !forThem(o))].slice(0, 4));
+      })
       .catch(() => setOpportunities([]));
-  }, [business.id, markAllRead]);
+  }, [business.id, business.category, business.answers?.category, markAllRead]);
 
   useEffect(() => {
     if (pending) return;
@@ -372,8 +378,9 @@ function Dashboard() {
     };
   }, [business.id, business.category, business.location]);
 
-  // Members to connect with: claimed businesses (an owner who can accept),
-  // same category and area first, then the same area, then anywhere.
+  // Members to connect with: claimed businesses (an owner who can accept).
+  // First the ones that fit what they told us (Welcome.jsx), then the same
+  // category and area first, then the same area, then anywhere.
   // Shown in place of the plain "Businesses in X" list whenever there are any.
   useEffect(() => {
     let cancelled = false;
@@ -384,7 +391,8 @@ function Dashboard() {
         for (const b of rows) if (!seen.has(b.id)) { seen.add(b.id); picked.push(b); }
       };
       try {
-        add(await fetchBusinesses({ membersOnly: true, category: business.category, location: business.location, limit: 24 }));
+        add(await fetchMatches().catch(() => []));
+        if (picked.length < 12) add(await fetchBusinesses({ membersOnly: true, category: business.category, location: business.location, limit: 24 }));
         if (picked.length < 12 && business.location) add(await fetchBusinesses({ membersOnly: true, location: business.location, limit: 24 }));
         if (picked.length < 12) add(await fetchBusinesses({ membersOnly: true, limit: 24 }));
       } catch {
@@ -495,7 +503,10 @@ function Dashboard() {
         <section className="mt-10">
           <SectionTitle title="Connect with businesses" to="/app/directory" linkLabel="Find more" />
           <p className="mt-1 text-sm text-muted-foreground">
-            Businesses on ABRI{business.location ? ` in ${business.location} and beyond` : ""}. Once connected, their news shows below.
+            {business.answers?.lookingFor.length
+              ? "Starting with the kinds you want to meet."
+              : `Businesses on ABRI${business.location ? ` in ${business.location} and beyond` : ""}.`}{" "}
+            Once connected, their news shows below.
           </p>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {suggestions.map((b, i) => (
