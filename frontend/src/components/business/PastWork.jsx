@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { BadgeCheck, ChevronRight, Clock, EyeOff, Flag, ImagePlus, X } from "lucide-react";
+import { BadgeCheck, CalendarDays, ChevronRight, Clock, EyeOff, Flag, ImagePlus, MapPin, Repeat, X } from "lucide-react";
 
 import { AddPastWork } from "@/components/business/AddPastWork";
 import { BusinessAvatar } from "@/components/business/BusinessAvatar";
@@ -25,11 +25,12 @@ import { DISPUTE_REASONS, TAG_LABEL, monthYear } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { FeedbackDialog } from "@/pages/app/opportunities/FeedbackDialog";
+import { ENGAGEMENT_LABEL, placeLine } from "@/pages/app/opportunities/format";
 
 // PAST WORK, the one place a profile shows jobs and what was said about them.
 // Reads like LinkedIn's experience list: logo, job, who it was with, when.
-// Everything else (details, photos, feedback from both sides, and the
-// owner's buttons) is one click away in a dialog.
+// What the business that hired said shows in the row. The full details,
+// photos and the owner's buttons are in a dialog.
 
 const FIRST = 5;
 const muted = "text-grey-500 dark:text-muted-foreground";
@@ -38,7 +39,7 @@ const strong = "text-ink dark:text-foreground";
 function Logo({ business }) {
   return business.logoUrl ? (
     <BusinessLogo business={business} className="h-12 w-12 shrink-0 rounded-lg border border-grey-200 dark:border-border">
-      {null}
+      <BusinessAvatar name={business.name} />
     </BusinessLogo>
   ) : (
     <BusinessAvatar name={business.name} />
@@ -62,6 +63,7 @@ function Proof({ job, long = false }) {
 }
 
 function WorkRow({ job, onOpen }) {
+  const said = job.received?.status === "published" && !job.received.hidden ? job.received : null;
   return (
     <li>
       <button
@@ -83,10 +85,41 @@ function WorkRow({ job, onOpen }) {
             )}
           </span>
           {job.note && <span className={cn("mt-1.5 line-clamp-2 text-sm", strong)}>{job.note}</span>}
+          {said && (
+            <span className="mt-3 block border-l-2 border-yellow pl-3">
+              <span className={cn("block text-sm", strong)}>&ldquo;{said.comment}&rdquo;</span>
+              <span className={cn("block text-xs", muted)}>{job.other.name}</span>
+              <FeedbackTags tags={said.tags} className="mt-1.5" />
+            </span>
+          )}
         </span>
         <ChevronRight className={cn("mt-3.5 h-4 w-4 shrink-0", muted)} />
       </button>
     </li>
+  );
+}
+
+// Where, how long, when and must-haves, from the opportunity.
+function JobFacts({ facts }) {
+  const rows = [
+    [MapPin, "Where", (facts.location || facts.workMode) && placeLine(facts)],
+    [Repeat, "How long", ENGAGEMENT_LABEL[facts.engagement]],
+    [CalendarDays, "When", facts.timing],
+    [BadgeCheck, "Must have", facts.requirements],
+  ].filter(([, , value]) => value);
+  if (!rows.length) return null;
+  return (
+    <dl className="grid gap-4 rounded-xl border border-border p-4 sm:grid-cols-2">
+      {rows.map(([Icon, label, value]) => (
+        <div key={label} className="flex items-start gap-2.5">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="text-sm text-foreground">{value}</dd>
+          </div>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -206,6 +239,7 @@ function WorkDialog({ job, business, owner, onClose, onChanged }) {
           <p className="text-sm text-muted-foreground">We asked {job.invitedEmail}. They need to join ABRI to confirm.</p>
         )}
         {job.note && <p className="text-sm whitespace-pre-line text-foreground">{job.note}</p>}
+        {job.facts && <JobFacts facts={job.facts} />}
 
         {(job.photos.length > 0 || owner) && (
           <div className="grid grid-cols-2 gap-2 empty:hidden">
@@ -296,7 +330,7 @@ function WorkDialog({ job, business, owner, onClose, onChanged }) {
               />
             )}
             {job.canLeaveFeedback && (
-              <Button variant={received ? "outline" : "default"} onClick={() => setLeaving(true)}>
+              <Button onClick={() => setLeaving(true)}>
                 Leave feedback for {other.name}
               </Button>
             )}
@@ -344,7 +378,6 @@ function WorkDialog({ job, business, owner, onClose, onChanged }) {
             onOpenChange={setLeaving}
             entryId={job.id}
             opportunityId={job.opportunityId}
-            role={job.role}
             partner={other}
             onSaved={onChanged}
           />

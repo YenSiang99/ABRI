@@ -259,7 +259,7 @@ await db.business.create({ data: { id: `${P}claim-denied`, name: "E2E Claim deni
 r = await anon("/businesses/claim", { method: "POST", body: claimBody(`${P}claim-d@e2e.test`, { businessId: `${P}claim-denied`, businessName: "E2E Claim denied" }) });
 const tokenD = r.data.token;
 const accountD = await db.account.findUnique({ where: { email: `${P}claim-d@e2e.test` } });
-assert.equal((await admin(`/admin/claims/${accountD.id}/reject`, { method: "POST" })).status, 200);
+assert.equal((await admin(`/admin/claims/${accountD.id}/reject`, { method: "POST", body: { reason: "e2e test" } })).status, 200);
 r = await anon(`/auth/verify-claim/${tokenD}`, { method: "POST" });
 assert.equal(r.status, 200);
 assert.equal(r.data.business, null, "confirming afterwards doesn't bring a rejected claim back");

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, ExternalLink, FileText } from "lucide-react";
 
+import { ReasonDialog } from "@/components/app/Reason";
 import { Button } from "@/components/ui/button";
 import { fetchSsmReviews, verifySsm, rejectSsm, ssmDocumentUrl } from "@/lib/api/admin";
 import { toast } from "@/lib/toast";
@@ -17,12 +18,8 @@ import { toast } from "@/lib/toast";
 // rejecting clears the number. Either way the row leaves by the same rule that
 // put it here.
 //
-// NO NOTE FIELD, unlike the endorsement and ask queues. Those write their note onto
-// a Flag row that exists to hold it; there is no equivalent row here, and
-// ActivityEvent has no detail column, so a reason typed here would be
-// collected and then discarded before reaching the member. Asking for input
-// that goes nowhere is worse than not asking — see the route's comment for the
-// change that would fix it properly.
+// Turning a number down asks why, for the activity log. The member isn't shown
+// it (ActivityEvent has no detail column), and the dialog says so.
 
 function formatSize(bytes) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -30,25 +27,28 @@ function formatSize(bytes) {
 
 function Row({ business, onDecided }) {
   const [busy, setBusy] = useState(null);
+  const [turningDown, setTurningDown] = useState(false);
   const contact = business.accounts?.[0];
   const documents = business.documents ?? [];
   const hasRegistration = documents.some((d) => d.kind === "registration");
 
-  async function decide(action) {
+  async function decide(action, reason) {
     setBusy(action);
     try {
       if (action === "approve") {
         await verifySsm(business.id);
         toast.success(`${business.name} is now ABRI Verified`);
       } else {
-        await rejectSsm(business.id);
+        await rejectSsm(business.id, reason);
         toast(`${business.name}'s number was turned down`, {
           description: "They can submit a corrected one straight away.",
         });
       }
       await onDecided();
+      return true;
     } catch (err) {
       toast.error(err.message);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -103,12 +103,21 @@ function Row({ business, onDecided }) {
             size="sm"
             variant="outline"
             disabled={Boolean(busy)}
-            onClick={() => decide("reject")}
+            onClick={() => setTurningDown(true)}
           >
-            {busy === "reject" ? "Clearing…" : "Turn down"}
+            Turn down
           </Button>
         </div>
       </div>
+      <ReasonDialog
+        open={turningDown}
+        title={`Turn down ${business.name}'s number?`}
+        description="It's cleared and they can send a corrected one. They aren't shown your reason."
+        placeholder="e.g. Name on the document doesn't match"
+        confirmLabel="Turn down"
+        onClose={() => setTurningDown(false)}
+        onConfirm={(reason) => decide("reject", reason)}
+      />
 
       {/* The papers, each opening in a new tab through the admin-only route.
           A number submitted before documents existed has none, and can't be

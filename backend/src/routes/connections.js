@@ -12,6 +12,7 @@ import {
   acceptConnection,
   AUTO_ACCEPT_SOURCES,
 } from "../lib/connections.js";
+import { auditMember } from "../lib/audit.js";
 import { UNCLAIMED } from "../lib/verificationLevels.js";
 import { resolveCard } from "../lib/cards.js";
 import { spend } from "../lib/limits.js";
@@ -53,6 +54,9 @@ async function loadOwnBusiness(req) {
   if (!business) fail(400, "You need a claimed business to do this.");
   return business;
 }
+
+const otherEnd = (connection, ownId) =>
+  connection.businessAId === ownId ? connection.businessB : connection.businessA;
 
 async function respondWithConnection(res, connectionId, viewerBusinessId, status = 200) {
   const fresh = await prisma.connection.findUnique({
@@ -175,10 +179,11 @@ router.post(
         // their own request. In case 1 that's the caller; in case 2 it's the
         // other end of the pair, which has to be derived — the A/B columns
         // are ordered by id, not by direction.
-        const otherEnd =
-          existing.businessAId === own.id ? existing.businessBId : existing.businessAId;
-        const accepterId = theyAsked ? own.id : otherEnd;
-        await prisma.$transaction((tx) => acceptConnection(tx, existing, accepterId));
+        const accepterId = theyAsked ? own.id : target.id;
+        await prisma.$transaction(async (tx) => {
+          await acceptConnection(tx, existing, accepterId);
+          await auditMember(tx, req.account, own, "connection.accepted", { other: target });
+        });
       }
       return respondWithConnection(res, existing.id, own.id);
     }
@@ -192,11 +197,14 @@ router.post(
         // Only a new request counts. A tap connects on the spot and is free,
         // and answering someone who already asked returned above.
         if (!AUTO_ACCEPT_SOURCES.has(source)) await spend(tx, own, "requests", target.id);
-        return createConnection(tx, {
+        const made = await createConnection(tx, {
           actorBusinessId: own.id,
           counterpartyId: target.id,
           source,
         });
+        const action = made.status === "accepted" ? "connection.made" : "connection.requested";
+        await auditMember(tx, req.account, own, action, { other: target });
+        return made;
       });
       return respondWithConnection(res, connection.id, own.id, 201);
     } catch (err) {
@@ -229,7 +237,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
 
-    const connection = await prisma.connection.findUnique({ where: { id: req.params.id } });
+    const connection = await prisma.connection.findUnique({ where: { id: req.params.id }, include: CONNECTION_INCLUDE });
     if (!connection) fail(404, "Connection request not found.");
     if (connection.businessAId !== own.id && connection.businessBId !== own.id) {
       fail(403, "This isn't your connection request.");
@@ -239,7 +247,10 @@ router.post(
       fail(403, "You sent this request — it's for them to accept.");
     }
 
-    await prisma.$transaction((tx) => acceptConnection(tx, connection, own.id));
+    await prisma.$transaction(async (tx) => {
+      await acceptConnection(tx, connection, own.id);
+      await auditMember(tx, req.account, own, "connection.accepted", { other: otherEnd(connection, own.id) });
+    });
     await respondWithConnection(res, connection.id, own.id);
   }),
 );
@@ -267,7 +278,7 @@ router.delete(
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
 
-    const connection = await prisma.connection.findUnique({ where: { id: req.params.id } });
+    const connection = await prisma.connection.findUnique({ where: { id: req.params.id }, include: CONNECTION_INCLUDE });
     if (!connection) fail(404, "Connection not found.");
     // Still the only guard this route needs, and it covers all three jobs
     // above: both ends may delete, whatever the status and whoever asked.
@@ -277,7 +288,13 @@ router.delete(
       fail(403, "This isn't your connection.");
     }
 
-    await prisma.connection.delete({ where: { id: connection.id } });
+    // The row is gone afterwards; the activity log is what says it was there.
+    const action =
+      connection.status === "accepted" ? "removed" : connection.requestedById === own.id ? "withdrawn" : "declined";
+    await prisma.$transaction([
+      prisma.connection.delete({ where: { id: connection.id } }),
+      auditMember(prisma, req.account, own, `connection.${action}`, { other: otherEnd(connection, own.id) }),
+    ]);
     res.json({ ok: true });
   }),
 );

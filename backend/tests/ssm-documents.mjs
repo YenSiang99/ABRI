@@ -107,6 +107,8 @@ assert.equal(row.storageKey, `ssm/${P}t1/${reg.id}`, "the key is built from ids,
 r = await t1.upload("registration", "second.pdf", PDF);
 assert.equal(r.status, 400, "only one registration document at a time");
 r = await t1.upload("supporting", "shopfront.heic", HEIC, "image/heic");
+const [logged] = await db.auditLog.findMany({ where: { businessId: `${P}t1`, action: "verification.document_added" }, orderBy: { at: "desc" } });
+assert.deepEqual(logged.changes, { document: [null, "supporting"] }, "which kind, not the file's name");
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.document.contentType, "image/heic", "an iPhone photo is accepted");
 r = await t1.upload("supporting", "letterhead.png", PNG);
@@ -152,7 +154,7 @@ ok("admin-only, served as what it is");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n6. A rejection keeps the papers, marked");
-r = await admin.json(`/admin/businesses/${P}t1/reject-ssm`, { method: "POST" });
+r = await admin.json(`/admin/businesses/${P}t1/reject-ssm`, { method: "POST", body: { reason: "e2e test" } });
 assert.equal(r.status, 200);
 let docs = await db.ssmDocument.findMany({ where: { businessId: `${P}t1` } });
 assert.equal(docs.length, 2, "nothing is deleted");

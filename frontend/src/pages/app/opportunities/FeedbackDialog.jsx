@@ -12,18 +12,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { leaveFeedback, leaveWorkFeedback } from "@/lib/api/feedback";
-import { COMMENT_MAX, TAGS_FOR, TAGS_MAX, TAGS_MIN, TAG_LABEL } from "@/lib/feedback";
+import { COMMENT_MAX, TAGS, TAGS_MAX, TAGS_MIN, TAG_LABEL } from "@/lib/feedback";
 import { ProblemDialog } from "./ProblemDialog";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-// How a completed job went, from either side of it: tap two or three, add a
-// line. `role` is the writer's: the customer and the vendor pick from
-// different lists. The server's tone check may send it back to reword; they
+// How a completed job went, from the business that hired: tap two or three,
+// add a line. The server's tone check may send it back to reword; they
 // can also send it anyway, and ABRI checks it before it shows.
 // `entryId` when it's opened from past work, where `opportunityId` is only
 // set for a job done on ABRI: those can go wrong privately, the rest can't.
-function FeedbackDialog({ open, onOpenChange, entryId, opportunityId, role, partner, onSaved }) {
+function FeedbackDialog({ open, onOpenChange, entryId, opportunityId, partner, onSaved }) {
   const [tags, setTags] = useState([]);
   const [comment, setComment] = useState("");
   const [toneIssue, setToneIssue] = useState(null);
@@ -63,7 +62,7 @@ function FeedbackDialog({ open, onOpenChange, entryId, opportunityId, role, part
 
           <div className="space-y-5">
             <div role="group" aria-label="What they did well" className="flex flex-wrap gap-2">
-              {TAGS_FOR[role].map((t) => {
+              {TAGS.map((t) => {
                 const on = tags.includes(t);
                 return (
                   <button

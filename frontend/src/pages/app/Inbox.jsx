@@ -278,7 +278,6 @@ function FeedbackRow({ job, onChanged }) {
         onOpenChange={setOpen}
         entryId={job.id}
         opportunityId={job.opportunityId}
-        role={job.role}
         partner={job.business}
         onSaved={onChanged}
       />

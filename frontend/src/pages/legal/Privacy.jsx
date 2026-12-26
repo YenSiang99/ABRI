@@ -10,7 +10,7 @@ import { CONTACT_EMAIL, COMPANY_LEGAL_NAME } from "@/lib/site";
 // disclosed to, access and correction, and who to contact.
 function Privacy() {
   return (
-    <InfoPage eyebrow="Legal" title="Privacy notice" updated="25 December 2026" legal>
+    <InfoPage eyebrow="Legal" title="Privacy notice" updated="26 December 2026" legal>
       <p>
         ABRI is a directory and trust network for businesses in Malaysia, operated by{" "}
         {COMPANY_LEGAL_NAME} (&ldquo;ABRI&rdquo;, &ldquo;we&rdquo;). This notice explains what
@@ -128,8 +128,11 @@ function Privacy() {
         We keep account data while your account is open and for a reasonable period afterwards
         to meet legal and record-keeping obligations. Listing data from public sources is kept
         while the listing is in the directory, and refreshed from those sources from time to
-        time. We keep a log of changes our team makes to accounts and businesses, including the
-        login email involved, after an account is deleted.
+        time. We keep an activity log of changes our team makes, and of the main things members
+        do: claims, profile and sign-in changes, opportunities, past work, connections,
+        endorsements and feedback. It says what was done, by whom and when, not what your messages
+        said, and only our team can see it. Entries are kept for up to 7 years, or 2 years for
+        dealings between members, including after an account is deleted.
       </p>
 
       <h2>8. Your rights, and how to contact us</h2>

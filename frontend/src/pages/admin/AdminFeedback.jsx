@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 
 import { decideAdminFeedback, fetchAdminFeedback } from "@/lib/api/admin";
 import { FeedbackTags } from "@/components/app/FeedbackTags";
+import { ReasonDialog } from "@/components/app/Reason";
 import { Button } from "@/components/ui/button";
 import { DISPUTE_REASONS, labelIn } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
@@ -17,6 +18,7 @@ function AdminFeedback() {
   const { isAdmin } = useAuth();
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [removing, setRemoving] = useState(null);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -36,14 +38,16 @@ function AdminFeedback() {
   if (!isAdmin) return <Navigate to="/app" replace />;
   if (!rows) return <div className="mx-auto max-w-4xl px-6 py-12 text-sm text-muted-foreground">Loading…</div>;
 
-  async function decide(f, decision) {
+  async function decide(f, decision, reason) {
     setBusy(f.id);
     try {
-      await decideAdminFeedback(f.id, decision);
+      await decideAdminFeedback(f.id, decision, reason);
       setRows((rs) => rs.filter((r) => r.id !== f.id));
       toast.success(decision === "publish" ? "On their profile" : "Removed");
+      return true;
     } catch (err) {
       toast.error(err.message);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -99,7 +103,7 @@ function AdminFeedback() {
                 <Button size="sm" disabled={busy === f.id} onClick={() => decide(f, "publish")}>
                   {f.status === "held" ? "Publish" : "Put it back"}
                 </Button>
-                <Button size="sm" variant="outline" disabled={busy === f.id} onClick={() => decide(f, "remove")}>
+                <Button size="sm" variant="outline" disabled={busy === f.id} onClick={() => setRemoving(f)}>
                   Remove
                 </Button>
               </div>
@@ -107,6 +111,15 @@ function AdminFeedback() {
           ))}
         </ul>
       )}
+      <ReasonDialog
+        open={Boolean(removing)}
+        title="Remove this feedback?"
+        description={removing && `From ${removing.fromBusiness.name}, about ${removing.toBusiness.name}. It can't be put back.`}
+        placeholder="e.g. Not about this job"
+        confirmLabel="Remove"
+        onClose={() => setRemoving(null)}
+        onConfirm={(reason) => decide(removing, "remove", reason)}
+      />
     </div>
   );
 }

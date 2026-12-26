@@ -21,6 +21,7 @@ import { inspectImage, LOGO_CONTENT_TYPES } from "../lib/logoImage.js";
 import { sendStoredImage } from "../lib/imageResponse.js";
 import { ACCOUNT_IMAGES, ACCOUNT_IMAGE_KINDS, dropAccountImages } from "../lib/accountPhoto.js";
 import { googleClientId, verifyGoogleCredential, GoogleAuthError } from "../lib/googleAuth.js";
+import { auditAccount, auditMember, diff } from "../lib/audit.js";
 import { linkProvider } from "../lib/linkProvider.js";
 import {
   facebookOn,
@@ -345,14 +346,16 @@ router.post("/reset-password/:token", asyncHandler(async (req, res) => {
 
   // Every other session ends: somebody resetting because their password got
   // out needs whoever has it to be signed out too.
-  await prisma.$transaction([
-    prisma.account.update({
+  const passwordHash = await hashPassword(password);
+  await prisma.$transaction(async (tx) => {
+    const account = await tx.account.update({
       where: { id: record.accountId },
-      data: { passwordHash: await hashPassword(password), emailVerified: true, failedLogins: 0, lockedUntil: null },
-    }),
-    prisma.session.deleteMany({ where: { accountId: record.accountId } }),
-    prisma.passwordResetToken.updateMany({ where: { accountId: record.accountId }, data: { consumed: true } }),
-  ]);
+      data: { passwordHash, emailVerified: true, failedLogins: 0, lockedUntil: null },
+    });
+    await tx.session.deleteMany({ where: { accountId: record.accountId } });
+    await tx.passwordResetToken.updateMany({ where: { accountId: record.accountId }, data: { consumed: true } });
+    await auditAccount(tx, account, "account.password_reset");
+  });
   res.json(await startSession(req, res, record.accountId, "email-link"));
 }));
 
@@ -400,16 +403,22 @@ router.get("/sessions", requireAuth, asyncHandler(async (req, res) => {
   });
 }));
 
+// Ends some of the account's own sessions; how many there were.
+const signOutDevices = (req, which) =>
+  prisma.$transaction(async (tx) => {
+    const { count } = await tx.session.deleteMany({ where: { AND: [{ accountId: req.account.id }, which] } });
+    if (count) await auditAccount(tx, req.account, "account.devices_signed_out", { devices: [null, count] });
+    return count;
+  });
+
 // Before /sessions/:id, or "others" would be read as an id.
 router.delete("/sessions/others", requireAuth, asyncHandler(async (req, res) => {
-  const { count } = await prisma.session.deleteMany({
-    where: { accountId: req.account.id, id: { not: req.session.id } },
-  });
+  const count = await signOutDevices(req, { id: { not: req.session.id } });
   res.json({ signedOut: count });
 }));
 
 router.delete("/sessions/:id", requireAuth, asyncHandler(async (req, res) => {
-  const { count } = await prisma.session.deleteMany({ where: { id: req.params.id, accountId: req.account.id } });
+  const count = await signOutDevices(req, { id: req.params.id });
   if (!count) return res.status(404).json({ error: "That device is already signed out." });
   res.json({ ok: true });
 }));
@@ -436,7 +445,13 @@ router.patch("/me", requireAuth, asyncHandler(async (req, res) => {
     }
     data[key] = value;
   }
-  if (Object.keys(data).length) await prisma.account.update({ where: { id: req.account.id }, data });
+  const changes = diff(req.account, { ...req.account, ...data }, Object.keys(data));
+  if (changes) {
+    await prisma.$transaction(async (tx) => {
+      await tx.account.update({ where: { id: req.account.id }, data });
+      await auditAccount(tx, req.account, "account.edited", changes);
+    });
+  }
   res.json(await loadAccountView(req.account.id));
 }));
 
@@ -542,6 +557,11 @@ router.post("/verify-claim/:token", asyncHandler(async (req, res) => {
         emailVerified: true,
         phoneVerified: false,
       },
+    });
+
+    await auditMember(prisma, pendingAccount, targetBusiness, "claim.submitted", {
+      account: pendingAccount,
+      changes: { ssm: [null, pendingAccount.claimSsm] },
     });
 
     // Confirming the email is all a claim needs (since 11 Dec 2026).

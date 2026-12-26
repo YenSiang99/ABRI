@@ -159,7 +159,7 @@ const editAcct = await byEmail(editEmail);
 assert.equal((await login(editEmail)).status, 403, "unverified can't log in");
 assert.equal((await member(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { name: "x" } })).status, 403);
 
-r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { name: "  Renamed  ", phone: "60129999999", role: "Owner" } });
+r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { name: "  Renamed  ", phone: "60129999999", role: "Owner", reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.account.name, "Renamed", "trimmed");
 assert.equal(r.data.account.role, "Owner");
@@ -180,7 +180,7 @@ assert.equal(await db.emailVerificationToken.count({ where: { accountId: editAcc
   "the link sent to the old address no longer works");
 ok("email changed; invalid and taken refused; old links cancelled");
 
-r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { emailVerified: true } });
+r = await admin(`/admin/accounts/${editAcct.id}`, { method: "PATCH", body: { emailVerified: true, reason: "e2e test" } });
 assert.equal(r.status, 200);
 assert.equal(r.data.account.emailVerified, true);
 assert.equal((await login(newEmail)).status, 200, "marked verified: they can log in");

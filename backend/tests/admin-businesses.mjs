@@ -115,12 +115,12 @@ ok("paging: sizes, remainder, no overlap, cap");
 
 // ─────────────────────────────────────────────────────────────────────────
 console.log("\n4. Edit");
-r = await admin(`/admin/businesses/${other.id}`, { method: "PATCH", body: { domain: "adminbiz-other.e2e.test", email: "hello@adminbiz-other.e2e.test", location: "Klang" } });
+r = await admin(`/admin/businesses/${other.id}`, { method: "PATCH", body: { domain: "adminbiz-other.e2e.test", email: "hello@adminbiz-other.e2e.test", reason: "e2e test", location: "Klang" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.business.domain, "adminbiz-other.e2e.test");
 assert.equal(r.data.business.email, "hello@adminbiz-other.e2e.test");
 assert.equal(r.data.business.location, "Klang");
-r = await admin(`/admin/businesses/${other.id}`, { method: "PATCH", body: { domain: "" } });
+r = await admin(`/admin/businesses/${other.id}`, { method: "PATCH", body: { domain: "", reason: "e2e test" } });
 assert.equal(r.data.business.domain, null, "an empty domain clears it");
 assert.equal(r.data.business.email, "hello@adminbiz-other.e2e.test", "fields not sent are left alone");
 assert.equal((await admin(`/admin/businesses/${other.id}`, { method: "PATCH", body: { verificationLevel: "L4" } })).status, 400);

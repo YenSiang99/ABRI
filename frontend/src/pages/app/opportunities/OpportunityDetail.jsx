@@ -778,9 +778,9 @@ function FeedbackShown({ feedback: f, by }) {
   );
 }
 
-// Both sides of a job, once a business is chosen: feedback when it's
-// completed, a quiet way to tell ABRI if it went wrong, and then, as a
-// separate thing, endorsing the other business if they haven't.
+// Once a business is chosen: the poster's feedback on it when the job is
+// completed, a quiet way for either side to tell ABRI if it went wrong, and
+// then, as a separate thing, the poster endorsing them if they haven't.
 function JobFeedback({ opportunity: o, onFeedback, onProblem, onEndorse }) {
   if (!o.partner) return null;
   const name = o.partner.business.name;
@@ -795,12 +795,14 @@ function JobFeedback({ opportunity: o, onFeedback, onProblem, onEndorse }) {
       Something went wrong? Tell ABRI privately
     </button>
   );
-  if (o.status !== "completed") return problem;
+  if (o.status !== "completed" || (!o.isPoster && !o.theirFeedback)) return problem;
 
   return (
     <Section id="feedback" title="Feedback">
       <div className="space-y-4">
-        {o.myFeedback ? (
+        {!o.isPoster ? (
+          <FeedbackShown feedback={o.theirFeedback} by={`From ${name}`} />
+        ) : o.myFeedback ? (
           <FeedbackShown feedback={o.myFeedback} by="From you" />
         ) : (
           <div className="rounded-xl border border-border bg-secondary px-4 py-4">
@@ -810,7 +812,6 @@ function JobFeedback({ opportunity: o, onFeedback, onProblem, onEndorse }) {
             </Button>
           </div>
         )}
-        {o.theirFeedback && <FeedbackShown feedback={o.theirFeedback} by={`From ${name}`} />}
         {o.myFeedback && !o.problemReported && (!o.endorsement || o.endorsement.status === "cancelled") && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
             <div className="min-w-0 text-sm text-foreground">
@@ -856,7 +857,7 @@ function PhoneTopBar({ backTo, title }) {
 // on screen, so it never sits on top of the form it points to.
 function PhoneActionBar({ opportunity: o }) {
   const action =
-    o.partner && o.status === "completed" && !o.myFeedback && !o.problemReported
+    o.isPoster && o.partner && o.status === "completed" && !o.myFeedback && !o.problemReported
     ? { target: "feedback", label: "Leave feedback" }
     : o.isPoster
     ? o.status === "open"
@@ -1032,7 +1033,6 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
             open={leavingFeedback}
             onOpenChange={setLeavingFeedback}
             opportunityId={o.id}
-            role={o.partner.role}
             partner={o.partner.business}
             onSaved={setOpportunity}
           />

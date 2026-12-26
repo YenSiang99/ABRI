@@ -64,7 +64,7 @@ ok("needs a session to read; refuses an empty title and an unknown category");
 
 const created = await poster("/opportunities", {
   method: "POST",
-  body: { title: "Need a contract lawyer for a supplier deal", detail: "Reviewing a 3-year supply agreement.", category: "Law" },
+  body: { title: "Need a contract lawyer for a supplier deal", detail: "About us\nSECRET-ABOUT\n\nWhat we're working on\nSECRET-PROJECT\n\nWhat we need\nReviewing a 3-year supply agreement.\n\nTwo rounds of changes.", category: "Law", budget: "RM 98765", timing: "Within 2 weeks" },
 });
 assert.equal(created.status, 201, JSON.stringify(created.data));
 const oppId = created.data.opportunity.id;
@@ -162,22 +162,23 @@ assert.equal((await poster(`/opportunities/${oppId}`)).data.opportunity.endorsem
 assert.equal((await one(`/opportunities/${oppId}`)).data.opportunity.endorsement, null, "each side sees only its own");
 ok("only the poster completes; the chosen business is told; the poster's endorsement of them shows once started");
 
-// ── Feedback on the job, from each side ──────────────────────────────────
+// ── Feedback on the job, from the poster ─────────────────────────────────
 const leave = (c, body, id = oppId) => c(`/opportunities/${id}/feedback`, { method: "POST", body });
 const good = { tags: ["on_time", "quality"], comment: "Agreement was clear and back in a week." };
 const waiting = async (c) => (await c("/portfolio/feedback/waiting")).data.jobs;
 assert.equal((await waiting(poster))[0].business.id, ids.one);
-assert.equal((await waiting(one))[0].business.id, ids.poster);
+assert.equal((await waiting(one)).length, 0, "the business that did the work isn't asked");
+assert.equal((await leave(one, good)).status, 403, "nor can it");
 assert.equal((await waiting(outsider)).length, 0);
 assert.equal((await leave(outsider, good)).status, 403);
 assert.equal((await leave(two, good)).status, 403, "replied but wasn't chosen");
 assert.equal((await leave(poster, { ...good, tags: ["on_time"] })).status, 400);
 assert.equal((await leave(poster, { ...good, tags: ["on_time", "on_time"] })).status, 400, "the same tag twice is one tag");
 assert.equal((await leave(poster, { ...good, tags: ["on_time", "quality", "fair_price", "responsive"] })).status, 400);
-assert.equal((await leave(poster, { ...good, tags: ["on_time", "pays_on_time"] })).status, 400, "that one is the vendor's");
+assert.equal((await leave(poster, { ...good, tags: ["on_time", "pays_on_time"] })).status, 400, "not on the list");
 assert.equal((await leave(poster, { ...good, comment: " " })).status, 400);
 assert.equal((await leave(poster, { ...good, comment: "x".repeat(141) })).status, 400);
-ok("both sides are asked; only those two can answer, with two or three of their side's tags and up to 140 characters");
+ok("only the poster is asked and can answer, with two or three tags and up to 140 characters");
 
 const left = await leave(poster, good);
 assert.equal(left.status, 201, JSON.stringify(left.data));
@@ -190,12 +191,13 @@ assert.equal((await waiting(poster)).length, 0, "asked once");
 let theirs = (await one(`/opportunities/${oppId}`)).data.opportunity;
 assert.equal(theirs.theirFeedback.comment, good.comment);
 assert.equal(theirs.myFeedback, null);
-const back = await leave(one, { tags: ["pays_on_time", "clear_brief", "responsive"], comment: "Knew exactly what they needed." });
-assert.equal(back.status, 201, JSON.stringify(back.data));
-assert.equal(back.data.opportunity.myFeedback.fromRole, "vendor");
+// One written the other way, from when both sides could.
+const { entryId } = await db.feedback.findFirst({ where: { opportunityId: oppId } });
+await db.feedback.create({ data: { entryId, opportunityId: oppId, fromBusinessId: ids.one, toBusinessId: ids.poster, fromRole: "vendor", tags: ["responsive"], comment: "Old reply" } });
+assert.equal((await poster(`/opportunities/${oppId}`)).data.opportunity.theirFeedback, null);
 const seen = (await outsider(`/opportunities/${oppId}`)).data.opportunity;
 assert.deepEqual([seen.partner, seen.myFeedback, seen.theirFeedback, seen.problemReported], [null, null, null, false]);
-ok("one each per job, from both sides; nobody else sees it on the post");
+ok("one per job; nobody else sees it on the post");
 
 // Read with the job it's about, as the profile shows it.
 const feedbackOn = async (c, id) => {
@@ -209,10 +211,13 @@ assert.deepEqual(onProfile.topTags.map((t) => t.tag).sort(), ["on_time", "qualit
 const [jobShown] = onProfile.work;
 assert.equal(jobShown.title, "Need a contract lawyer for a supplier deal");
 assert.deepEqual([jobShown.onAbri, jobShown.role, jobShown.other.id], [true, "vendor", ids.poster]);
-assert.equal(jobShown.given.comment, "Knew exactly what they needed.", "what they said back shows with it");
+assert.equal(jobShown.given, null);
 assert.equal(jobShown.received.canDispute, undefined, "a stranger gets no buttons");
 assert.equal(jobShown.opportunityId, undefined, "nor the post");
-assert.equal((await feedbackOn(anon, ids.poster)).count, 1, "the customer's profile has the vendor's");
+assert.equal(jobShown.note, "Reviewing a 3-year supply agreement.\n\nTwo rounds of changes.", "only what was needed");
+assert.equal(jobShown.facts.timing, "Within 2 weeks");
+assert.ok(!/SECRET|98765/.test(JSON.stringify(onProfile.work)), "not who posted it, their project or the budget");
+assert.equal((await feedbackOn(anon, ids.poster)).count, 0, "nothing about the customer, not even an old one");
 ok("the job is past work on both profiles straight away, with the job and what they're most praised for");
 
 // ── Hide and dispute ─────────────────────────────────────────────────────
@@ -241,7 +246,7 @@ await db.account.create({ data: { email: "e2e-opp-admin@e2e.test", phone: "60100
 const admin = await login("e2e-opp-admin@e2e.test");
 await passMfa(db, "e2e-opp-admin@e2e.test");
 assert.equal((await one("/admin/feedback")).status, 403);
-const decide = (decision) => admin(`/admin/feedback/${fid}/decide`, { method: "POST", body: { decision } });
+const decide = (decision) => admin(`/admin/feedback/${fid}/decide`, { method: "POST", body: { decision, reason: "e2e test" } });
 const queue = (await admin("/admin/feedback")).data.feedback;
 assert.ok(queue.some((f) => f.id === fid && f.disputeNote === "Wrong business"));
 assert.equal((await decide("publish")).status, 200);
@@ -276,6 +281,10 @@ assert.equal((await one("/admin/problem-reports")).status, 403);
 const report = (await admin("/admin/problem-reports")).data.reports.find((r) => r.opportunity.id === oppId);
 assert.equal(report.againstBusiness.id, ids.poster);
 assert.equal(report.againstTotal, 1);
+assert.equal(report.note, undefined, "the list says nothing they wrote");
+assert.equal((await one(`/admin/problem-reports/${report.id}/open`, { method: "POST" })).status, 403);
+assert.match((await admin(`/admin/problem-reports/${report.id}/open`, { method: "POST" })).data.note, /unpaid/);
+assert.equal(await db.auditLog.count({ where: { action: "problem.opened", businessId: ids.poster } }), 1, "reading it is written down");
 const close = (body) => admin(`/admin/problem-reports/${report.id}/close`, { method: "POST", body });
 assert.equal((await close({})).status, 400);
 assert.equal((await close({ note: "Called both; paid on Friday." })).status, 200);

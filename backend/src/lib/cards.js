@@ -54,13 +54,15 @@ async function resolveCard(token) {
 //
 // Without an `accountId` (an admin reissuing) the new card keeps the old
 // one's holder.
-async function reissueCard(businessId, accountId = null) {
+// `log(tx)` writes the activity entry with it.
+async function reissueCard(businessId, accountId, log) {
   return prisma.$transaction(async (tx) => {
     const previous = await tx.card.findFirst({
       where: { businessId, revokedAt: null },
       orderBy: { createdAt: "desc" },
     });
     await tx.card.updateMany({ where: { businessId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await log(tx);
     return tx.card.create({
       data: { businessId, accountId: accountId ?? previous?.accountId ?? null, token: generateCardToken() },
     });

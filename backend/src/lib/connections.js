@@ -1,5 +1,6 @@
 import { prisma } from "../prisma.js";
 import { createActivityEvent } from "./activityEvents.js";
+import { auditMember } from "./audit.js";
 import { UNCLAIMED } from "./verificationLevels.js";
 import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
 
@@ -159,7 +160,10 @@ async function acceptConnection(client, connection, accepterBusinessId) {
 // claim sat in review, or the edge may already exist. None of those should
 // surface to someone who is just logging in.
 async function consumeDeferredConnections(accountId) {
-  const account = await prisma.account.findUnique({ where: { id: accountId } });
+  const account = await prisma.account.findUnique({
+    where: { id: accountId },
+    include: { business: { select: { id: true, name: true } } },
+  });
   // Approved only. A pending claimant now logs in while they wait, and their
   // row already carries the businessId they are claiming — consuming here
   // would connect a business they have not proven is theirs. The queue
@@ -169,7 +173,7 @@ async function consumeDeferredConnections(accountId) {
   const queued = await prisma.deferredConnection.findMany({
     where: { accountId },
     include: {
-      business: { select: { id: true, verificationLevel: true } },
+      business: { select: { id: true, name: true, verificationLevel: true } },
       card: { select: { businessId: true, revokedAt: true } },
     },
   });
@@ -205,6 +209,7 @@ async function consumeDeferredConnections(accountId) {
         // they had an account shouldn't come back to a request to approve.
         source: "nfc_scan",
       });
+      await auditMember(tx, account, account.business, "connection.made", { other: row.business });
     }
 
     // Clears ALL queued rows, including the ones skipped above. A stale

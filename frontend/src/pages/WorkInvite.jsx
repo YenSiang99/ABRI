@@ -79,7 +79,7 @@ function WorkInvite() {
             <div className="mt-6 flex items-start gap-4 rounded-2xl border border-border bg-card p-5">
               {from.logoUrl ? (
                 <BusinessLogo business={from} className="h-12 w-12 shrink-0 rounded-lg border border-border">
-                  {null}
+                  <BusinessAvatar name={from.name} />
                 </BusinessLogo>
               ) : (
                 <BusinessAvatar name={from.name} />

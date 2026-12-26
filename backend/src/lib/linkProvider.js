@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { prisma } from "../prisma.js";
 import { approveClaimAndRejectRivals } from "./businessClaim.js";
+import { auditAccount } from "./audit.js";
 import { hashPassword } from "./password.js";
 
 const SUB_FIELD = { google: "googleSub", facebook: "facebookSub" };
@@ -42,17 +43,20 @@ async function linkProvider(provider, { sub, email }) {
   }
 
   const neverConfirmed = !account.emailVerified;
-  const [linked] = await prisma.$transaction([
-    prisma.account.update({
+  const passwordHash = neverConfirmed ? await unusablePassword() : null;
+  const linked = await prisma.$transaction(async (tx) => {
+    const updated = await tx.account.update({
       where: { id: account.id },
       data: {
         [field]: sub,
         emailVerified: true,
-        ...(neverConfirmed ? { passwordHash: await unusablePassword(), failedLogins: 0, lockedUntil: null } : {}),
+        ...(neverConfirmed ? { passwordHash, failedLogins: 0, lockedUntil: null } : {}),
       },
-    }),
-    ...(neverConfirmed ? [prisma.session.deleteMany({ where: { accountId: account.id } })] : []),
-  ]);
+    });
+    if (neverConfirmed) await tx.session.deleteMany({ where: { accountId: account.id } });
+    if (!account[field]) await auditAccount(tx, account, "account.sign_in_added", { signInMethod: [null, NAME[provider]] });
+    return updated;
+  });
 
   if (linked.claimStatus === "pending" && linked.businessId) {
     await approveClaimAndRejectRivals({

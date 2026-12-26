@@ -149,6 +149,8 @@ assert.equal(link.status, 200, JSON.stringify(link.data));
 assert.ok(link.cookie.includes("="));
 const linked = await db.account.findUnique({ where: { email: mail("pw") } });
 assert.equal(linked.googleSub, pwSub);
+const added = await db.auditLog.findMany({ where: { accountId: linked.id, action: "account.sign_in_added" } });
+assert.deepEqual(added.map((e) => e.changes), [{ signInMethod: [null, "Google"] }], "a new way in is written down");
 assert.equal(linked.emailVerified, true);
 assert.equal(linked.claimStatus, "approved", "Google confirming the email approves the waiting claim");
 assert.equal((await call("/auth/login", { method: "POST", body: { email: mail("pw"), password: PASSWORD } })).status, 401);

@@ -5,6 +5,7 @@ import { prisma } from "../prisma.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { createActivityEvent } from "../lib/activityEvents.js";
+import { audit, auditMember } from "../lib/audit.js";
 import { canonicalService } from "../lib/serviceVocab.js";
 import { UNCLAIMED } from "../lib/verificationLevels.js";
 import {
@@ -55,6 +56,12 @@ async function ownBusiness(req) {
   }
   return business;
 }
+
+const auditWork = (client, req, own, entry, action) =>
+  auditMember(client, req.account, own, `work.${action}`, {
+    other: entry.businessAId === own.id ? entry.businessB : entry.businessA,
+    about: titleOf(entry),
+  });
 
 // Loads a portfolio entry the caller is actually part of, expiry swept first.
 // Returns 404 rather than 403 for one the caller has no part in: whether a
@@ -175,6 +182,12 @@ router.post(
         },
         include: PORTFOLIO_INCLUDE,
       });
+      // The name they typed, never the address.
+      await auditMember(tx, req.account, own, emailIt ? "work.invited" : "work.added", {
+        other,
+        about: title,
+        changes: inviting && !other ? { invited: [null, inviteName] } : null,
+      });
       if (emailIt) await spend(tx, own, "workInvites", entry.id);
       if (!inviting) {
         await createActivityEvent(tx, { businessId: other.id, actorBusinessId: own.id, type: "portfolio_proposed" });
@@ -208,7 +221,7 @@ router.get(
   }),
 );
 
-// Confirmed in the last 30 days with no feedback from the caller yet: the
+// Work they hired for, confirmed in the last 30 days with no feedback yet: the
 // Inbox asks for it. After that it stops asking; the job itself still takes it.
 const ASK_FEEDBACK_MS = 30 * 24 * 60 * 60 * 1000;
 router.get(
@@ -221,6 +234,7 @@ router.get(
         status: "confirmed",
         confirmedAt: { gte: new Date(Date.now() - ASK_FEEDBACK_MS) },
         OR: [{ businessAId: own.id }, { businessBId: own.id }],
+        serviceProvidedById: { not: own.id },
         feedback: { none: { fromBusinessId: own.id } },
         // Told ABRI it went wrong: don't ask what went well.
         NOT: [
@@ -233,13 +247,12 @@ router.get(
     });
     res.json({
       jobs: rows.map((e) => {
-        const { role, other } = sidesOfWork(e, own.id);
+        const { other } = sidesOfWork(e, own.id);
         return {
           id: e.id,
           opportunityId: e.opportunityId,
           title: titleOf(e),
           confirmedAt: e.confirmedAt,
-          role,
           business: withLogoUrl(other),
         };
       }),
@@ -306,7 +319,9 @@ router.post(
   asyncHandler(async (req, res) => {
     const row = await loadInvite(req.params.token);
     if (row.status !== "pending") fail(409, "This has already been answered.");
-    await declineEntry(row, null);
+    await declineEntry(row, null, (tx) =>
+      audit(tx, { actor: "guest", action: "work.declined", business: row.proposedBy, about: titleOf(row) }),
+    );
     res.json({ ok: true });
   }),
 );
@@ -336,16 +351,19 @@ router.post(
       fail(409, `This work record is already ${entry.status}.`);
     }
 
-    const updated = await prisma.portfolioEntry.update({
-      where: { id: entry.id },
-      data: { status: "confirmed", confirmedAt: new Date(), lastActionAt: new Date() },
-      include: PORTFOLIO_INCLUDE,
-    });
-    await createActivityEvent(prisma, {
-      businessId: entry.proposedById,
-      actorBusinessId: own.id,
-      type: "portfolio_confirmed",
-    });
+    const [updated] = await prisma.$transaction([
+      prisma.portfolioEntry.update({
+        where: { id: entry.id },
+        data: { status: "confirmed", confirmedAt: new Date(), lastActionAt: new Date() },
+        include: PORTFOLIO_INCLUDE,
+      }),
+      createActivityEvent(prisma, {
+        businessId: entry.proposedById,
+        actorBusinessId: own.id,
+        type: "portfolio_confirmed",
+      }),
+      auditWork(prisma, req, own, entry, "confirmed"),
+    ]);
 
     res.json({ entry: serializePortfolioEntry(updated, own.id) });
   }),
@@ -353,17 +371,21 @@ router.post(
 
 // Only the proposer is told. On an invitation they learn that the answer was
 // no, not which business holds that inbox.
-async function declineEntry(entry, byId) {
-  const updated = await prisma.portfolioEntry.update({
-    where: { id: entry.id },
-    data: { status: "declined", lastActionAt: new Date() },
-    include: PORTFOLIO_INCLUDE,
-  });
-  await createActivityEvent(prisma, {
-    businessId: entry.proposedById,
-    actorBusinessId: entry.inviteToken ? null : byId,
-    type: "portfolio_declined",
-  });
+// `log(client)` is the activity entry, saved with it.
+async function declineEntry(entry, byId, log) {
+  const [updated] = await prisma.$transaction([
+    prisma.portfolioEntry.update({
+      where: { id: entry.id },
+      data: { status: "declined", lastActionAt: new Date() },
+      include: PORTFOLIO_INCLUDE,
+    }),
+    createActivityEvent(prisma, {
+      businessId: entry.proposedById,
+      actorBusinessId: entry.inviteToken ? null : byId,
+      type: "portfolio_declined",
+    }),
+    log(prisma),
+  ]);
   return updated;
 }
 
@@ -383,7 +405,7 @@ router.post(
       fail(409, `This work record is already ${entry.status}.`);
     }
 
-    const updated = await declineEntry(entry, own.id);
+    const updated = await declineEntry(entry, own.id, (tx) => auditWork(tx, req, own, entry, "declined"));
     res.json({ entry: serializePortfolioEntry(updated, own.id) });
   }),
 );
@@ -408,13 +430,16 @@ router.delete(
       fail(409, `This work record is already ${entry.status}.`);
     }
 
-    await prisma.portfolioEntry.delete({ where: { id: entry.id } });
+    await prisma.$transaction([
+      prisma.portfolioEntry.delete({ where: { id: entry.id } }),
+      auditWork(prisma, req, own, entry, "withdrawn"),
+    ]);
     for (const p of entry.photos) await deleteObject(p.storageKey).catch((err) => console.error("[workPhoto]", err.message));
     res.json({ ok: true });
   }),
 );
 
-// How it went, from either side: see leaveFeedback.
+// How it went, from the business that hired: see leaveFeedback.
 router.post(
   "/:id/feedback",
   requireAuth,
@@ -423,7 +448,7 @@ router.post(
     const own = await ownBusiness(req);
     const entry = await ownPortfolioEntry(req, own);
     if (entry.status !== "confirmed") fail(400, "Feedback opens once the other business confirms the work.");
-    const result = await leaveFeedback({ entry, businessId: own.id, body: req.body });
+    const result = await leaveFeedback({ entry, business: own, account: req.account, body: req.body });
     res.status(result.toneIssue ? 200 : 201).json(result);
   }),
 );
@@ -437,11 +462,16 @@ for (const [path, hide] of [["hide", true], ["show", false]]) {
       const own = await ownBusiness(req);
       const entry = await ownPortfolioEntry(req, own);
       if (entry.status !== "confirmed") fail(400, "This isn't on your profile.");
-      const rest = entry.hiddenFor.filter((id) => id !== own.id);
-      await prisma.portfolioEntry.update({
-        where: { id: entry.id },
-        data: { hiddenFor: hide ? [...rest, own.id] : rest },
-      });
+      if (entry.hiddenFor.includes(own.id) !== hide) {
+        const rest = entry.hiddenFor.filter((id) => id !== own.id);
+        await prisma.$transaction([
+          prisma.portfolioEntry.update({
+            where: { id: entry.id },
+            data: { hiddenFor: hide ? [...rest, own.id] : rest },
+          }),
+          auditWork(prisma, req, own, entry, hide ? "hidden" : "shown"),
+        ]);
+      }
       res.json({ ok: true });
     }),
   );

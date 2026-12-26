@@ -13,8 +13,8 @@ import {
 import { hasReason } from "@/lib/auditText";
 import { cn } from "@/lib/utils";
 
-// Why an admin made a change that takes something from a member or alters
-// what they pay for. The server refuses those without one (backend
+// Why an admin made a change to a member's business, account or plan. The
+// server refuses those without one (backend
 // lib/audit.js) and keeps it in the activity log.
 function ReasonField({ value, onChange, placeholder, className }) {
   return (

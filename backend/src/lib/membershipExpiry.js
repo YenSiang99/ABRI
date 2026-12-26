@@ -1,5 +1,5 @@
 import { prisma } from "../prisma.js";
-import { audit } from "./audit.js";
+import { audit, sweepOldAudit } from "./audit.js";
 import { sendWorkInviteReminders } from "./workInvites.js";
 import { sendExpiryNotices } from "./membershipNotices.js";
 
@@ -62,6 +62,7 @@ function startMembershipSweep() {
     sweepExpiredMemberships()
       .then(() => sendExpiryNotices())
       .then(() => sendWorkInviteReminders())
+      .then(() => sweepOldAudit())
       .catch((err) => console.error("[membershipExpiry] sweep failed", err));
   run();
   setInterval(run, SWEEP_EVERY_MS).unref();

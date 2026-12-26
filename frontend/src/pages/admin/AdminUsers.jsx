@@ -78,7 +78,10 @@ function EditDialog({ account, onClose, onSaved }) {
     });
   }, [account]);
 
-  const emailChanged = Boolean(account) && form.email?.trim() !== account.email;
+  const changed =
+    Boolean(account) &&
+    (form.emailVerified !== account.emailVerified ||
+      FORM_FIELDS.some((k) => (form[k] ?? "").trim() !== (account[k] ?? "")));
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   async function save(e) {
@@ -111,13 +114,6 @@ function EditDialog({ account, onClose, onSaved }) {
           <Field label="Email" hint="Their login. Changing it signs them out and cancels any confirmation link already sent.">
             <Input type="email" value={form.email ?? ""} onChange={set("email")} required />
           </Field>
-          {emailChanged && (
-            <ReasonField
-              value={form.reason}
-              onChange={(reason) => setForm((f) => ({ ...f, reason }))}
-              placeholder="e.g. Owner asked by phone, changed companies"
-            />
-          )}
           <Field label="Name">
             <Input value={form.name ?? ""} onChange={set("name")} required />
           </Field>
@@ -143,11 +139,16 @@ function EditDialog({ account, onClose, onSaved }) {
               </span>
             </span>
           </label>
+          <ReasonField
+            value={form.reason ?? ""}
+            onChange={(reason) => setForm((f) => ({ ...f, reason }))}
+            placeholder="e.g. Owner asked by phone, changed companies"
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || (emailChanged && !hasReason(form.reason ?? ""))}>
+            <Button type="submit" disabled={saving || !changed || !hasReason(form.reason ?? "")}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>

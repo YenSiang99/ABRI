@@ -12,6 +12,7 @@ import { toast } from "@/lib/toast";
 function UpgradeRequests({ onRecorded }) {
   const [requests, setRequests] = useState([]);
   const [paying, setPaying] = useState(null);
+  const [dismissing, setDismissing] = useState(null);
 
   const load = () =>
     fetchUpgradeRequests()
@@ -58,7 +59,7 @@ function UpgradeRequests({ onRecorded }) {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => act(() => dismissUpgradeRequest(r.id), "Request dismissed")}
+              onClick={() => setDismissing(r)}
             >
               Dismiss
             </Button>
@@ -68,6 +69,15 @@ function UpgradeRequests({ onRecorded }) {
           </li>
         ))}
       </ul>
+      <ReasonDialog
+        open={Boolean(dismissing)}
+        title={`Dismiss ${dismissing?.business.name}'s request?`}
+        description="They aren't told, and can ask again."
+        placeholder="e.g. Called them, staying on Free for now"
+        confirmLabel="Dismiss"
+        onClose={() => setDismissing(null)}
+        onConfirm={(reason) => act(() => dismissUpgradeRequest(dismissing.id, reason), "Request dismissed")}
+      />
       <ReasonDialog
         open={Boolean(paying)}
         title={`Record ${paying?.business.name}'s payment?`}

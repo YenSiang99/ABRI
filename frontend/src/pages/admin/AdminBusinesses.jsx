@@ -73,10 +73,12 @@ function Field({ label, hint, children }) {
 function BusinessFormDialog({ business, open, onOpenChange, onSaved }) {
   const editing = Boolean(business);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setReason("");
     setForm(
       editing
         ? Object.fromEntries(FORM_FIELDS.map((k) => [k, business[k] ?? ""]))
@@ -86,12 +88,14 @@ function BusinessFormDialog({ business, open, onOpenChange, onSaved }) {
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  const changed = !editing || FORM_FIELDS.some((k) => form[k].trim() !== (business[k] ?? ""));
+
   async function save(e) {
     e.preventDefault();
     setSaving(true);
     try {
       if (editing) {
-        await updateAdminBusiness(business.id, form);
+        await updateAdminBusiness(business.id, { ...form, reason });
         toast.success(`${form.name} saved`);
       } else {
         await createAdminBusiness(form);
@@ -169,11 +173,14 @@ function BusinessFormDialog({ business, open, onOpenChange, onSaved }) {
           <Field label="Description">
             <Textarea value={form.description} onChange={set("description")} rows={3} />
           </Field>
+          {editing && (
+            <ReasonField value={reason} onChange={setReason} placeholder="e.g. Owner called with their new address" />
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || !changed || (editing && !hasReason(reason))}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>

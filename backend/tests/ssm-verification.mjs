@@ -157,7 +157,7 @@ assert.equal(r.status, 200);
 // what makes it invisible in the feed. The assertion is that the rejection
 // adds nothing, not that the table is empty.
 const netBefore = await db.networkEvent.count({ where: { subjectBusinessId: `${P}t1` } });
-r = await admin(`/admin/businesses/${P}t1/reject-ssm`, { method: "POST" });
+r = await admin(`/admin/businesses/${P}t1/reject-ssm`, { method: "POST", body: { reason: "e2e test" } });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 row = await db.business.findUnique({ where: { id: `${P}t1` } });
 assert.equal(row.ssm, null, "the rejected number is cleared, not flagged");

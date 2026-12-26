@@ -38,6 +38,8 @@ const base = { phone: "60120000000", role: "Director", passwordHash: await hashP
 await db.account.create({ data: { ...base, email: `${P}admin@e2e.test`, name: "Ada Audit", isAdmin: true } });
 const shop = await db.business.create({ data: { id: `${P}shop`, name: "E2E Audit Shop", category: "Law", location: "Petaling Jaya", verificationLevel: "L2" } });
 const owner = await db.account.create({ data: { ...base, email: `${P}owner@e2e.test`, name: "Olly Owner", businessId: shop.id, claimStatus: "approved" } });
+const pending = await db.business.create({ data: { id: `${P}pending`, name: "E2E Audit Pending", category: "Law", location: "Klang", verificationLevel: "L1", ssm: "202001000009" } });
+const rival = await db.account.create({ data: { ...base, email: `${P}rival@e2e.test`, name: "Rita Rival", businessId: pending.id, claimStatus: "pending" } });
 const admin = await login(`${P}admin@e2e.test`);
 await passMfa(db, `${P}admin@e2e.test`);
 const member = await login(owner.email);
@@ -54,6 +56,11 @@ for (const [path, method, body] of [
   [`/admin/accounts/${owner.id}`, "DELETE", { releaseBusiness: true }],
   [`/admin/accounts/${owner.id}`, "PATCH", { email: `${P}other@e2e.test` }],
   ["/admin/settings/founding", "PUT", { closesAt: null, proEndsAt: null }],
+  [`/admin/businesses/${shop.id}`, "PATCH", { location: "Klang" }],
+  [`/admin/accounts/${owner.id}`, "PATCH", { name: "Someone Else" }],
+  [`/admin/businesses/${shop.id}/card/reissue`, "POST"],
+  [`/admin/claims/${rival.id}/reject`, "POST"],
+  [`/admin/businesses/${pending.id}/reject-ssm`, "POST"],
 ]) {
   const r = await admin(path, method, body);
   assert.equal(r.status, 400, `${method} ${path}: ${JSON.stringify(r.data)}`);
@@ -61,7 +68,7 @@ for (const [path, method, body] of [
 }
 assert.deepEqual(await db.business.findUnique({ where: { id: shop.id } }), before, "and nothing changed");
 assert.equal((await log()).length, 0);
-ok("plan, revoke, delete, login email and Founding dates are refused without a reason");
+ok("plans, denials, removals, edits, cards and Founding dates are refused without a reason");
 
 console.log("\n2. What an entry holds");
 let r = await admin(`/admin/businesses/${shop.id}/membership-tier`, "POST", { membershipTier: "plus", expiresAt: "2027-06-01", reason: "Paid by bank transfer" });
@@ -75,11 +82,12 @@ assert.deepEqual(entry.changes.membershipTier, ["free", "plus"]);
 assert.deepEqual(entry.changes.membershipTierExpiresAt, [null, "2027-06-01T00:00:00.000Z"]);
 ok("who, what, before and after, why");
 
-r = await admin(`/admin/businesses/${shop.id}`, "PATCH", { name: "E2E Audit Shop", location: "Klang" });
+r = await admin(`/admin/businesses/${shop.id}`, "PATCH", { name: "E2E Audit Shop", location: "Klang", reason: "Owner moved office" });
 assert.equal(r.status, 200);
 [entry] = await log();
 assert.equal(entry.action, "business.edited");
 assert.deepEqual(entry.changes, { location: ["Petaling Jaya", "Klang"] }, "only what changed");
+assert.equal(entry.reason, "Owner moved office");
 await admin(`/admin/businesses/${shop.id}`, "PATCH", { location: "Klang" });
 assert.equal((await log()).length, 2, "saving with nothing changed isn't an entry");
 r = await admin(`/admin/accounts/${owner.id}`, "PATCH", { email: `${P}new@e2e.test`, reason: "Owner asked by phone" });
@@ -87,7 +95,7 @@ assert.equal(r.status, 200);
 [entry] = await log();
 assert.equal(entry.action, "account.email_changed");
 assert.equal((await member("/auth/me")).status, 401, "their sessions ended with the change");
-ok("other edits are written down without asking; an email change is filed under the business too");
+ok("an edit says what changed and why; an email change is filed under the business too");
 
 console.log("\n3. Things nobody pressed");
 await db.business.update({ where: { id: shop.id }, data: { membershipTierExpiresAt: new Date(Date.now() - 1000) } });

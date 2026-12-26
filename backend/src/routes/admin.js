@@ -31,6 +31,7 @@ import { startPaidYear } from "../lib/businessClaim.js";
 import { getObjectStream } from "../lib/documentStore.js";
 import { serializeSsmDocument } from "../lib/ssmDocuments.js";
 import { audit, diff, requireReason } from "../lib/audit.js";
+import { FROM_CUSTOMER } from "../lib/feedback.js";
 import { closeUpgradeRequests } from "../lib/upgradeRequests.js";
 
 const router = Router();
@@ -47,6 +48,8 @@ router.use(requireAuth, requireAdmin);
 // transaction where it can. The ones that take something away from a member
 // or change what they pay for also call requireReason first.
 
+const AUDIT_BY = { admin: ["admin", "script"], member: ["member", "guest"], system: ["system"] };
+
 // The admin Activity page: newest first. ?businessId= is one business's own
 // history, which includes changes to the Founding dates if it is a member of
 // that programme, since those move its plan too.
@@ -56,16 +59,18 @@ router.get(
     const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 50, 1), 100);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const and = [];
-    const { businessId, area, q } = req.query;
+    const { businessId, area, by, q } = req.query;
     if (typeof businessId === "string" && businessId) {
       const business = await prisma.business.findUnique({ where: { id: businessId }, select: { isFoundingMember: true } });
-      and.push({ OR: [{ businessId }, ...(business?.isFoundingMember ? [{ action: "founding.dates_changed" }] : [])] });
+      and.push({ OR: [{ businessId }, { otherBusinessId: businessId }, ...(business?.isFoundingMember ? [{ action: "founding.dates_changed" }] : [])] });
     }
+    // Who did it: admins (and our scripts), members, or nobody (a rule).
+    if (Object.hasOwn(AUDIT_BY, by ?? "")) and.push({ actorType: { in: AUDIT_BY[by] } });
     // "plan" matches plan.changed, plan.expired and so on.
     if (typeof area === "string" && area) and.push({ OR: area.split(",").map((a) => ({ action: { startsWith: `${a}.` } })) });
     if (typeof q === "string" && q.trim()) {
       const has = { contains: q.trim().slice(0, 100), mode: "insensitive" };
-      and.push({ OR: [{ businessName: has }, { accountEmail: has }, { actorName: has }, { reason: has }] });
+      and.push({ OR: [{ businessName: has }, { accountEmail: has }, { actorName: has }, { reason: has }, { otherBusinessName: has }, { about: has }] });
     }
     const where = { AND: and };
     const [entries, total] = await prisma.$transaction([
@@ -257,6 +262,7 @@ router.post(
         .status(404)
         .json({ error: "No pending claim found for this account." });
     }
+    const reason = requireReason(req);
 
     const business = await prisma.business.findUnique({ where: { id: pending.businessId } });
     await prisma.$transaction([
@@ -264,7 +270,7 @@ router.post(
         where: { id: pending.id },
         data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
       }),
-      audit(prisma, { actor: req.account, action: "claim.rejected", business, account: pending }),
+      audit(prisma, { actor: req.account, action: "claim.rejected", business, account: pending, reason }),
     ]);
     await emailRejectedClaimant(pending, business?.name);
     res.json({ ok: true });
@@ -392,21 +398,11 @@ router.post(
 // this queue. A rejected marker would need clearing on resubmit anyway, and
 // the case where it wasn't is a business stuck looking refused forever.
 //
-// NO NOTE IS COLLECTED, and that is a deliberate difference from the endorsement
-// and the endorsement decisions in this file, which require one.
-//
-// Those write their note onto a Flag row that exists to hold it. There is no
-// equivalent row here — the submission is two columns on Business — and
-// ActivityEvent has no detail field: its text is generated server-side from
-// the `type` alone (see ACTIVITY_MESSAGES). So a reason typed here would be
-// required of the admin, discarded on write, and never reach the member.
-// Asking for input that goes nowhere is worse than not asking.
-//
-// The message therefore has to be self-sufficient, and it is: it names the
-// next action rather than the fault. If a per-decision reason turns out to
-// matter, the change is a nullable detail column on ActivityEvent, which
-// would fix this for the seven other event families at once — the same
-// cross-cutting note lib/activityLinks.js makes about the missing subjectId.
+// The admin's reason goes to the activity log only. ActivityEvent has no
+// detail field (its text comes from the `type` alone), so the member isn't
+// shown it, and the message they get has to be self-sufficient: it names the
+// next action rather than the fault. Telling them why would take a nullable
+// detail column on ActivityEvent.
 router.post(
   "/businesses/:id/reject-ssm",
   asyncHandler(async (req, res) => {
@@ -414,6 +410,7 @@ router.post(
     if (!business || business.verificationLevel !== CLAIMED || !business.ssm) {
       return res.status(400).json({ error: "No submitted registration number to rule on." });
     }
+    const reason = requireReason(req);
 
     await prisma.$transaction([
       prisma.business.update({
@@ -426,7 +423,7 @@ router.post(
         where: { businessId: business.id, status: "submitted" },
         data: { status: "rejected", decidedAt: new Date() },
       }),
-      audit(prisma, { actor: req.account, action: "verification.rejected", business, changes: { ssm: [business.ssm, null] } }),
+      audit(prisma, { actor: req.account, action: "verification.rejected", business, changes: { ssm: [business.ssm, null] }, reason }),
     ]);
     // No NetworkEvent. The network is never told that somebody FAILED a
     // check — the feed carries third-party positive acts only, and a
@@ -640,13 +637,15 @@ router.post(
   asyncHandler(async (req, res) => {
     const request = await prisma.upgradeRequest.findUnique({ where: { id: req.params.id }, include: { business: true } });
     if (!request || request.status !== "open") return res.status(404).json({ error: "That request is already closed." });
+    const reason = requireReason(req);
     await prisma.$transaction([
       closeUpgradeRequests(prisma, request.businessId, "dismissed"),
       audit(prisma, {
         actor: req.account,
         action: "plan.request_dismissed",
         business: request.business,
-        changes: { pendingMembershipTier: [request.tier, null] },
+        changes: { requestedPlan: [request.tier, null] },
+        reason,
       }),
     ]);
     res.json({ ok: true });
@@ -1136,7 +1135,8 @@ router.patch(
   asyncHandler(async (req, res) => {
     const existing = await prisma.business.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: "Business not found." });
-    const { data, error } = adminBusinessData(req.body, { creating: false });
+    const { reason: _why, ...fields } = req.body ?? {};
+    const { data, error } = adminBusinessData(fields, { creating: false });
     if (error) return res.status(400).json({ error });
     if (Object.keys(data).length === 0) return res.status(400).json({ error: "Nothing to update." });
     // A source's old pin next to a new address is worse than no pin (same
@@ -1146,14 +1146,15 @@ router.patch(
       data.lng = null;
     }
     const changes = diff(existing, { ...existing, ...data }, Object.keys(data).filter((k) => !["ssmNormalized", "lat", "lng"].includes(k)));
+    // The form sends every field; saving it untouched isn't an event.
+    const reason = changes ? requireReason(req) : null;
     const [business] = await prisma.$transaction([
       prisma.business.update({
         where: { id: existing.id },
         data,
         select: BUSINESS_LIST_SELECT,
       }),
-      // The form sends every field; saving it untouched isn't an event.
-      ...(changes ? [audit(prisma, { actor: req.account, action: "business.edited", business: existing, changes })] : []),
+      ...(changes ? [audit(prisma, { actor: req.account, action: "business.edited", business: existing, changes, reason })] : []),
     ]);
     res.json({ business: serializeAdminBusiness(business) });
   }),
@@ -1348,13 +1349,13 @@ router.patch(
       if (taken) return res.status(409).json({ error: "Another account already uses this email." });
     }
 
-    // Their login moves to another inbox, which is also what taking an account
-    // over looks like, so it needs a reason and ends their sessions.
-    const reason = emailChanged ? requireReason(req) : null;
     const changes = diff(existing, { ...existing, ...data }, Object.keys(data));
+    const reason = changes ? requireReason(req) : null;
 
     const [account] = await prisma.$transaction([
       prisma.account.update({ where: { id: existing.id }, data, select: ACCOUNT_LIST_SELECT }),
+      // Their login moves to another inbox, which is also what taking an
+      // account over looks like, so it ends their sessions.
       ...(emailChanged ? [prisma.session.deleteMany({ where: { accountId: existing.id } })] : []),
       // A link sent to the old address must not confirm the new one.
       ...(emailChanged
@@ -1451,8 +1452,10 @@ router.post(
   asyncHandler(async (req, res) => {
     const business = await prisma.business.findUnique({ where: { id: req.params.id } });
     if (!business) return res.status(404).json({ error: "Business not found." });
-    const card = await reissueCard(business.id);
-    await audit(prisma, { actor: req.account, action: "card.reissued", business });
+    const reason = requireReason(req);
+    const card = await reissueCard(business.id, null, (tx) =>
+      audit(tx, { actor: req.account, action: "card.reissued", business, reason }),
+    );
     res.json({ card: serializeCard(card) });
   }),
 );
@@ -1462,12 +1465,14 @@ router.post(
 // couldn't read ("held"), and feedback the business it's about disputed. Neither is public
 // while it waits. An admin publishes or removes each.
 const NAME_ONLY = { select: { id: true, name: true } };
+const REPORT_PARTIES = { againstBusiness: NAME_ONLY, fromBusiness: NAME_ONLY, opportunity: { select: { title: true } } };
+const reportSubject = (r) => ({ business: r.againstBusiness, other: r.fromBusiness, about: r.opportunity.title });
 
 router.get(
   "/feedback",
   asyncHandler(async (req, res) => {
     const rows = await prisma.feedback.findMany({
-      where: { status: { in: ["held", "disputed"] } },
+      where: { status: { in: ["held", "disputed"] }, ...FROM_CUSTOMER },
       include: {
         fromBusiness: NAME_ONLY,
         toBusiness: NAME_ONLY,
@@ -1503,12 +1508,13 @@ router.post(
     if (!["publish", "remove"].includes(decision)) {
       return res.status(400).json({ error: "Decide publish or remove." });
     }
-    const feedback = await prisma.feedback.findUnique({ where: { id: req.params.id }, include: { toBusiness: NAME_ONLY } });
+    const feedback = await prisma.feedback.findUnique({ where: { id: req.params.id }, include: { toBusiness: NAME_ONLY, fromBusiness: NAME_ONLY } });
     if (!feedback || !["held", "disputed"].includes(feedback.status)) {
       return res.status(404).json({ error: "This feedback isn't waiting for a decision." });
     }
     const status = decision === "publish" ? "published" : "removed";
     const wasDisputed = feedback.status === "disputed";
+    const reason = decision === "remove" ? requireReason(req) : null;
     await prisma.$transaction(async (tx) => {
       await tx.feedback.update({
         where: { id: feedback.id },
@@ -1523,7 +1529,9 @@ router.post(
         actor: req.account,
         action: decision === "publish" ? "feedback.published" : "feedback.removed",
         business: feedback.toBusiness,
+        other: feedback.fromBusiness,
         changes: diff(feedback, { status }, ["status"]),
+        reason,
       });
       const type = wasDisputed
         ? decision === "publish"
@@ -1547,7 +1555,8 @@ router.post(
 
 // ── Problem reports ────────────────────────────────────────────────────────
 // Jobs that went wrong, told to ABRI in private. `againstTotal` is how many
-// reports that business has in all, so a pattern shows.
+// reports that business has in all, so a pattern shows. What the member wrote
+// isn't in the list: opening it (below) is written down.
 router.get(
   "/problem-reports",
   asyncHandler(async (req, res) => {
@@ -1565,7 +1574,6 @@ router.get(
       reports: rows.map(({ againstBusiness: { _count, ...against }, ...r }) => ({
         id: r.id,
         reason: r.reason,
-        note: r.note,
         status: r.status,
         adminNote: r.adminNote,
         createdAt: r.createdAt,
@@ -1579,20 +1587,32 @@ router.get(
   }),
 );
 
+// Read what the member wrote. The one kind of reading the activity log keeps,
+// because they were told only ABRI would see it.
+router.post(
+  "/problem-reports/:id/open",
+  asyncHandler(async (req, res) => {
+    const report = await prisma.problemReport.findUnique({ where: { id: req.params.id }, include: REPORT_PARTIES });
+    if (!report) return res.status(404).json({ error: "Report not found." });
+    await audit(prisma, { actor: req.account, action: "problem.opened", ...reportSubject(report) });
+    res.json({ note: report.note });
+  }),
+);
+
 // Close with a note of what was done. The note is for admins only.
 router.post(
   "/problem-reports/:id/close",
   asyncHandler(async (req, res) => {
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
     if (!note) return res.status(400).json({ error: "Add a note of what you did." });
-    const report = await prisma.problemReport.findUnique({ where: { id: req.params.id }, include: { againstBusiness: NAME_ONLY } });
+    const report = await prisma.problemReport.findUnique({ where: { id: req.params.id }, include: REPORT_PARTIES });
     if (!report || report.status !== "open") return res.status(404).json({ error: "This report isn't open." });
     await prisma.$transaction(async (tx) => {
       await tx.problemReport.update({
         where: { id: report.id },
         data: { status: "closed", adminNote: note, closedAt: new Date(), closedById: req.account.id },
       });
-      await audit(tx, { actor: req.account, action: "problem.closed", business: report.againstBusiness, reason: note });
+      await audit(tx, { actor: req.account, action: "problem.closed", ...reportSubject(report), reason: note });
     });
     res.json({ ok: true });
   }),

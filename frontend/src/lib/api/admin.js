@@ -15,12 +15,12 @@ function approveAdminClaim(accountId, { confirmEmail = false } = {}) {
   });
 }
 
-function rejectAdminClaim(accountId) {
-  return apiFetch(`/admin/claims/${accountId}/reject`, { method: "POST" });
+// Wherever `reason` appears it is why: the server refuses the change without
+// one and keeps it in the activity log.
+function rejectAdminClaim(accountId, reason) {
+  return apiFetch(`/admin/claims/${accountId}/reject`, { method: "POST", body: { reason } });
 }
 
-// From here on, `reason` is why: the server refuses these without one and
-// keeps it in the activity log.
 function revokeAdminClaim(accountId, reason) {
   return apiFetch(`/admin/claims/${accountId}/revoke`, { method: "POST", body: { reason } });
 }
@@ -58,17 +58,16 @@ function fetchSsmReviews() {
 
 // Turn down a submitted number. CLEARS it rather than flagging it, so the
 // business returns to "nothing submitted" and can send a corrected one
-// through the same door. Takes no note: ActivityEvent has no detail column,
-// so a reason typed here would be discarded before it reached the member —
-// see the route's comment.
+// through the same door. The reason is for the activity log; the member isn't
+// shown it.
 // Where an admin opens one submitted file: streamed by the API behind the
 // admin check, from a bucket nobody can link to directly.
 function ssmDocumentUrl(id) {
   return `${API_URL}/admin/ssm-documents/${id}`;
 }
 
-function rejectSsm(businessId) {
-  return apiFetch(`/admin/businesses/${businessId}/reject-ssm`, { method: "POST" });
+function rejectSsm(businessId, reason) {
+  return apiFetch(`/admin/businesses/${businessId}/reject-ssm`, { method: "POST", body: { reason } });
 }
 
 function fetchEndorsementReviews({ status } = {}) {
@@ -140,8 +139,7 @@ function fetchAdminAccounts(params = {}) {
   return apiFetch(`/admin/accounts?${query}`);
 }
 
-// body: any of { name, phone, role, email, emailVerified }, with `reason`
-// when the email changes.
+// body: any of { name, phone, role, email, emailVerified }, with `reason`.
 function updateAdminAccount(id, body) {
   return apiFetch(`/admin/accounts/${id}`, { method: "PATCH", body }).then((d) => d.account);
 }
@@ -171,8 +169,8 @@ function fetchUpgradeRequests() {
   return apiFetch("/admin/upgrade-requests").then((data) => data.requests);
 }
 
-function dismissUpgradeRequest(id) {
-  return apiFetch(`/admin/upgrade-requests/${id}/dismiss`, { method: "POST" });
+function dismissUpgradeRequest(id, reason) {
+  return apiFetch(`/admin/upgrade-requests/${id}/dismiss`, { method: "POST", body: { reason } });
 }
 
 // Held and disputed feedback, and problem reports (backend/src/routes/admin.js).
@@ -180,9 +178,14 @@ function fetchAdminFeedback() {
   return apiFetch("/admin/feedback").then((d) => d.feedback);
 }
 
-// decision: "publish" | "remove"
-function decideAdminFeedback(id, decision) {
-  return apiFetch(`/admin/feedback/${id}/decide`, { method: "POST", body: { decision } });
+// decision: "publish" | "remove"; removing needs a reason.
+function decideAdminFeedback(id, decision, reason) {
+  return apiFetch(`/admin/feedback/${id}/decide`, { method: "POST", body: { decision, reason } });
+}
+
+// What the member wrote in a report. Each opening is kept in the activity log.
+function openProblemReport(id) {
+  return apiFetch(`/admin/problem-reports/${id}/open`, { method: "POST" }).then((d) => d.note);
 }
 
 // status: "open" | "closed"
@@ -201,6 +204,7 @@ export {
   fetchAdminFeedback,
   decideAdminFeedback,
   fetchProblemReports,
+  openProblemReport,
   closeProblemReport,
   fetchAdminBusinessCard,
   fetchAdminAccounts,

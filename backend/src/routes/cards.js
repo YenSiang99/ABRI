@@ -4,6 +4,7 @@ import { prisma } from "../prisma.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
+import { auditMember } from "../lib/audit.js";
 import { can } from "../lib/entitlements.js";
 import { requireVerified } from "../lib/verificationGate.js";
 import {
@@ -66,7 +67,8 @@ router.post(
   asyncHandler(async (req, res) => {
     const business = await loadOwnCardBusiness(req, res);
     if (!business) return;
-    res.json({ card: serializeCard(await reissueCard(business.id, req.account.id)) });
+    const card = await reissueCard(business.id, req.account.id, (tx) => auditMember(tx, req.account, business, "card.reissued"));
+    res.json({ card: serializeCard(card) });
   }),
 );
 

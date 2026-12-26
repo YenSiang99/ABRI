@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 
-import { closeProblemReport, fetchProblemReports } from "@/lib/api/admin";
+import { closeProblemReport, fetchProblemReports, openProblemReport } from "@/lib/api/admin";
 import { Segmented } from "@/components/app/ActionList";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,8 +10,21 @@ import { toast } from "@/lib/toast";
 import { useAuth } from "@/context/AuthContext";
 
 function ReportCard({ report: r, onClosed }) {
+  // What the member wrote, once this admin has opened it.
+  const [wrote, setWrote] = useState(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function open() {
+    setBusy(true);
+    try {
+      setWrote(await openProblemReport(r.id));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function close() {
     if (!note.trim()) return toast.error("Add a note of what you did.");
@@ -52,7 +65,13 @@ function ReportCard({ report: r, onClosed }) {
           {r.opportunity.title}
         </Link>
       </div>
-      <p className="mt-3 whitespace-pre-line text-sm text-foreground">{r.note}</p>
+      {wrote === null ? (
+        <Button size="sm" variant="outline" className="mt-3" disabled={busy} onClick={open}>
+          Read what happened
+        </Button>
+      ) : (
+        <p className="mt-3 whitespace-pre-line text-sm text-foreground">{wrote}</p>
+      )}
       {r.status === "closed" ? (
         <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">
           Closed {new Date(r.closedAt).toLocaleDateString()}: {r.adminNote}
@@ -104,7 +123,7 @@ function AdminProblemReports() {
     <div className="mx-auto max-w-4xl px-6 py-12">
       <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">Problem reports</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-        Private. The other business isn&rsquo;t told that a report exists.
+        Private. The other business isn&rsquo;t told that a report exists. Reading one is kept in the activity log.
       </p>
       <Segmented
         className="mt-6"

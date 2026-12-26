@@ -9,6 +9,7 @@ import { endorsementCapFor, endorsementCapWindowStart, nextEndorsementTier } fro
 import { TIER_NAME, assertRoom, spend } from "../lib/limits.js";
 import { requireVerified } from "../lib/verificationGate.js";
 import { createActivityEvent } from "../lib/activityEvents.js";
+import { auditMember } from "../lib/audit.js";
 import { createNetworkEvent } from "../lib/networkEvents.js";
 import { applyExpiryIfNeeded } from "../lib/endorsementExpiry.js";
 import { hasTurn, roleFor, serializeEndorsement, ENDORSEMENT_INCLUDE } from "../lib/endorsementTurn.js";
@@ -73,6 +74,9 @@ async function loadOwnBusiness(req) {
   if (!business) fail(400, "You need a claimed business to do this.");
   return business;
 }
+
+const NAME_ONLY = { select: { id: true, name: true } };
+const PARTIES = { fromBusiness: NAME_ONLY, toBusiness: NAME_ONLY };
 
 // Loads a Endorsement by id and applies the lazy 14-day expiry check — the
 // single entry point every :id route below uses, so none of them can act
@@ -212,6 +216,7 @@ router.post(
           toStatus: "pending",
         },
       });
+      await auditMember(tx, req.account, fromBusiness, "endorsement.given", { other: toBusiness });
       await createActivityEvent(tx, {
         businessId: toBusinessId,
         actorBusinessId: fromBusiness.id,
@@ -299,7 +304,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const business = await loadOwnBusiness(req);
-    const endorsement = await loadEndorsement(req.params.id);
+    const endorsement = await loadEndorsement(req.params.id, PARTIES);
     if (roleFor(endorsement, business.id) !== "receiver") fail(403, "This isn't an endorsement you can review.");
     // Was `pending || reverted`, which let a receiver accept the very
     // testimonial they'd just sent back to be rewritten — silently
@@ -326,6 +331,7 @@ router.post(
           toStatus: "published",
         },
       });
+      await auditMember(tx, req.account, business, "endorsement.accepted", { other: endorsement.fromBusiness });
       await createActivityEvent(tx, {
         businessId: endorsement.fromBusinessId,
         actorBusinessId: business.id,
@@ -362,7 +368,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const business = await loadOwnBusiness(req);
-    const endorsement = await loadEndorsement(req.params.id);
+    const endorsement = await loadEndorsement(req.params.id, PARTIES);
     if (roleFor(endorsement, business.id) !== "receiver") fail(403, "This isn't an endorsement you can review.");
     if (!hasTurn(endorsement, business.id, "receiver")) {
       fail(400, "This endorsement isn't awaiting your review.");
@@ -398,6 +404,7 @@ router.post(
           toStatus: "reverted",
         },
       });
+      await auditMember(tx, req.account, business, "endorsement.sent_back", { other: endorsement.fromBusiness });
       await createActivityEvent(tx, {
         businessId: endorsement.fromBusinessId,
         actorBusinessId: business.id,
@@ -423,7 +430,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const business = await loadOwnBusiness(req);
-    const endorsement = await loadEndorsement(req.params.id);
+    const endorsement = await loadEndorsement(req.params.id, PARTIES);
     if (roleFor(endorsement, business.id) !== "receiver") fail(403, "This isn't an endorsement you can review.");
     // Also turn-gated: once the receiver has sent it back it's wholly the
     // giver's move, and a stalled reverted endorsement resolves itself through
@@ -453,6 +460,7 @@ router.post(
           toStatus: "cancelled",
         },
       });
+      await auditMember(tx, req.account, business, "endorsement.cancelled", { other: endorsement.fromBusiness });
       await createActivityEvent(tx, {
         businessId: endorsement.fromBusinessId,
         actorBusinessId: business.id,
@@ -481,7 +489,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const business = await loadOwnBusiness(req);
-    const endorsement = await loadEndorsement(req.params.id);
+    const endorsement = await loadEndorsement(req.params.id, PARTIES);
     if (roleFor(endorsement, business.id) !== "receiver") fail(403, "This isn't an endorsement you can review.");
     if (endorsement.status !== "pending" && endorsement.status !== "reverted") {
       fail(400, "Only an endorsement that's still in progress can be flagged for review.");
@@ -540,6 +548,7 @@ router.post(
           toStatus: "under_review",
         },
       });
+      await auditMember(tx, req.account, business, "endorsement.reported", { other: endorsement.fromBusiness, changes: { reasonPicked: [null, reason] } });
       await createActivityEvent(tx, {
         businessId: endorsement.fromBusinessId,
         actorBusinessId: business.id,
@@ -556,7 +565,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const business = await loadOwnBusiness(req);
-    const endorsement = await loadEndorsement(req.params.id);
+    const endorsement = await loadEndorsement(req.params.id, PARTIES);
     if (roleFor(endorsement, business.id) !== "giver") fail(403, "This isn't an endorsement you can revise.");
     if (!hasTurn(endorsement, business.id, "giver")) fail(400, "This endorsement isn't awaiting a revision.");
 
@@ -598,6 +607,7 @@ router.post(
           toStatus: "pending",
         },
       });
+      await auditMember(tx, req.account, business, "endorsement.revised", { other: endorsement.toBusiness });
       await createActivityEvent(tx, {
         businessId: endorsement.toBusinessId,
         actorBusinessId: business.id,
@@ -619,7 +629,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const business = await loadOwnBusiness(req);
-    const endorsement = await loadEndorsement(req.params.id);
+    const endorsement = await loadEndorsement(req.params.id, PARTIES);
     if (roleFor(endorsement, business.id) !== "giver") fail(403, "This isn't an endorsement you can flag.");
     if (endorsement.status !== "cancelled") fail(400, "Only a cancelled endorsement can be flagged this way.");
 
@@ -663,6 +673,7 @@ router.post(
           toStatus: endorsement.status,
         },
       });
+      await auditMember(tx, req.account, business, "endorsement.reported", { other: endorsement.toBusiness, changes: { reasonPicked: [null, "unfair_cancel"] } });
       return created;
     });
 

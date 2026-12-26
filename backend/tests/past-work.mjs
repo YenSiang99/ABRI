@@ -109,6 +109,9 @@ ok("waits for the other side, then shows on both, each with its own photos");
 
 console.log("\n2. Feedback on it, and taking it off your profile");
 assert.equal((await b("/portfolio/feedback/waiting")).data.jobs[0].id, first);
+assert.equal((await a("/portfolio/feedback/waiting")).data.jobs.length, 0, "only the business that hired is asked");
+assert.equal((await post(a, `/portfolio/${first}/feedback`, { tags: ["quality", "on_time"], comment: "Nice client" })).status, 403);
+assert.equal((await shown(a, ids.a)).work[0].canLeaveFeedback, false);
 r = await post(b, `/portfolio/${first}/feedback`, { tags: ["quality", "on_time"], comment: "Tidy and on schedule." });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.feedback.fromRole, "customer");

@@ -108,7 +108,7 @@ const ACTIVITY_MESSAGES = {
   // No longer written (progress updates were retired Dec 2026); kept so old
   // notifications still read.
   project_update: (actorName) => `${actorName} posted a progress update on your project.`,
-  project_completed: (actorName) => `${actorName} marked the work they chose you for as completed. Leave them feedback.`,
+  project_completed: (actorName) => `${actorName} marked the work they chose you for as completed. It's on your profile as past work.`,
   project_cancelled: (actorName) => `${actorName} closed the opportunity they chose you for.`,
   feedback_received: (actorName) => `${actorName} left feedback on a job you did together.`,
   // ABRI's decision on feedback the reader disputed.

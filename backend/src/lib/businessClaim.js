@@ -72,17 +72,44 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   const rivals = await prisma.account.findMany({
     where: { businessId, claimStatus: "pending", id: { not: accountId } },
   });
+  const listing = await prisma.business.findUnique({ where: { id: businessId } });
   if (rivals.length) {
-    await prisma.account.updateMany({
-      where: { id: { in: rivals.map((r) => r.id) } },
-      data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
-    });
+    await prisma.$transaction([
+      prisma.account.updateMany({
+        where: { id: { in: rivals.map((r) => r.id) } },
+        data: { claimStatus: "rejected", businessId: null, verificationMethod: null, claimMatch: null },
+      }),
+      ...rivals.map((rival) =>
+        audit(prisma, {
+          actor: "system",
+          action: "claim.rejected",
+          business: listing,
+          account: rival,
+          reason: "Another claim on this business was approved.",
+        }),
+      ),
+    ]);
   }
 
-  const account = await prisma.account.update({
-    where: { id: accountId },
-    data: { claimStatus: "approved", verificationMethod, claimMatch: null },
-  });
+  const claimant = await prisma.account.findUniqueOrThrow({ where: { id: accountId } });
+  const [account] = await prisma.$transaction([
+    prisma.account.update({
+      where: { id: accountId },
+      data: { claimStatus: "approved", verificationMethod, claimMatch: null },
+    }),
+    // An admin's own approval is written down by their route, under their name.
+    ...(verificationMethod === "manual"
+      ? []
+      : [
+          audit(prisma, {
+            actor: "system",
+            action: "claim.approved",
+            business: listing,
+            account: claimant,
+            changes: { verification: [listing.verificationLevel, CLAIMED], approvedBy: [null, verificationMethod] },
+          }),
+        ]),
+  ]);
 
   // The Founding programme (lib/founding.js): while it is open, every approval
   // is a Founding member on Pro until the Founding end date; once it closes,
@@ -93,7 +120,6 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   // earned, is never taken back: see below.
   const grant = await foundingGrantForApproval();
 
-  const before = await prisma.business.findUnique({ where: { id: businessId }, select: { membershipTier: true } });
   const business = await prisma.business.update({
     where: { id: businessId },
     data: {
@@ -119,7 +145,7 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
       business,
       account,
       changes: {
-        membershipTier: [before.membershipTier, business.membershipTier],
+        membershipTier: [listing.membershipTier, business.membershipTier],
         membershipTierExpiresAt: [null, business.membershipTierExpiresAt],
       },
     });

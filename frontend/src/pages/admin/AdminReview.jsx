@@ -277,7 +277,8 @@ function ReviewTimeline({
   const ssmStatus = ssmStepState(account, business);
   const membershipTierStatus = membershipTierStepState(account);
 
-  // "claim" | "verification" | null: which one is being taken away.
+  // "denial" | "claim" | "verification" | null: what is being turned down or
+  // taken away.
   const [removing, setRemoving] = useState(null);
 
   return (
@@ -321,15 +322,7 @@ function ReviewTimeline({
             <Button
               size="sm"
               variant="destructive"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Deny this claim on "${business.name}"? The claimant keeps their account and can claim again; they'll get an email saying it wasn't approved.`,
-                  )
-                ) {
-                  onRemove(account);
-                }
-              }}
+              onClick={() => setRemoving("denial")}
             >
               Deny claim
             </Button>
@@ -395,15 +388,25 @@ function ReviewTimeline({
 
       <ReasonDialog
         open={removing !== null}
-        title={removing === "claim" ? "Remove this claim?" : "Remove ABRI verification?"}
-        description={
-          removing === "claim"
-            ? `${account.email} will be deleted and ${business.name} goes back to unclaimed.`
-            : `${business.name} goes back to Claimed, and businesses with notifications on for it are told.`
-        }
-        confirmLabel={removing === "claim" ? "Remove claim" : "Remove verification"}
+        {...{
+          denial: {
+            title: "Deny this claim?",
+            description: `${account.email} keeps their account and can claim again. They get an email saying it wasn't approved, without your reason.`,
+            confirmLabel: "Deny claim",
+          },
+          claim: {
+            title: "Remove this claim?",
+            description: `${account.email} will be deleted and ${business.name} goes back to unclaimed.`,
+            confirmLabel: "Remove claim",
+          },
+          verification: {
+            title: "Remove ABRI verification?",
+            description: `${business.name} goes back to Claimed, and businesses with notifications on for it are told.`,
+            confirmLabel: "Remove verification",
+          },
+        }[removing]}
         onClose={() => setRemoving(null)}
-        onConfirm={(reason) => (removing === "claim" ? onRemove(account, reason) : onRevokeSsm(business.id, reason))}
+        onConfirm={(reason) => (removing === "verification" ? onRevokeSsm(business.id, reason) : onRemove(account, reason))}
       />
     </div>
   );
@@ -621,7 +624,7 @@ function AdminReview() {
   const onApprove = (accountId, options) => withRefresh(() => approveAdminClaim(accountId, options));
   const onRemove = (account, reason) =>
     withRefresh(() =>
-      account.claimStatus === "pending" ? rejectAdminClaim(account.id) : revokeAdminClaim(account.id, reason),
+      account.claimStatus === "pending" ? rejectAdminClaim(account.id, reason) : revokeAdminClaim(account.id, reason),
     );
   const onVerifySsm = (businessId) => withRefresh(() => verifySsm(businessId));
   const onRevokeSsm = (businessId, reason) => withRefresh(() => revokeSsm(businessId, reason));

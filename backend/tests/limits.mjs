@@ -198,7 +198,7 @@ const renewed = await db.business.findUnique({ where: { id: `${P}free` } });
 assert.equal(renewed.membershipTierExpiresAt.getFullYear(), firstEnd.getFullYear() + 1, "a renewal adds a year to the end");
 await plus("/businesses/me/upgrade-request", "POST", { tier: "pro" });
 list = (await admin("/admin/upgrade-requests")).data.requests.filter((x) => x.business.id === `${P}plus`);
-assert.equal((await admin(`/admin/upgrade-requests/${list[0].id}/dismiss`, "POST")).status, 200);
+assert.equal((await admin(`/admin/upgrade-requests/${list[0].id}/dismiss`, "POST", { reason: "e2e test" })).status, 200);
 assert.equal((await plus("/auth/me")).data.business.upgradeRequest, null);
 ok("recording the payment closes it and lifts the limits; it can be dismissed; renewing early loses nothing");
 

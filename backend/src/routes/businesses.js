@@ -11,6 +11,7 @@ import { asyncHandler } from "../lib/asyncHandler.js";
 import { sendVerificationEmail, devOnlyToken } from "../lib/mailer.js";
 import { requireAuth, optionalAuth } from "../middleware/auth.js";
 import { messageFor, pruneActivityEvents } from "../lib/activityEvents.js";
+import { auditMember, diff } from "../lib/audit.js";
 import { endorsementLevelFor } from "../lib/endorsementLevel.js";
 import { publicBusinessView } from "../lib/accountView.js";
 import { can, MEMBERSHIP_TIER_RANK } from "../lib/entitlements.js";
@@ -1003,18 +1004,14 @@ router.patch(
     // The map pin came from the seed source and belongs to the old address.
     // Compared, not just "present": the profile form sends every field on
     // every save, and an unchanged address must keep its pin.
-    if ("address" in data) {
-      const current = await prisma.business.findUnique({
-        where: { id: req.account.businessId },
-        select: { address: true },
-      });
-      if ((current?.address ?? null) !== (data.address ?? null)) Object.assign(data, { lat: null, lng: null });
-    }
+    const current = await prisma.business.findUniqueOrThrow({ where: { id: req.account.businessId } });
+    const changes = diff(current, { ...current, ...data }, Object.keys(data));
+    if (changes?.address) Object.assign(data, { lat: null, lng: null });
 
-    await prisma.business.update({
-      where: { id: req.account.businessId },
-      data,
-    });
+    await prisma.$transaction([
+      prisma.business.update({ where: { id: current.id }, data }),
+      ...(changes ? [auditMember(prisma, req.account, current, "business.edited", { changes })] : []),
+    ]);
 
     // Same shape as GET /auth/me, so the client re-uses refreshAccount() and
     // there is no second response shape to keep in step. loadAccountView is
@@ -1134,6 +1131,7 @@ router.post(
         where: { businessId: business.id, status: "draft" },
         data: { status: "submitted" },
       }),
+      auditMember(prisma, req.account, business, "verification.submitted", { changes: { ssm: [business.ssm, ssm] } }),
     ]);
 
     // No activity event. Nothing happened TO this member that they don't
@@ -1209,18 +1207,21 @@ router.post(
     const id = randomUUID();
     const storageKey = `ssm/${business.id}/${id}`;
     await putObject(storageKey, buf, contentType);
-    const doc = await prisma.ssmDocument.create({
-      data: {
-        id,
-        businessId: business.id,
-        accountId: req.account.id,
-        kind,
-        filename: cleanFilename(req.query.filename, contentType),
-        contentType,
-        size: buf.length,
-        storageKey,
-      },
-    });
+    const [doc] = await prisma.$transaction([
+      prisma.ssmDocument.create({
+        data: {
+          id,
+          businessId: business.id,
+          accountId: req.account.id,
+          kind,
+          filename: cleanFilename(req.query.filename, contentType),
+          contentType,
+          size: buf.length,
+          storageKey,
+        },
+      }),
+      auditMember(prisma, req.account, business, "verification.document_added", { changes: { document: [null, kind] } }),
+    ]);
     res.status(201).json({ document: serializeSsmDocument(doc) });
   }),
 );
@@ -1231,14 +1232,20 @@ router.delete(
   "/me/ssm-documents/:id",
   requireAuth,
   asyncHandler(async (req, res) => {
-    const doc = await prisma.ssmDocument.findUnique({ where: { id: req.params.id } });
+    const doc = await prisma.ssmDocument.findUnique({
+      where: { id: req.params.id },
+      include: { business: { select: { id: true, name: true } } },
+    });
     if (!doc || doc.businessId !== req.account.businessId || req.account.claimStatus !== "approved") {
       return res.status(404).json({ error: "Document not found." });
     }
     if (doc.status !== "draft") {
       return res.status(400).json({ error: "This document has already been sent for review." });
     }
-    await prisma.ssmDocument.delete({ where: { id: doc.id } });
+    await prisma.$transaction([
+      prisma.ssmDocument.delete({ where: { id: doc.id } }),
+      auditMember(prisma, req.account, doc.business, "verification.document_removed", { changes: { document: [doc.kind, null] } }),
+    ]);
     await deleteObject(doc.storageKey);
     res.json({ ok: true });
   }),
@@ -1393,24 +1400,28 @@ router.post(
     const verificationMethod = { domain: "domain-auto", "listing-email": "email-match" }[claimMatch] ?? "email-confirmed";
 
     const business = await findOrCreateClaimTarget({ businessId, businessName, category, location, ssm });
-    const account = await prisma.account.create({
-      data: {
-        email: repEmail,
-        phone: repPhone,
-        name: repName,
-        role: repRole,
-        passwordHash,
-        businessId: business.id,
-        claimStatus: "pending",
-        claimSsm: ssm.trim(),
-        verificationMethod: null,
-        claimMatch,
-        emailVerified: Boolean(social),
-        ...(social ? { [googleCredential ? "googleSub" : "facebookSub"]: social.sub } : {}),
-        // No SMS/OTP provider wired up yet — this stays false until that's
-        // built (the frontend mock faked it by accepting any 4+ digit code).
-        phoneVerified: false,
-      },
+    const account = await prisma.$transaction(async (tx) => {
+      const account = await tx.account.create({
+        data: {
+          email: repEmail,
+          phone: repPhone,
+          name: repName,
+          role: repRole,
+          passwordHash,
+          businessId: business.id,
+          claimStatus: "pending",
+          claimSsm: ssm.trim(),
+          verificationMethod: null,
+          claimMatch,
+          emailVerified: Boolean(social),
+          ...(social ? { [googleCredential ? "googleSub" : "facebookSub"]: social.sub } : {}),
+          // No SMS/OTP provider wired up yet — this stays false until that's
+          // built (the frontend mock faked it by accepting any 4+ digit code).
+          phoneVerified: false,
+        },
+      });
+      await auditMember(tx, account, business, "claim.submitted", { account, changes: { ssm: [null, account.claimSsm] } });
+      return account;
     });
 
     // The account exists from here on, so the connect intent gets a real
@@ -1487,7 +1498,7 @@ router.post(
     if (MEMBERSHIP_TIER_RANK[tier] < MEMBERSHIP_TIER_RANK[current]) {
       return res.status(400).json({ error: "Your plan already includes that." });
     }
-    await requestUpgrade({ businessId, accountId: req.account.id, tier });
+    await requestUpgrade({ business, account: req.account, tier });
     res.status(201).json({ upgradeRequest: await openUpgradeRequest(businessId) });
   }),
 );
@@ -1534,10 +1545,13 @@ router.post(
       throw err;
     }
 
-    await prisma.account.update({
-      where: { id: req.account.id },
-      data: { businessId: business.id, claimStatus: "pending", verificationMethod: null, claimMatch: null, claimSsm: ssm.trim() },
-    });
+    await prisma.$transaction([
+      prisma.account.update({
+        where: { id: req.account.id },
+        data: { businessId: business.id, claimStatus: "pending", verificationMethod: null, claimMatch: null, claimSsm: ssm.trim() },
+      }),
+      auditMember(prisma, req.account, business, "claim.submitted", { account: req.account, changes: { ssm: [null, ssm.trim()] } }),
+    ]);
     await approveClaimAndRejectRivals({
       accountId: req.account.id,
       businessId: business.id,

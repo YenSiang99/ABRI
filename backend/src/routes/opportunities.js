@@ -7,11 +7,12 @@ import { prisma } from "../prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
 import { createActivityEvent } from "../lib/activityEvents.js";
+import { auditMember } from "../lib/audit.js";
 import { isValidCategory, isValidLocation } from "../lib/businessVocab.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { deleteObject, documentStoreReady, getObjectStream, putObject } from "../lib/documentStore.js";
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
-import { PROBLEM_REASONS, leaveFeedback, serializeMine, sidesOf } from "../lib/feedback.js";
+import { FROM_CUSTOMER, PROBLEM_REASONS, leaveFeedback, serializeMine, sidesOf } from "../lib/feedback.js";
 import { recordCompletedJob, titleOf } from "../lib/portfolio.js";
 import { alreadySpent, spend } from "../lib/limits.js";
 import { requireVerified } from "../lib/verificationGate.js";
@@ -132,7 +133,7 @@ function cleanText(value, label, max, { required = true } = {}) {
 
 const DETAIL_INCLUDE = {
   postedBy: { select: BUSINESS_SELECT },
-  feedback: true,
+  feedback: { where: FROM_CUSTOMER },
   problemReports: { select: { fromBusinessId: true, createdAt: true } },
   replies: {
     include: { business: { select: BUSINESS_SELECT }, attachments: { orderBy: { createdAt: "asc" } } },
@@ -354,6 +355,7 @@ router.post(
     const data = { postedById: own.id, title, detail, category, ...cleanFacts(body) };
     const created = await prisma.$transaction(async (tx) => {
       await spend(tx, own, "openPosts");
+      await auditMember(tx, req.account, own, "opportunity.posted", { about: title });
       return tx.opportunity.create({ data });
     });
     await notifyWatchersOfActivity(prisma, own.id, "watched_business_posted", { opportunityId: created.id });
@@ -407,6 +409,7 @@ router.post(
           type: "opportunity_reply",
           opportunityId: opportunity.id,
         });
+        await auditMember(tx, req.account, own, "opportunity.replied", { other: opportunity.postedBy, about: opportunity.title });
       });
     } catch (err) {
       if (err.code === "P2002") fail(409, "You've already replied to this opportunity.");
@@ -424,10 +427,14 @@ router.delete(
     const own = await loadOwnBusiness(req);
     const reply = await prisma.opportunityReply.findFirst({
       where: { opportunityId: req.params.id, businessId: own.id, status: "pending" },
-      include: { attachments: true },
+      include: { attachments: true, opportunity: { select: { title: true, postedBy: { select: { id: true, name: true } } } } },
     });
     if (!reply) fail(400, "There's no reply of yours to withdraw. A picked reply can't be withdrawn.");
-    await prisma.opportunityReply.delete({ where: { id: reply.id } });
+    const { title: about, postedBy: other } = reply.opportunity;
+    await prisma.$transaction([
+      prisma.opportunityReply.delete({ where: { id: reply.id } }),
+      auditMember(prisma, req.account, own, "opportunity.reply_withdrawn", { other, about }),
+    ]);
     for (const a of reply.attachments) await deleteObject(a.storageKey).catch((err) => console.error(err));
     res.json({ opportunity: await detailFor(await loadOpportunity(req.params.id), own.id) });
   }),
@@ -461,13 +468,14 @@ router.post(
         type: "opportunity_picked",
         opportunityId: opportunity.id,
       });
+      await auditMember(tx, req.account, own, "opportunity.business_chosen", { other: reply.business, about: opportunity.title });
     });
     res.json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
 
-// The poster marks the work done. Both sides are then asked for feedback: the
-// poster on the page, the chosen business by this notification and its Inbox.
+// The poster marks the work done, and is then asked for feedback. The chosen
+// business is told.
 router.post(
   "/:id/complete",
   requireAuth,
@@ -485,6 +493,7 @@ router.post(
         data: { status: "completed", closedAt: now, lastActivityAt: now },
       });
       await recordCompletedJob(tx, opportunity, chosen.businessId, now);
+      await auditMember(tx, req.account, own, "opportunity.completed", { other: chosen.business, about: opportunity.title });
       await createActivityEvent(tx, {
         businessId: chosen.businessId,
         actorBusinessId: own.id,
@@ -496,7 +505,7 @@ router.post(
   }),
 );
 
-// How a completed job went, from either side: see leaveFeedback.
+// How a completed job went, from the poster: see leaveFeedback.
 router.post(
   "/:id/feedback",
   requireAuth,
@@ -505,12 +514,11 @@ router.post(
     const own = await loadOwnBusiness(req);
     const opportunity = await loadOpportunity(req.params.id);
     const sides = sidesOf(opportunity, own.id);
-    if (!sides) fail(403, "Only the two businesses on this job can leave feedback.");
+    if (sides?.role !== "customer") fail(403, "Only the business that posted this can leave feedback.");
     if (opportunity.status !== "completed") fail(400, "Feedback opens once the work is marked completed.");
     // Normally there already; this covers a job completed mid-deploy.
-    const vendorId = sides.role === "vendor" ? own.id : sides.otherId;
-    const entry = await recordCompletedJob(prisma, opportunity, vendorId, opportunity.closedAt);
-    const result = await leaveFeedback({ entry, businessId: own.id, body: req.body });
+    const entry = await recordCompletedJob(prisma, opportunity, sides.otherId, opportunity.closedAt);
+    const result = await leaveFeedback({ entry, business: own, account: req.account, body: req.body });
     if (result.toneIssue) return res.json(result);
     res.status(201).json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
@@ -531,9 +539,16 @@ router.post(
     if (!PROBLEM_REASONS.has(reason)) fail(400, "Pick what went wrong.");
     const note = cleanText(req.body?.note, "What happened", REPORT_NOTE_MAX);
     try {
-      await prisma.problemReport.create({
-        data: { opportunityId: opportunity.id, fromBusinessId: own.id, againstBusinessId: sides.otherId, reason, note },
-      });
+      await prisma.$transaction([
+        prisma.problemReport.create({
+          data: { opportunityId: opportunity.id, fromBusinessId: own.id, againstBusinessId: sides.otherId, reason, note },
+        }),
+        auditMember(prisma, req.account, own, "problem.reported", {
+          other: sides.other,
+          about: opportunity.title,
+          changes: { reasonPicked: [null, reason] },
+        }),
+      ]);
     } catch (err) {
       if (err.code === "P2002") fail(409, "You've already told ABRI about this job.");
       throw err;
@@ -560,6 +575,7 @@ router.post(
         where: { id: opportunity.id },
         data: { status: "closed", closedAt: now, lastActivityAt: now },
       });
+      await auditMember(tx, req.account, own, "opportunity.closed", { other: chosen?.business, about: opportunity.title });
       if (chosen) {
         await createActivityEvent(tx, {
           businessId: chosen.businessId,

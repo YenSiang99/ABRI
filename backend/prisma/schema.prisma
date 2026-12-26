@@ -1713,7 +1713,7 @@ model Feedback {
   toBusinessId   String
   toBusiness     Business @relation("FeedbackTo", fields: [toBusinessId], references: [id])
 
-  fromRole  String // "customer" | "vendor" | "partner" (nobody said who hired whom)
+  fromRole  String // "customer"; older rows may be "vendor" or "partner", shown nowhere
   jobNumber Int      @default(1) // 2 = the second job they completed together
   tags      String[]
   comment   String
@@ -1801,7 +1801,8 @@ model AuditLog {
   id String   @id @default(cuid())
   at DateTime @default(now())
 
-  // "admin" | "script" | "system"; actorId is the admin's Account id.
+  // "admin" | "member" | "guest" | "script" | "system"; actorId is the
+  // Account id of an admin or member. A guest answered from an emailed link.
   actorType String
   actorId   String?
   actorName String
@@ -1814,6 +1815,11 @@ model AuditLog {
   businessName String?
   accountId    String?
   accountEmail String?
+  // The second business an action involved, so it shows in both histories.
+  otherBusinessId   String?
+  otherBusinessName String?
+  // The title of the opportunity or job it was about.
+  about        String?
 
   // { field: [before, after] }
   changes Json?
@@ -1821,6 +1827,8 @@ model AuditLog {
 
   @@index([at])
   @@index([businessId, at])
+  @@index([otherBusinessId, at])
+  @@index([actorType, at])
 }
 
 // One use of a monthly allowance (lib/limits.js). Its own table because the

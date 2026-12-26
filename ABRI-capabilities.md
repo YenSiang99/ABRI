@@ -20,7 +20,7 @@ The quick reference. Checked against the code on 26 Dec 2026. The server enforce
 | Photos, per job | 4 | 4 | 4 | 4 |
 | Hide a job from your own profile | Yes | Yes | Yes | Yes |
 | **Feedback on past work** | | | | |
-| Give (once per job, each side) | Yes | Yes | Yes | Yes |
+| Give (once per job, only by the business that hired) | Yes | Yes | Yes | Yes |
 | Receive; visitors can read it | Yes | Yes | Yes | Yes |
 | Hide or dispute | Yes | Yes | Yes | Yes |
 | Report a problem to ABRI, privately (jobs done on ABRI) | Yes | Yes | Yes | Yes |
@@ -58,3 +58,16 @@ The quick reference. Checked against the code on 26 Dec 2026. The server enforce
 - An endorsement nobody answers closes after 14 days, including a Free member's 3rd.
 - Dropping to Free keeps existing connections, posts and accepted endorsements.
 - Card printing and posting isn't built yet: "Yes" is the link and preview.
+
+## Activity log (admins only)
+
+Who did what, when, and why. Admins open it at Activity, or History on one business.
+
+| Who | What is recorded | Reason needed? |
+|---|---|---|
+| Admins | Every change to a plan, claim, verification, business, account, card or feedback, and each time one reads a private problem report | Yes, except approving, publishing feedback, adding a business or reading a report |
+| Members | Claims, SSM number and documents, profile, sign-in and plan requests; opportunities, past work, connections, endorsements, feedback and reports | No |
+| Automatic | Plans starting or ending, claims approved by email | No |
+
+- Not recorded: page views, searches, follows, alerts, photos, Ask ABRI, or the words of replies, reports and disputes.
+- Kept for 7 years, or 2 years for dealings between members. Nobody can edit an entry.
