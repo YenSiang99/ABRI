@@ -24,6 +24,8 @@ const ACTION_TEXT = {
   "plan.request_dismissed": "Dismissed an upgrade request",
   "founding.granted": "Joined the Founding programme",
   "founding.dates_changed": "Changed the Founding dates",
+  "email.turned_off": "Turned off an email",
+  "email.turned_on": "Turned on an email",
   "business.created": "Added the business",
   "business.edited": "Edited the business",
   "business.deleted": "Deleted the business",
@@ -106,6 +108,7 @@ const AUDIT_AREAS = [
   { value: "connection", label: "Connections" },
   { value: "business,card", label: "Businesses" },
   { value: "account,admin", label: "Accounts and admins" },
+  { value: "email", label: "Emails" },
   { value: "endorsement,feedback,review", label: "Endorsements and feedback" },
 ];
 

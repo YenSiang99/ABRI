@@ -1,9 +1,10 @@
 import { prisma } from "../prisma.js";
-import { LIMITS, assertRoom } from "./limits.js";
-import { mailReady, sendVerificationEmail } from "./mailer.js";
+import { assertRoom } from "./limits.js";
+import { mailReady, sendVerificationEmail, verificationEmail } from "./mailer.js";
 import { randomToken } from "./secrets.js";
 import { ENDORSABLE_VERIFICATION_LEVELS } from "./verificationLevels.js";
 import { profileCompleteness } from "./profileCompleteness.js";
+import { TEXT, plural } from "./nudgeText.js";
 
 // FOLLOW-UP EMAILS: a short note when something is waiting for a member, or
 // was started and left. The aim is one useful email, not many, so:
@@ -13,11 +14,12 @@ import { profileCompleteness } from "./profileCompleteness.js";
 //   - at most two about the same thing, and none once it's done.
 //   - weekdays, 9am to 6pm in Malaysia. Being chosen and being verified are
 //     the exceptions: they go out as they happen.
-//   - every one can be stopped from the email itself or in Settings.
+//   - every one can be stopped from the email itself or in Settings, and an
+//     admin can switch any of them, or all, off for everybody.
 //   - real names and numbers only. Nothing to say means no email.
 //
 // Each rule below finds who is due; everything above is applied in one place,
-// runNudges. The order of RULES is the priority when somebody is due several.
+// runNudges, and the words are in lib/nudgeText.js. The order of RULES is the priority when somebody is due several.
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -39,9 +41,6 @@ const GROUPS = {
 const ago = (now, days) => new Date(now.getTime() - days * DAY);
 const local = (d) => new Date(d.getTime() + MYT_MS);
 const localDay = (d) => local(d).toISOString().slice(0, 10);
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const list = (items) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(items);
-const short = (text, max = 70) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const verified = (business) => ENDORSABLE_VERIFICATION_LEVELS.has(business.verificationLevel);
 
 function inSendingHours(now) {
@@ -110,11 +109,12 @@ async function waitingFor(business, createdAt) {
   ].filter(Boolean);
 }
 
-// Each rule: find(now) returns [{ account, key, since, mail(step) }].
+// Each rule: find(now) returns [{ account, key, since, data }].
 //   days     when it is due, counted from `since`; two numbers, two reminders
 //   anytime  goes out as it happens, whatever the hour or the weekly limit
 //   free     doesn't use up the weekly limit
-// mail() runs only once the email is really going, and may still return null.
+// data is what the words need (nudgeText.js). prepare() adds what should only
+// be made once the email is really going, such as a link.
 const RULES = [
   {
     kind: "chosen",
@@ -133,13 +133,7 @@ const RULES = [
           account,
           key: o.id,
           since: pickedAt,
-          mail: () => ({
-            subject: `${o.postedBy.name} chose you`,
-            heading: `${o.postedBy.name} chose you`,
-            message: `They picked ${account.business.name} for “${o.title}”. Get in touch to agree the details.`,
-            path: `/app/opportunities/${o.id}`,
-            button: "See the job",
-          }),
+          data: { by: o.postedBy.name, post: o },
         })),
       );
     },
@@ -161,13 +155,6 @@ const RULES = [
             account,
             key: e.businessId,
             since: e.createdAt,
-            mail: () => ({
-              subject: "You're ABRI Verified",
-              heading: "You're ABRI Verified",
-              message: `${account.business.name} now carries the badge. You can reply to opportunities, post what you need and connect with other businesses.`,
-              path: "/app/opportunities",
-              button: "See open opportunities",
-            }),
           })),
       );
     },
@@ -193,21 +180,11 @@ const RULES = [
         if (!mine.length) return [];
         const who = new Set(mine.map((e) => e.actorBusinessId)).size;
         const posts = [...new Map(mine.map((e) => [e.opportunityId, e.opportunity])).values()];
-        const one = posts.length === 1;
-        const said = `${plural(who, "business", "businesses")} replied to your ${one ? "opportunity" : "opportunities"}`;
         return {
           account,
           key: localDay(now),
           since: now,
-          mail: () => ({
-            subject: said,
-            heading: said,
-            message: one
-              ? `They'd like to help with “${posts[0].title}”. See what they offer.`
-              : `New replies on ${list(posts.slice(0, 3).map((p) => `“${short(p.title)}”`))}${posts.length > 3 ? " and more" : ""}.`,
-            path: one ? `/app/opportunities/${posts[0].id}` : "/app/opportunities?tab=mine",
-            button: "Read the replies",
-          }),
+          data: { businesses: who, posts },
         };
       });
     },
@@ -252,13 +229,7 @@ const RULES = [
           account,
           key: localDay(now),
           since: now,
-          mail: () => ({
-            subject: `Waiting for your answer: ${list(items)}`,
-            heading: "Other businesses are waiting for you",
-            message: `${account.business.name} has ${list(items)}. It takes a minute to answer.`,
-            path: "/app/inbox",
-            button: "Open my inbox",
-          }),
+          data: { items },
         });
       }
       return due;
@@ -279,16 +250,7 @@ const RULES = [
           account,
           key: o.id,
           since: o.replies[0].createdAt,
-          mail: () => {
-            const n = plural(o.replies.length, "business is", "businesses are");
-            return {
-              subject: `${n} waiting to hear from you`,
-              heading: `${n} waiting to hear from you`,
-              message: `They replied to “${o.title}”. Choose one, or close the post if you no longer need it.`,
-              path: `/app/opportunities/${o.id}`,
-              button: "See the replies",
-            };
-          },
+          data: { post: o, replies: o.replies.length },
         })),
       );
     },
@@ -307,18 +269,7 @@ const RULES = [
         account,
         key: "account",
         since: account.createdAt,
-        async mail(step) {
-          const name = account.business?.name;
-          return {
-            subject: step === 1 ? `One click left${name ? ` to claim ${name}` : " to join ABRI"}` : `${name ?? "Your ABRI account"} is still waiting for you`,
-            heading: "Confirm your email",
-            message: name
-              ? `Your claim on ${name} is ready. Confirm this email address and you're in.`
-              : "Your account is ready. Confirm this email address and you're in.",
-            path: `/verify-claim/${await confirmLink(account, now)}`,
-            button: "Confirm my email",
-          };
-        },
+        prepare: async () => ({ token: await confirmLink(account, now) }),
       }));
     },
   },
@@ -332,13 +283,6 @@ const RULES = [
         account,
         key: account.businessId,
         since: account.claimApprovedAt ?? account.createdAt,
-        mail: (step) => ({
-          subject: step === 1 ? "You're one document away from ABRI Verified" : `Get ${account.business.name} verified`,
-          heading: "One document to go",
-          message: `Send ${account.business.name}'s SSM number and document, and we'll check it, usually within a couple of working days. Then you can reply, post and connect. It's free.`,
-          path: "/app/settings/verification",
-          button: "Send my SSM document",
-        }),
       }));
     },
   },
@@ -360,13 +304,6 @@ const RULES = [
         account,
         key: "account",
         since: account.createdAt,
-        mail: (step) => ({
-          subject: step === 1 ? "Is your business already on ABRI?" : "Your ABRI account has no business yet",
-          heading: "Find your business",
-          message: "Many Malaysian businesses are already listed. Search for yours and claim it, or add it if it isn't there. It's free.",
-          path: "/app",
-          button: "Find my business",
-        }),
       }));
     },
   },
@@ -386,30 +323,17 @@ const RULES = [
         if (!business || !verified(business)) continue;
         if (!(await assertRoom(business, kind === "post" ? "openPosts" : "replies").then(() => true, () => false))) continue;
         const candidate = { account, key: id, since: at };
-        const here = "What you wrote is saved in the browser you used.";
         if (kind === "post") {
           const posted = await prisma.opportunity.count({ where: { postedById: business.id, createdAt: { gt: new Date(at.getTime() - HOUR) } } });
           if (posted) continue;
-          candidate.mail = () => ({
-            subject: "Your opportunity is still waiting to be posted",
-            heading: "Ready to post it?",
-            message: `You started writing what ${business.name} needs. ${here}`,
-            path: "/app/opportunities?post=1",
-            button: "Finish my post",
-          });
+          candidate.data = {};
         } else {
           const o = await prisma.opportunity.findFirst({
             where: { id: key, status: "open", replies: { none: { businessId: business.id } } },
             select: { id: true, title: true },
           });
           if (!o) continue;
-          candidate.mail = () => ({
-            subject: "Your reply hasn't been sent yet",
-            heading: "Ready to send it?",
-            message: `You started a reply to “${o.title}”, and it's still open. ${here}`,
-            path: `/app/opportunities/${o.id}`,
-            button: "Finish my reply",
-          });
+          candidate.data = { replyTo: o };
         }
         due.push(candidate);
       }
@@ -445,13 +369,7 @@ const RULES = [
           account,
           key: e.id,
           since: e.confirmedAt,
-          mail: () => ({
-            subject: `How did ${did.name} do?`,
-            heading: `How did ${did.name} do?`,
-            message: `${title ? `They finished “${title}”` : "They finished a job for you"}. Pick a couple of words and say how it went. It helps them, and the next business that hires them.`,
-            path: "/app/inbox",
-            button: "Leave feedback",
-          }),
+          data: { did: did.name, job: title },
         })),
       );
     },
@@ -471,13 +389,7 @@ const RULES = [
           account,
           key: o.id,
           since: pickedAt,
-          mail: () => ({
-            subject: `Is the job with ${business.name} finished?`,
-            heading: "Is this job finished?",
-            message: `You chose ${business.name} for “${o.title}”. If it's done, mark it completed and it becomes past work on both your profiles. If not, there's nothing to do.`,
-            path: `/app/opportunities/${o.id}`,
-            button: "Mark it completed",
-          }),
+          data: { chose: business.name, post: o },
         })),
       );
     },
@@ -492,18 +404,11 @@ const RULES = [
       return accounts.flatMap((account) => {
         const missing = profileCompleteness(account.business).items.filter((i) => !i.done && what[i.key]);
         if (!missing.length) return [];
-        const names = list(missing.map((i) => what[i.key]));
         return {
           account,
           key: account.businessId,
           since: account.claimApprovedAt ?? account.createdAt,
-          mail: () => ({
-            subject: `${account.business.name} is missing ${names}`,
-            heading: "Finish your profile",
-            message: `${account.business.name} is still missing ${names}. It's the first thing other businesses see, and fuller profiles come up higher in the directory.`,
-            path: "/app/profile",
-            button: "Finish my profile",
-          }),
+          data: { missing: missing.map((i) => what[i.key]) },
         };
       });
     },
@@ -537,13 +442,6 @@ const RULES = [
         account,
         key: "plus",
         since: at,
-        mail: () => ({
-          subject: "Still thinking about Plus?",
-          heading: "What Plus gives you",
-          message: `${LIMITS.replies.plus} replies a month instead of ${LIMITS.replies.free}, and as many open posts and connection requests as you like. Questions? Just reply to this email.`,
-          path: "/app/settings/plan",
-          button: "Compare plans",
-        }),
       }));
     },
   },
@@ -558,22 +456,12 @@ const RULES = [
       for (const account of accounts) {
         const { business, lastSeenAt } = account;
         const [viewers, posts] = await Promise.all([viewersSince(business.id, lastSeenAt), openFor(business, lastSeenAt)]);
-        const news = [
-          viewers && `${plural(viewers, "business", "businesses")} viewed your profile`,
-          posts.length && `${plural(posts.length, "new opportunity", "new opportunities")} came up in ${business.category}`,
-        ].filter(Boolean);
-        if (!news.length) continue;
+        if (!viewers && !posts.length) continue;
         due.push({
           account,
           key: localDay(lastSeenAt),
           since: lastSeenAt,
-          mail: () => ({
-            subject: `${news[0]} while you were away`,
-            heading: "While you were away",
-            message: `${list(news)}.`,
-            path: viewers ? "/app/profile/viewers" : `/app/opportunities?category=${encodeURIComponent(business.category)}`,
-            button: "Take a look",
-          }),
+          data: { viewers, posts: posts.length },
         });
       }
       return due;
@@ -598,13 +486,7 @@ const RULES = [
           account,
           key: localDay(now),
           since: now,
-          mail: () => ({
-            subject: `${plural(posts.length, "new opportunity", "new opportunities")} in ${business.category}`,
-            heading: "New this week",
-            message: `Businesses are looking for: ${list(posts.slice(0, 3).map((p) => `“${short(p.title)}”`))}${posts.length > 3 ? `, and ${posts.length - 3} more` : ""}.`,
-            path: posts.length === 1 ? `/app/opportunities/${posts[0].id}` : `/app/opportunities?category=${encodeURIComponent(business.category)}`,
-            button: posts.length === 1 ? "See it" : "See them all",
-          }),
+          data: { posts },
         });
       }
       return due;
@@ -620,18 +502,12 @@ const RULES = [
       const accounts = (await owners({ profileViewsReceived: { some: { lastViewedAt: { gt: ago(now, 30) } } } })).filter((a) => !isAway(a, now));
       const due = [];
       for (const account of accounts) {
-        const n = plural(await viewersSince(account.businessId, ago(now, 30)), "business", "businesses");
+        const viewers = await viewersSince(account.businessId, ago(now, 30));
         due.push({
           account,
           key: localDay(now).slice(0, 7),
           since: now,
-          mail: () => ({
-            subject: `${n} viewed you this month`,
-            heading: `${n} viewed you this month`,
-            message: `That's how many opened ${account.business.name}'s profile in the last 30 days.`,
-            path: "/app/profile/viewers",
-            button: "See my profile views",
-          }),
+          data: { viewers },
         });
       }
       return due;
@@ -684,10 +560,10 @@ async function unreachable(emails, now) {
   return new Set([...out, ...bad].map((r) => r.email));
 }
 
-async function deliver(account, group, token, mail) {
+// The finished email, as sendVerificationEmail takes it.
+function compose(group, token, mail) {
   const site = process.env.FRONTEND_URL;
-  await sendVerificationEmail({
-    to: account.email,
+  return {
     subject: mail.subject,
     heading: mail.heading,
     message: mail.message,
@@ -704,7 +580,61 @@ async function deliver(account, group, token, mail) {
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
       },
     },
-  });
+  };
+}
+
+const deliver = (account, group, token, mail) => sendVerificationEmail({ to: account.email, ...compose(group, token, mail) });
+
+// ── The admin's switches ───────────────────────────────────────────────────
+// One AppSetting row per email switched off for everybody; ALL is the main
+// switch over them. No row means on.
+const ALL = "all";
+const OFF = "nudges.off.";
+
+async function switchedOff() {
+  const rows = await prisma.appSetting.findMany({ where: { key: { startsWith: OFF } } });
+  return new Set(rows.map((r) => r.key.slice(OFF.length)));
+}
+
+// Takes a transaction, so the log entry can't come apart from the change.
+// False when it was already that way.
+async function setSwitch(tx, kind, on) {
+  const key = `${OFF}${kind}`;
+  if (on) return (await tx.appSetting.deleteMany({ where: { key } })).count > 0;
+  return (await tx.appSetting.createMany({ data: [{ key, value: "off" }], skipDuplicates: true })).count > 0;
+}
+
+const emailTitle = (kind) => (kind === ALL ? "All follow-up emails" : TEXT[kind]?.title);
+
+// Every follow-up email for the admin's Emails page: on or off, how many went
+// out lately, and what it looks like, made by the code that sends it.
+async function describeNudges(now = new Date()) {
+  const [off, counts] = await Promise.all([
+    switchedOff(),
+    prisma.nudge.groupBy({ by: ["kind"], where: { sentAt: { gte: ago(now, 30) } }, _count: true }),
+  ]);
+  return {
+    on: !off.has(ALL),
+    sending: mailReady(),
+    // In TEXT's order, which follows the member from sign-up on.
+    emails: Object.entries(TEXT).map(([kind, { title, when, write, samples }]) => {
+      const rule = RULES.find((r) => r.kind === kind);
+      return {
+        kind,
+        group: rule.group,
+        title,
+        when,
+        on: !off.has(kind),
+        sent: counts.find((c) => c.kind === kind)?._count ?? 0,
+        previews: samples.flatMap((d) =>
+          rule.days.map((_, i) => {
+            const mail = write(d, i + 1);
+            return { subject: mail.subject, html: verificationEmail(compose(rule.group, "example", mail)).html };
+          }),
+        ),
+      };
+    }),
+  };
 }
 
 let running = Promise.resolve();
@@ -721,8 +651,11 @@ function runNudges(options) {
 
 async function run({ now = new Date(), only = null, send = null, accountIds = null } = {}) {
   if (!send && !mailReady()) return [];
+  const off = await switchedOff();
+  if (off.has(ALL)) return [];
   const sent = [];
   for (const rule of RULES) {
+    if (off.has(rule.kind)) continue;
     if (only && !only.includes(rule.kind)) continue;
     if (!rule.anytime && !inSendingHours(now)) continue;
     let due;
@@ -742,7 +675,7 @@ async function run({ now = new Date(), only = null, send = null, accountIds = nu
     if (!due.length) continue;
     const blocked = await unreachable(due.map((d) => d.account.email.toLowerCase()), now);
 
-    for (const { account, key, since, mail } of due) {
+    for (const { account, key, since, data, prepare } of due) {
       if (blocked.has(account.email.toLowerCase())) continue;
       const before = await prisma.nudge.findMany({ where: { accountId: account.id, OR: [{ sentAt: { gt: ago(now, 7) } }, { kind: rule.kind, key }] } });
       const step = dueStep(rule.days, since, before.filter((n) => n.kind === rule.kind && n.key === key), now);
@@ -752,7 +685,10 @@ async function run({ now = new Date(), only = null, send = null, accountIds = nu
         if (week.length >= PER_WEEK || week.some((n) => localDay(n.sentAt) === localDay(now))) continue;
       }
       try {
-        const content = await mail(step);
+        const content = TEXT[rule.kind].write(
+          { name: account.business?.name, category: account.business?.category, ...data, ...(await prepare?.()) },
+          step,
+        );
         const token = randomToken();
         await prisma.nudge.create({ data: { accountId: account.id, kind: rule.kind, key, step, token, sentAt: now } });
         await (send ?? deliver)(account, rule.group, token, content);
@@ -778,4 +714,4 @@ function nudgeNow(kind) {
 
 const groupOf = (kind) => RULES.find((r) => r.kind === kind)?.group ?? null;
 
-export { GROUPS, RULES, dueStep, groupOf, inSendingHours, nudgeNow, runNudges };
+export { GROUPS, RULES, describeNudges, emailTitle, setSwitch, dueStep, groupOf, inSendingHours, nudgeNow, runNudges };

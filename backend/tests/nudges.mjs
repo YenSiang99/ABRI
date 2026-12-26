@@ -8,10 +8,11 @@ import { PrismaClient } from "@prisma/client";
 import assert from "node:assert";
 import { hashPassword } from "../src/lib/password.js";
 import { API, TEST_DATABASE_URL } from "./env.mjs";
+import { passMfa } from "./admin.mjs";
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 process.env.FRONTEND_URL ??= "http://localhost:5173";
-const { runNudges, dueStep, inSendingHours, RULES } = await import("../src/lib/nudges.js");
+const { describeNudges, runNudges, dueStep, inSendingHours, RULES } = await import("../src/lib/nudges.js");
 
 const db = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
 const P = "e2e-nudge-";
@@ -27,6 +28,8 @@ const back = (days, from = NOW) => new Date(from.getTime() - days * DAY);
 
 const mine = { startsWith: P };
 async function clear() {
+  await db.appSetting.deleteMany({ where: { key: { startsWith: "nudges.off." } } });
+  await db.auditLog.deleteMany({ where: { action: { startsWith: "email.turned_" } } });
   await db.feedback.deleteMany({ where: { fromBusinessId: mine } });
   await db.portfolioEntry.deleteMany({ where: { proposedById: mine } });
   await db.opportunityReply.deleteMany({ where: { businessId: mine } });
@@ -357,6 +360,51 @@ const [v1, v2, v3] = [await member("V1"), await member("V2"), await member("V3")
   const both = await Promise.all([run([twice]), run([twice])]);
   assert.equal(both.flat().length, 1, "two runs at once send it once");
   ok("not to bounced, opted-out, admin or made-up addresses, nor at weekends, nor twice");
+}
+
+// ── The admin's switches ───────────────────────────────────────────────────
+{
+  const all = await describeNudges(NOW);
+  assert.deepEqual(all.emails.map((e) => e.kind).sort(), RULES.map((r) => r.kind).sort(), "every rule has words and a preview");
+  for (const e of all.emails) for (const p of e.previews) assert.doesNotMatch(p.subject + p.html, /undefined|null|NaN|\[object/, e.kind);
+  assert.equal(all.emails.find((e) => e.kind === "documents").previews.length, 2, "both reminders");
+  ok("all 16 can be previewed");
+
+  const a = await member("Switched", { business: { logoKey: null }, account: { claimApprovedAt: back(5.1) } });
+  const boss = await member("Boss", { account: { isAdmin: true, businessId: null, claimStatus: null } });
+  const signIn = async (who) => {
+    const r = await fetch(`${API}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: who.email, password: PASSWORD }) });
+    const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    return (path, method = "GET", body = undefined) => fetch(`${API}/admin/emails${path}`, { method, headers: { cookie, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  };
+  const asMember = await signIn(a);
+  assert.equal((await asMember("")).status, 403);
+  assert.equal((await asMember("/all", "PUT", { on: false })).status, 403);
+  const admin = await signIn(boss);
+  await passMfa(db, boss.email);
+  const flip = async (kind, on) => {
+    const r = await admin(`/${kind}`, "PUT", { on });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  assert.equal((await flip("profile", false)).emails.find((e) => e.kind === "profile").on, false);
+  await flip("profile", false);
+  await none(a, NOW, "this one is off");
+  await flip("profile", true);
+  assert.equal((await flip("all", false)).on, false);
+  await none(a, NOW, "all are off");
+  await flip("all", true);
+  assert.equal((await one(a)).subject, "Nudge Switched is missing a logo");
+  assert.equal((await admin("/nope", "PUT", { on: false })).status, 404);
+  assert.equal((await admin("/profile", "PUT", {})).status, 400);
+  const log = await db.auditLog.findMany({ where: { actorId: boss.id, action: { startsWith: "email." } }, orderBy: { at: "asc" } });
+  assert.deepEqual(log.map((l) => [l.action, l.about]), [
+    ["email.turned_off", "Profile not finished"],
+    ["email.turned_on", "Profile not finished"],
+    ["email.turned_off", "All follow-up emails"],
+    ["email.turned_on", "All follow-up emails"],
+  ], "one entry per real change");
+  ok("an admin turns one or all off, it stops, and it's logged; members can't");
 }
 
 await clear();

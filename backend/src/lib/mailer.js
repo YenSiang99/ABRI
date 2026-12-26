@@ -99,11 +99,10 @@ const FOOTER_TEXT =
 // and one button, with different copy. Heading and message are plain text
 // and escaped here, because they carry names people typed.
 // `footer`: for the one email that goes to people who never used ABRI.
-function sendVerificationEmail({ to, subject, heading, message, link, buttonLabel, footer = FOOTER_TEXT, stop }) {
+function verificationEmail({ subject, heading, message, link, buttonLabel, footer = FOOTER_TEXT, stop }) {
   const label = buttonLabel ?? buttonLabelFor(link);
   const href = escapeHtml(link);
-  return sendMail({
-    to,
+  return {
     subject,
     text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${footer}\n${stop ? `${stop.label}: ${stop.link}\n` : ""}`,
     headers: stop?.headers,
@@ -118,8 +117,10 @@ function sendVerificationEmail({ to, subject, heading, message, link, buttonLabe
         <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(footer)}${stop ? ` <a href="${escapeHtml(stop.link)}" style="color: #5e5d59;">${escapeHtml(stop.label)}</a>.` : ""}</p>
       </div>
     `,
-  });
+  };
 }
+
+const sendVerificationEmail = ({ to, ...email }) => sendMail({ to, ...verificationEmail(email) });
 
 // "Did you work with them?", to someone who may never have heard of ABRI.
 // It carries the sender's business name and nothing else they typed, so it
@@ -151,4 +152,4 @@ function devOnlyToken(token) {
 // Whether this server sends email at all.
 const mailReady = () => Boolean(transport);
 
-export { mailReady, sendMail, sendVerificationEmail, sendWorkInviteEmail, devOnlyToken, recordMailEvent };
+export { mailReady, verificationEmail, sendMail, sendVerificationEmail, sendWorkInviteEmail, devOnlyToken, recordMailEvent };

@@ -16,6 +16,7 @@ import { normalizeBusinessEdit } from "../lib/contactFields.js";
 import { isPublicEmailDomain } from "../lib/domainVerification.js";
 import { uniqueBusinessId } from "../lib/slug.js";
 import { CATEGORY_SERVICES } from "../lib/categoryServices.js";
+import { describeNudges, emailTitle, setSwitch } from "../lib/nudges.js";
 import { getFoundingSettings, setFoundingSettings, parseDate } from "../lib/founding.js";
 import { serializeAccount, withoutSecrets } from "../lib/serialize.js";
 import { dropAccountImages } from "../lib/accountPhoto.js";
@@ -687,6 +688,32 @@ router.put(
       reason,
     });
     res.json(saved);
+  }),
+);
+
+// The follow-up emails (lib/nudges.js): what each looks like, and a switch to
+// stop one, or all of them ("all"), for everybody. Emails that answer
+// something a member did, such as a password reset, aren't here: turning
+// those off would lock people out.
+router.get(
+  "/emails",
+  asyncHandler(async (req, res) => {
+    res.json(await describeNudges());
+  }),
+);
+
+router.put(
+  "/emails/:kind",
+  asyncHandler(async (req, res) => {
+    const about = emailTitle(req.params.kind);
+    if (!about) return res.status(404).json({ error: "There's no such email." });
+    const { on } = req.body ?? {};
+    if (typeof on !== "boolean") return res.status(400).json({ error: "Say on or off." });
+    await prisma.$transaction(async (tx) => {
+      const changed = await setSwitch(tx, req.params.kind, on);
+      if (changed) await audit(tx, { actor: req.account, action: on ? "email.turned_on" : "email.turned_off", about });
+    });
+    res.json(await describeNudges());
   }),
 );
 

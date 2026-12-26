@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
+  Mail,
   UserCircle,
   Search,
   LogOut,
@@ -86,6 +87,8 @@ const ADMIN_ITEMS = [
   { title: "Businesses", url: "/app/admin/businesses", icon: Building2 },
   // Delete stuck or unwanted accounts so the email can sign up again.
   { title: "Users", url: "/app/admin/users", icon: UserCog },
+  // What the follow-up emails look like, and which are on.
+  { title: "Emails", url: "/app/admin/emails", icon: Mail },
   // Who changed what, and why.
   { title: "Activity", url: "/app/admin/activity", icon: History },
 ];

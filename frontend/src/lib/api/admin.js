@@ -2,6 +2,10 @@ import { apiFetch, API_URL } from "./client";
 
 // Mirrors backend/src/routes/admin.js.
 
+// The follow-up emails, with a preview of each. kind: one of them, or "all".
+const fetchAdminEmails = () => apiFetch("/admin/emails");
+const setAdminEmail = (kind, on) => apiFetch(`/admin/emails/${kind}`, { method: "PUT", body: { on } });
+
 function fetchAdminClaims() {
   return apiFetch("/admin/claims").then((data) => data.claims);
 }
@@ -198,6 +202,8 @@ function closeProblemReport(id, note) {
 }
 
 export {
+  fetchAdminEmails,
+  setAdminEmail,
   fetchUpgradeRequests,
   dismissUpgradeRequest,
   fetchAudit,

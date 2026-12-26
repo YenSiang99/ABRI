@@ -65,7 +65,7 @@ Who did what, when, and why. Admins open it at Activity, or History on one busin
 
 | Who | What is recorded | Reason needed? |
 |---|---|---|
-| Admins | Every change to a plan, claim, verification, business, account, card or feedback, and each time one reads a private problem report | Yes, except approving, publishing feedback, adding a business or reading a report |
+| Admins | Every change to a plan, claim, verification, business, account, card or feedback, and each time one reads a private problem report | Yes, except approving, publishing feedback, adding a business, reading a report or switching an email on or off |
 | Members | Claims, SSM number and documents, profile, sign-in and plan requests; opportunities, past work, connections, endorsements, feedback and reports | No |
 | Automatic | Plans starting or ending, claims approved by email | No |
 
@@ -101,4 +101,5 @@ Short emails when something is waiting for a member, or was started and left. Ea
 - **Limit:** one a day and two in 7 days per person. A new reply and being chosen don't count towards it, and being verified is never held back.
 - **Hours:** Monday to Friday, 9am to 6pm Malaysia time. Being chosen and being verified go out at any hour.
 - Members turn each of the three groups off in Settings, Emails, or from the link in the email. Emails about sign-in, claims and plans are always sent.
+- Admins see every one of these, and turn any or all of them off for everybody, at Emails in the admin menu. Each change is in the activity log.
 - Never sent to admins, or to an address that bounced or marked us as spam in the last 6 months.
