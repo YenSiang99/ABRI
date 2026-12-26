@@ -31,11 +31,12 @@ const PER_WEEK = 2;
 const FROM_HOUR = 9;
 const TO_HOUR = 18;
 
-// What the switches in Settings control: the Account column and its name.
+// What the switches in Settings control: the Account column and
+// how the foot of the email explains itself.
 const GROUPS = {
   waiting: { column: "mailWaiting", label: "when somebody is waiting for you" },
-  reminders: { column: "mailReminders", label: "reminders to finish something" },
-  news: { column: "mailNews", label: "news and summaries" },
+  reminders: { column: "mailReminders", label: "as a reminder to finish something" },
+  news: { column: "mailNews", label: "with news about your business" },
 };
 
 const ago = (now, days) => new Date(now.getTime() - days * DAY);
@@ -567,9 +568,11 @@ function compose(group, token, mail) {
     subject: mail.subject,
     heading: mail.heading,
     message: mail.message,
+    stats: mail.stats,
+    rows: mail.rows,
     link: `${site}${mail.path}`,
     buttonLabel: mail.button,
-    footer: `You get these because you have an ABRI account. This one is ${group === "waiting" ? "sent " : "one of our "}${GROUPS[group].label}.`,
+    footer: `You get these because you have an ABRI account, ${GROUPS[group].label}.`,
     stop: {
       label: "Stop these emails",
       link: `${site}/email/${token}`,

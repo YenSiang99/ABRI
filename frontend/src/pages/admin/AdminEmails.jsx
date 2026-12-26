@@ -18,8 +18,8 @@ function Preview({ subject, html }) {
       <iframe
         title={subject}
         sandbox=""
-        srcDoc={`<style>body{margin:20px}a{pointer-events:none}</style>${html}`}
-        className="block h-[380px] w-full bg-white"
+        srcDoc={html.replace("</head>", "<style>a{pointer-events:none}</style></head>")}
+        className="block h-[560px] w-full bg-white"
       />
     </div>
   );

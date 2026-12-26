@@ -195,7 +195,7 @@ console.log("nudges");
   const a = await member("Looker"); await look(a);
   const m = await one(a);
   assert.equal(m.subject, "Still thinking about Plus?");
-  assert.match(m.message, /^20 replies a month instead of 2/);
+  assert.equal(m.rows[0].note, "2 → 20");
   await none(a, back(-4), "once only");
   const founder = await member("Founder", { business: { isFoundingMember: true } }); await look(founder);
   await none(founder, NOW, "never a Founding member");

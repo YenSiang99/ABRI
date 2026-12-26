@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 
 import { prisma } from "../prisma.js";
+import { renderEmail } from "./emailTemplate.js";
 
 // Outgoing email goes through plain SMTP, so no mail company is built into
 // the code: Google Workspace, Zoho, Amazon SES or anything else that offers
@@ -78,10 +79,6 @@ async function sendMail({ to, subject, html, text, headers }) {
   }
 }
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-}
-
 // Says what the button does. A lone "Continue" is what phishing looks like,
 // to a filter and to a person.
 function buttonLabelFor(link) {
@@ -97,28 +94,11 @@ const FOOTER_TEXT =
 // Every link email in this app (sign-up, claim confirmations, approvals,
 // rejections, password reset) shares this shape: a heading, a short message
 // and one button, with different copy. Heading and message are plain text
-// and escaped here, because they carry names people typed.
+// and escaped in emailTemplate.js, because they carry names people typed.
 // `footer`: for the one email that goes to people who never used ABRI.
-function verificationEmail({ subject, heading, message, link, buttonLabel, footer = FOOTER_TEXT, stop }) {
-  const label = buttonLabel ?? buttonLabelFor(link);
-  const href = escapeHtml(link);
-  return {
-    subject,
-    text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${footer}\n${stop ? `${stop.label}: ${stop.link}\n` : ""}`,
-    headers: stop?.headers,
-    html: `
-      <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #141413;">
-        <p style="font-size: 18px; font-weight: bold; margin: 0 0 24px;">ABRI</p>
-        <h2 style="font-size: 20px; margin: 0 0 12px;">${escapeHtml(heading)}</h2>
-        <p style="font-size: 15px; line-height: 1.5;">${escapeHtml(message)}</p>
-        <p style="margin: 24px 0;"><a href="${href}" style="display: inline-block; padding: 12px 22px; background: #141413; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">${escapeHtml(label)}</a></p>
-        <p style="color: #5e5d59; font-size: 13px; line-height: 1.5;">If the button doesn't work, copy this link into your browser:<br><a href="${href}" style="color: #5e5d59; word-break: break-all;">${href}</a></p>
-        <hr style="border: none; border-top: 1px solid #e5e3dc; margin: 28px 0 16px;">
-        <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(footer)}${stop ? ` <a href="${escapeHtml(stop.link)}" style="color: #5e5d59;">${escapeHtml(stop.label)}</a>.` : ""}</p>
-      </div>
-    `,
-  };
-}
+// `stats` and `rows` are the numbers or the short list some emails carry.
+const verificationEmail = ({ buttonLabel, footer = FOOTER_TEXT, ...email }) =>
+  renderEmail({ ...email, footer, label: buttonLabel ?? buttonLabelFor(email.link) });
 
 const sendVerificationEmail = ({ to, ...email }) => sendMail({ to, ...verificationEmail(email) });
 
