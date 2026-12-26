@@ -107,8 +107,8 @@ const answer = (await reply(pro, first)).data.opportunity.myReply;
 assert.equal((await free(`/opportunities/${first}/pick`, "POST", { replyId: answer.id })).status, 200);
 assert.equal((await post(free, "Second")).status, 201, "choosing a business frees it up");
 assert.equal((await free(`/opportunities/${first}/complete`, "POST")).status, 200);
-assert.equal((await free(`/opportunities/${first}/review`, "POST", { rating: 5, comment: "Quick, clear and on time with everything." })).status < 300, true);
-ok("Free keeps one post open; choosing, completing and reviewing are never blocked");
+assert.equal((await free(`/opportunities/${first}/feedback`, "POST", { tags: ["on_time", "responsive"], comment: "Quick, clear and on time with everything." })).status < 300, true);
+ok("Free keeps one post open; choosing, completing and leaving feedback are never blocked");
 
 console.log("\n3. Connection requests");
 for (let i = 0; i < 6; i++) await db.business.create({ data: { id: `${P}c${i}`, name: `E2E Limit c${i}`, category: "Law", location: "Petaling Jaya", verificationLevel: "L1" } });

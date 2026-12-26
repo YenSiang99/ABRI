@@ -175,22 +175,33 @@ function dismissUpgradeRequest(id) {
   return apiFetch(`/admin/upgrade-requests/${id}/dismiss`, { method: "POST" });
 }
 
-// Held and reported reviews (backend/src/routes/admin.js).
-function fetchAdminReviews() {
-  return apiFetch("/admin/reviews").then((d) => d.reviews);
+// Held and disputed feedback, and problem reports (backend/src/routes/admin.js).
+function fetchAdminFeedback() {
+  return apiFetch("/admin/feedback").then((d) => d.feedback);
 }
 
 // decision: "publish" | "remove"
-function decideAdminReview(id, decision) {
-  return apiFetch(`/admin/reviews/${id}/decide`, { method: "POST", body: { decision } });
+function decideAdminFeedback(id, decision) {
+  return apiFetch(`/admin/feedback/${id}/decide`, { method: "POST", body: { decision } });
+}
+
+// status: "open" | "closed"
+function fetchProblemReports(status = "open") {
+  return apiFetch(`/admin/problem-reports?status=${status}`).then((d) => d.reports);
+}
+
+function closeProblemReport(id, note) {
+  return apiFetch(`/admin/problem-reports/${id}/close`, { method: "POST", body: { note } });
 }
 
 export {
   fetchUpgradeRequests,
   dismissUpgradeRequest,
   fetchAudit,
-  fetchAdminReviews,
-  decideAdminReview,
+  fetchAdminFeedback,
+  decideAdminFeedback,
+  fetchProblemReports,
+  closeProblemReport,
   fetchAdminBusinessCard,
   fetchAdminAccounts,
   updateAdminAccount,

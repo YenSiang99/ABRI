@@ -1,10 +1,10 @@
 # Who can do what on ABRI
 
-The quick reference. Checked against the code on 25 Dec 2026. The server enforces these; the numbers live in `backend/src/lib/limits.js`, `endorsementCap.js`, `entitlements.js` and `verificationGate.js`. Change them there, then here and in `frontend/src/lib/membershipTiers.js`.
+The quick reference. Checked against the code on 26 Dec 2026. The server enforces these; the numbers live in `backend/src/lib/limits.js`, `endorsementCap.js`, `entitlements.js` and `verificationGate.js`. Change them there, then here and in `frontend/src/lib/membershipTiers.js`.
 
 **The rule:** everyone sees the real screens and can fill in the forms. The message about verification or plan appears when they press the final button.
 
-"Not verified" is a claimed business that isn't ABRI Verified yet, on any plan. The other columns are for verified businesses.
+"Not verified" is a claimed business that isn't ABRI Verified yet. The other columns are for verified businesses.
 
 | | Not verified | Free | Plus | Pro |
 |---|---|---|---|---|
@@ -12,7 +12,12 @@ The quick reference. Checked against the code on 25 Dec 2026. The server enforce
 | Read them | Yes | Yes | Yes | Yes |
 | Reply | Write it, can't send | 2 a month | 20 a month | Unlimited |
 | Post | Write it, can't post | 1 open at a time | Unlimited | Unlimited |
-| Choose, complete, review, close | Yes | Yes | Yes | Yes |
+| Choose, complete, close | Yes | Yes | Yes | Yes |
+| **Feedback on a completed job** | | | | |
+| Give (once per job, each side) | Yes | Yes | Yes | Yes |
+| Receive; visitors can read it | Yes | Yes | Yes | Yes |
+| Hide or dispute | Yes | Yes | Yes | Yes |
+| Report a problem to ABRI, privately | Yes | Yes | Yes | Yes |
 | **Connections** | | | | |
 | Send a request | No | 5 a month | Unlimited | Unlimited |
 | Accept a request | Yes | Yes | Yes | Yes |
@@ -28,17 +33,19 @@ The quick reference. Checked against the code on 25 Dec 2026. The server enforce
 | Card link | No | No | Yes | Yes |
 | **Insight** | | | | |
 | How many viewed them | Yes | Yes | Yes | Yes |
-| Who viewed them | No, plans start once verified | No | No | Yes |
-| Record of who they checked | No, plans start once verified | No | No | Yes |
-| Alerts on a business (the bell) | No, plans start once verified | No | No | Yes |
-| See endorsers they already know | No, plans start once verified | No | Yes | Yes |
+| Who viewed them | Only if on Founding Pro | No | No | Yes |
+| Record of who they checked | Only if on Founding Pro | No | No | Yes |
+| Alerts on a business (the bell) | Only if on Founding Pro | No | No | Yes |
+| See endorsers they already know | Only if on Founding Pro | No | Yes | Yes |
 | **Always open** | | | | |
 | Directory, profiles, contact details | Yes | Yes | Yes | Yes |
 | Edit their own profile | Yes | Yes | Yes | Yes |
 
-- **Founding members** are on Pro.
+- **Founding members** are on Pro from the day their claim is approved, before they are verified. Paid plans start once verified. Replying, posting, requests, endorsing and the card still wait for ABRI Verified either way.
 - **No approved business yet:** the claim page, the directory and profiles only.
 - **Enterprise:** as Pro, with 100 endorsements per 30 days.
+- **Feedback isn't an endorsement.** Feedback is per completed job, shows straight away and doesn't count towards the endorsement total. An endorsement is once per business and is accepted first.
+- Feedback that reads as a complaint, or that the automatic check couldn't read, waits for an admin before it shows. Disputed feedback is off the profile until an admin decides.
 - Monthly limits restart on the 1st, Malaysia time. A withdrawn reply still counts.
 - An endorsement nobody answers closes after 14 days, including a Free member's 3rd.
 - Dropping to Free keeps existing connections, posts and accepted endorsements.

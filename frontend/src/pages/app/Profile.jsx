@@ -35,7 +35,7 @@ import { ImagePositioner } from "@/components/app/ImagePositioner";
 import { API_URL } from "@/lib/api/client";
 import { PersonPhoto } from "@/components/app/PersonPhoto";
 import { proposePortfolioEntry } from "@/lib/api/portfolio";
-import { ReviewsSection } from "@/components/business/ReviewsSection";
+import { FeedbackSection } from "@/components/business/FeedbackSection";
 import { linkClass } from "@/lib/contactDisplay";
 import { membershipTierAllows } from "@/lib/membershipTiers";
 import { toast } from "@/lib/toast";
@@ -1426,9 +1426,9 @@ function ProfilePastWork() {
   return (
     <PageFrame
       title="Past work"
-      description="Jobs you did with other businesses, and what clients said about them. Both show on your profile."
+      description="Jobs you did with other businesses, and what they said about them. Both show on your profile."
     >
-      <ReviewsSection business={business} first />
+      <FeedbackSection business={business} first />
       <OwnPortfolio business={business} onChanged={refreshAccount} />
     </PageFrame>
   );

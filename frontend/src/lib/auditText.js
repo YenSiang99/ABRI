@@ -27,6 +27,9 @@ const ACTION_TEXT = {
   "card.reissued": "Reissued the card",
   "endorsement.decided": "Decided a flagged endorsement",
   "endorsement.report_resolved": "Resolved an endorsement report",
+  "feedback.published": "Published feedback",
+  "feedback.removed": "Removed feedback",
+  "problem.closed": "Closed a problem report",
   "review.published": "Published a client review",
   "review.removed": "Removed a client review",
   "admin.granted": "Made an admin",
@@ -56,7 +59,7 @@ const AUDIT_AREAS = [
   { value: "claim,verification", label: "Claims and verification" },
   { value: "business,card", label: "Businesses" },
   { value: "account,admin", label: "Accounts and admins" },
-  { value: "endorsement,review", label: "Endorsements and reviews" },
+  { value: "endorsement,feedback,problem,review", label: "Endorsements and feedback" },
 ];
 
 // Fields that are a fact about the change, not something that went from one

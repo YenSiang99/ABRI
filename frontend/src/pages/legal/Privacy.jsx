@@ -87,11 +87,15 @@ function Privacy() {
       <h2>4. What you do on ABRI</h2>
       <p>
         We record activity that the product is built on: endorsements you give and receive and their
-        testimonials, connections and follows, businesses you check or watch, and which
+        testimonials, feedback on jobs completed through ABRI, connections and follows, businesses you check or watch, and which
         businesses open your profile. Some of this is visible to others by design:
       </p>
       <ul>
         <li>published endorsements and testimonials appear on both businesses&rsquo; profiles;</li>
+        <li>
+          feedback on a completed job appears on the other business&rsquo;s profile, unless they hide
+          or dispute it. A problem you report to us about a job is seen only by our team;
+        </li>
         <li>
           when you open a business&rsquo;s profile, that business can see that it was viewed.
           Members on plans that include it can see which business viewed them, unless the

@@ -295,6 +295,11 @@ model Business {
   reviewsGiven    Review[] @relation("ReviewFrom")
   reviewsReceived Review[] @relation("ReviewTo")
 
+  feedbackGiven          Feedback[]      @relation("FeedbackFrom")
+  feedbackReceived       Feedback[]      @relation("FeedbackTo")
+  problemReportsFiled    ProblemReport[] @relation("ProblemReportFrom")
+  problemReportsReceived ProblemReport[] @relation("ProblemReportAgainst")
+
   usageEvents       UsageEvent[]
   upgradeRequests   UpgradeRequest[]
   membershipNotices MembershipNotice[]
@@ -1464,6 +1469,8 @@ model Opportunity {
 
   replies        OpportunityReply[]
   review         Review?
+  feedback       Feedback[]
+  problemReports ProblemReport[]
   project        Project?
   activityEvents ActivityEvent[]
 
@@ -1582,6 +1589,9 @@ model ProjectUpdate {
   @@index([projectId, createdAt])
 }
 
+// RETIRED Dec 2026: replaced by Feedback below. Nothing reads or writes it;
+// the rows are kept.
+//
 // A client's review of one finished job (Dec 2026): stars and a comment, left
 // by the business that posted an opportunity about the business it chose,
 // once the poster marked it completed. One per opportunity, so the same client
@@ -1625,6 +1635,79 @@ model Review {
 
   @@index([toBusinessId, status])
   @@index([status])
+}
+
+// How one completed opportunity went, from each side of it: two or three
+// positive tags and a short comment. One per side per job, frozen once
+// written. See lib/feedback.js for how it differs from an Endorsement.
+//
+// status: "published"
+//         "held"      the tone check flagged it and they sent it anyway, or
+//                     couldn't read it; an admin publishes or removes it
+//         "disputed"  the business it's about says it isn't right; off the
+//                     profile until an admin decides
+//         "removed"   an admin took it down; the row stays
+// hiddenAt is separate: the business's own choice, and reversible.
+model Feedback {
+  id String @id @default(cuid())
+
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  fromBusinessId String
+  fromBusiness   Business @relation("FeedbackFrom", fields: [fromBusinessId], references: [id])
+  toBusinessId   String
+  toBusiness     Business @relation("FeedbackTo", fields: [toBusinessId], references: [id])
+
+  fromRole  String // "customer" (posted the job) | "vendor" (was chosen)
+  jobNumber Int    @default(1) // 2 = the second job they completed together
+  tags      String[]
+  comment   String
+
+  status   String    @default("published")
+  toneNote String?
+  hiddenAt DateTime?
+
+  disputedAt    DateTime?
+  disputeReason String?
+  disputeNote   String?
+  // An Account id, as on EndorsementAction.adminAccountId.
+  decidedAt     DateTime?
+  decidedById   String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([opportunityId, fromBusinessId])
+  @@index([toBusinessId, status])
+  @@index([status])
+}
+
+// A job that went wrong, told to ABRI only. Never public, never shown or
+// mentioned to the other business. One per side per job.
+model ProblemReport {
+  id String @id @default(cuid())
+
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  fromBusinessId    String
+  fromBusiness      Business @relation("ProblemReportFrom", fields: [fromBusinessId], references: [id])
+  againstBusinessId String
+  againstBusiness   Business @relation("ProblemReportAgainst", fields: [againstBusinessId], references: [id])
+
+  reason String
+  note   String
+
+  status     String    @default("open") // "open" | "closed"
+  adminNote  String?
+  closedAt   DateTime?
+  closedById String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([opportunityId, fromBusinessId])
+  @@index([status, createdAt])
+  @@index([againstBusinessId])
 }
 
 // One signed-in browser (Dec 2026; sessions used to be a 7-day JWT nobody

@@ -18,8 +18,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
-import { Stars } from "@/components/app/Stars";
-import { ReviewDialog } from "./ReviewDialog";
+import { FeedbackTags } from "@/components/app/FeedbackTags";
+import { relationshipLine } from "@/lib/feedback";
+import { FeedbackDialog } from "./FeedbackDialog";
+import { ProblemDialog } from "./ProblemDialog";
 import {
   chooseReply,
   closeOpportunity,
@@ -385,8 +387,7 @@ function ReplyBox({ opportunity, busy, run }) {
             {opportunity.status === "completed" ? "Completed" : "Chosen"}
           </div>
         )}
-        {opportunity.review && <ReviewShown review={opportunity.review} by="Their review" />}
-        <div className={cn("space-y-4", opportunity.review && "mt-4")}>
+        <div className="space-y-4">
           <PitchFacts reply={mine} />
           <p className="whitespace-pre-line rounded-xl bg-secondary px-4 py-3 text-sm text-foreground">{mine.message}</p>
           <PitchProof
@@ -719,13 +720,11 @@ function RepliesForPoster({ opportunity, busy, run }) {
 }
 
 // The poster's side once they've chosen: the business, a way to reach them,
-// "Mark as completed", and then the ask to endorse them.
-function ChosenForPoster({ opportunity: o, busy, run, onReview, onEndorse }) {
+// "Mark as completed". What follows is JobFeedback, for both sides.
+function ChosenForPoster({ opportunity: o, busy, run, onCompleted }) {
   const chosen = o.chosen;
   const reply = o.replies?.find((r) => r.status === "picked");
   if (!chosen || !["in_progress", "completed"].includes(o.status)) return null;
-  const name = chosen.business.name;
-
   return (
     <Section
       id="chosen"
@@ -744,87 +743,88 @@ function ChosenForPoster({ opportunity: o, busy, run, onReview, onEndorse }) {
             className="sm:ml-auto"
             disabled={busy === "complete"}
             onClick={async () => {
-              // Then straight to the review of this job.
-              if (await run("complete", () => completeOpportunity(o.id), "Marked as completed")) onReview();
+              // Then straight to feedback on this job.
+              if (await run("complete", () => completeOpportunity(o.id), "Marked as completed")) onCompleted();
             }}
           >
             <Check className="h-4 w-4" /> {busy === "complete" ? "Saving…" : "Mark as completed"}
           </Button>
         </div>
       )}
-      {o.status === "completed" &&
-        (o.review ? (
-          <>
-            <ReviewShown review={o.review} by="Your review" />
-            <EndorsePrompt opportunity={o} onEndorse={onEndorse} name={name} />
-          </>
-        ) : (
-          <div className="mt-4 rounded-xl border border-border bg-secondary px-4 py-4">
-            <div className="text-sm font-medium text-foreground">How did {name} do on this job?</div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Rate the work and say how it went. It goes on their profile with this job.
-            </p>
-            <Button className="mt-3" onClick={onReview}>
-              Write a review
-            </Button>
-          </div>
-        ))}
     </Section>
   );
 }
 
-// A review as the post shows it, to the poster and (once it's up) the chosen
-// business.
-function ReviewShown({ review, by }) {
+const FEEDBACK_NOTE = {
+  held: "ABRI is checking it before it shows",
+  disputed: "ABRI is checking it",
+  removed: "Taken down by ABRI",
+};
+
+function FeedbackShown({ feedback: f, by }) {
+  const note = FEEDBACK_NOTE[f.status] ?? (f.hidden ? "Hidden from the profile" : null);
   return (
-    <div className="mt-4 rounded-xl border border-border px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{by}</span>
-        <Stars value={review.rating} />
-        {review.status === "held" && (
-          <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-foreground">
-            ABRI is checking it before it shows
-          </span>
-        )}
-        {review.status === "removed" && (
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-            Removed by ABRI
-          </span>
+    <div className="rounded-xl border border-border px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-sm font-medium text-foreground">{by}</span>
+        <span className="text-xs text-muted-foreground">{relationshipLine(f)}</span>
+        {note && (
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">{note}</span>
         )}
       </div>
-      <p className="mt-2 whitespace-pre-line text-sm text-foreground">{review.comment}</p>
+      <p className="mt-2 text-sm text-foreground">{f.comment}</p>
+      <FeedbackTags tags={f.tags} className="mt-2" />
     </div>
   );
 }
 
-// After the work: endorse the business you chose, or where that endorsement is.
-function EndorsePrompt({ opportunity: o, onEndorse, name }) {
-  const e = o.endorsement;
-  if (e && e.status !== "cancelled") {
-    const line =
-      e.status === "published"
-        ? `You endorsed ${name}. It's on their profile.`
-        : `Endorsement sent. ${name} reviews it before it shows on their profile.`;
-    return (
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3">
-        <span className="text-sm text-foreground">{line}</span>
-        <Link to="/app/network/endorsements" className="text-sm text-muted-foreground underline">
-          See endorsements
-        </Link>
-      </div>
-    );
-  }
+// Both sides of a job, once a business is chosen: feedback when it's
+// completed, a quiet way to tell ABRI if it went wrong, and then, as a
+// separate thing, endorsing the other business if they haven't.
+function JobFeedback({ opportunity: o, onFeedback, onProblem, onEndorse }) {
+  if (!o.partner) return null;
+  const name = o.partner.business.name;
+  const problem = o.problemReported ? (
+    <p className="text-sm text-muted-foreground">You told ABRI about a problem with this job. Only our team can see it.</p>
+  ) : (
+    <button
+      type="button"
+      onClick={onProblem}
+      className="text-left text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+    >
+      Something went wrong? Tell ABRI privately
+    </button>
+  );
+  if (o.status !== "completed") return problem;
+
   return (
-    <div className="mt-4 rounded-xl border border-border bg-secondary px-4 py-4">
-      <div className="text-sm font-medium text-foreground">Would you vouch for {name}?</div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        An endorsement says you trust the business, beyond this one job. It's one per business, so you'll only be
-        asked once.
-      </p>
-      <Button className="mt-3" onClick={onEndorse}>
-        Endorse {name.length > 28 ? "them" : name}
-      </Button>
-    </div>
+    <Section id="feedback" title="Feedback">
+      <div className="space-y-4">
+        {o.myFeedback ? (
+          <FeedbackShown feedback={o.myFeedback} by="From you" />
+        ) : (
+          <div className="rounded-xl border border-border bg-secondary px-4 py-4">
+            <div className="text-sm font-medium text-foreground">How was it working with {name}?</div>
+            <Button className="mt-3" onClick={onFeedback}>
+              Leave feedback
+            </Button>
+          </div>
+        )}
+        {o.theirFeedback && <FeedbackShown feedback={o.theirFeedback} by={`From ${name}`} />}
+        {o.myFeedback && !o.problemReported && (!o.endorsement || o.endorsement.status === "cancelled") && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
+            <div className="min-w-0 text-sm text-foreground">
+              Would you recommend {name} to others?
+              <div className="text-xs text-muted-foreground">An endorsement is once per business, not per job.</div>
+            </div>
+            <Button variant="outline" size="sm" onClick={onEndorse}>
+              Endorse them
+            </Button>
+          </div>
+        )}
+        {problem}
+      </div>
+    </Section>
   );
 }
 
@@ -855,16 +855,15 @@ function PhoneTopBar({ backTo, title }) {
 // "Apply". Tapping it scrolls to the section; it hides while that section is
 // on screen, so it never sits on top of the form it points to.
 function PhoneActionBar({ opportunity: o }) {
-  const action = o.isPoster
+  const action =
+    o.partner && o.status === "completed" && !o.myFeedback && !o.problemReported
+    ? { target: "feedback", label: "Leave feedback" }
+    : o.isPoster
     ? o.status === "open"
       ? { target: "replies", label: `Replies (${o.replyCount ?? o.replies?.length ?? 0})` }
       : o.status === "in_progress"
         ? { target: "chosen", label: "Mark as completed" }
-        : o.status === "completed" && !o.review
-          ? { target: "chosen", label: "Review them" }
-          : o.status === "completed" && (!o.endorsement || o.endorsement.status === "cancelled")
-            ? { target: "chosen", label: "Endorse them" }
-            : null
+        : null
     : o.myReply
       ? {
           target: "reply",
@@ -926,7 +925,8 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
   const [busy, run] = useAction(setOpportunity);
   const [confirmClose, setConfirmClose] = useState(false);
   const [endorsing, setEndorsing] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
+  const [leavingFeedback, setLeavingFeedback] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -1009,10 +1009,15 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
             opportunity={o}
             busy={busy}
             run={run}
-            onReview={() => setReviewing(true)}
-            onEndorse={() => setEndorsing(true)}
+            onCompleted={() => setLeavingFeedback(true)}
           />
         )}
+        <JobFeedback
+          opportunity={o}
+          onFeedback={() => setLeavingFeedback(true)}
+          onProblem={() => setReporting(true)}
+          onEndorse={() => setEndorsing(true)}
+        />
         {o.isPoster ? (
           <RepliesForPoster opportunity={o} busy={busy} run={run} />
         ) : (
@@ -1020,28 +1025,34 @@ function OpportunityPane({ id, onChanged, backTo = "/app/opportunities" }) {
         )}
       </div>
 
-      {o.isPoster && o.chosen && o.status === "completed" && !o.review && (
-        <ReviewDialog
-          open={reviewing}
-          onOpenChange={setReviewing}
-          opportunity={o}
-          onSaved={(next) => {
-            setOpportunity(next);
-            // Then the endorsement, only if they haven't given this business
-            // one before: it's one per pair, and an earlier one still stands.
-            if (!next.endorsement || next.endorsement.status === "cancelled") setEndorsing(true);
-          }}
-        />
-      )}
-      {o.isPoster && o.chosen && (
-        <EndorseDialog
-          open={endorsing}
-          onOpenChange={setEndorsing}
-          targetBusiness={o.chosen.business}
-          title={`Endorse ${o.chosen.business.name}`}
-          description="An endorsement vouches for the business as a whole, beyond this job. They accept it before it shows on their profile."
-          onSuccess={() => run("refresh", () => fetchOpportunity(o.id))}
-        />
+      {o.partner && (
+        <>
+          <FeedbackDialog
+            key={`feedback-${o.id}`}
+            open={leavingFeedback}
+            onOpenChange={setLeavingFeedback}
+            opportunityId={o.id}
+            role={o.partner.role}
+            partner={o.partner.business}
+            onSaved={setOpportunity}
+          />
+          <ProblemDialog
+            key={`problem-${o.id}`}
+            open={reporting}
+            onOpenChange={setReporting}
+            opportunityId={o.id}
+            partner={o.partner.business}
+            onSaved={setOpportunity}
+          />
+          <EndorseDialog
+            open={endorsing}
+            onOpenChange={setEndorsing}
+            targetBusiness={o.partner.business}
+            title={`Endorse ${o.partner.business.name}`}
+            description="An endorsement vouches for the business as a whole, beyond this job. They accept it before it shows on their profile."
+            onSuccess={() => run("refresh", () => fetchOpportunity(o.id))}
+          />
+        </>
       )}
 
       <PhoneActionBar opportunity={o} />

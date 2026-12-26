@@ -7,7 +7,7 @@ import { ENDORSABLE_VERIFICATION_LEVELS } from "./verificationLevels.js";
 //
 // Never gated, because they answer or finish something somebody else is
 // waiting on: accepting a request, a card tap, choosing a business,
-// completing, reviewing, withdrawing and closing.
+// completing, leaving feedback, withdrawing and closing.
 //
 // Call it before any plan check: being verified is free and comes first.
 //   action: finishes "You can … once", e.g. "send this reply".

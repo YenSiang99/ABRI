@@ -15,7 +15,7 @@ import { feedRouter } from "./routes/feed.js";
 import { watchRouter } from "./routes/watches.js";
 import { portfolioRouter } from "./routes/portfolio.js";
 import { askRouter } from "./routes/ask.js";
-import { reviewRouter } from "./routes/reviews.js";
+import { feedbackRouter } from "./routes/feedback.js";
 import { webhookRouter } from "./routes/webhooks.js";
 import { cardRouter } from "./routes/cards.js";
 import { seoRouter } from "./routes/seo.js";
@@ -49,7 +49,7 @@ app.use("/feed", feedRouter);
 app.use("/watches", watchRouter);
 app.use("/portfolio", portfolioRouter);
 app.use("/ask", askRouter);
-app.use("/reviews", reviewRouter);
+app.use("/feedback", feedbackRouter);
 app.use("/seo", seoRouter);
 
 app.get("/health", (req, res) => {

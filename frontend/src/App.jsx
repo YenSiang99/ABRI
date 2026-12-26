@@ -29,7 +29,8 @@ import { Verify } from "@/pages/app/Verify";
 import { Plan } from "@/pages/app/Plan";
 import { AdminReview } from "@/pages/admin/AdminReview";
 import { AdminEndorsementReviews } from "@/pages/admin/AdminEndorsementReviews";
-import { AdminReviews } from "@/pages/admin/AdminReviews";
+import { AdminFeedback } from "@/pages/admin/AdminFeedback";
+import { AdminProblemReports } from "@/pages/admin/AdminProblemReports";
 import { AdminSsmReviews } from "@/pages/admin/AdminSsmReviews";
 import { AdminBusinesses } from "@/pages/admin/AdminBusinesses";
 import { AdminUsers } from "@/pages/admin/AdminUsers";
@@ -163,7 +164,8 @@ function App() {
             <Route path="card" element={<Redirect to="/app/profile/you" />} />
             <Route path="admin" element={<AdminReview />} />
             <Route path="admin/endorsement-reviews" element={<AdminEndorsementReviews />} />
-            <Route path="admin/reviews" element={<AdminReviews />} />
+            <Route path="admin/feedback" element={<AdminFeedback />} />
+            <Route path="admin/problem-reports" element={<AdminProblemReports />} />
             <Route path="admin/vouch-reviews" element={<Navigate to="/app/admin/endorsement-reviews" replace />} />
             <Route path="admin/ssm-reviews" element={<AdminSsmReviews />} />
             <Route path="admin/businesses" element={<AdminBusinesses />} />

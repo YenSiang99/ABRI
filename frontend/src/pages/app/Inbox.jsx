@@ -16,7 +16,9 @@ import {
   declinePortfolioEntry,
   withdrawPortfolioEntry,
 } from "@/lib/api/portfolio";
+import { fetchFeedbackWaiting } from "@/lib/api/feedback";
 import { fetchOpportunities } from "@/lib/api/opportunities";
+import { FeedbackDialog } from "@/pages/app/opportunities/FeedbackDialog";
 import { canAccept, isUnderReview } from "@/lib/endorsementRules";
 import { toast } from "@/lib/toast";
 import { timeAgo } from "@/pages/app/opportunities/format";
@@ -248,6 +250,39 @@ function RepliesRow({ opportunity, me }) {
   );
 }
 
+// A job both sides finished, that this member hasn't said anything about yet.
+function FeedbackRow({ job, onChanged }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ActionRow
+        business={job.business}
+        title={<>How was it working with <BusinessName business={job.business} />?</>}
+        detail={job.title}
+        meta={`Completed ${timeAgo(job.closedAt)}`}
+        actions={
+          <>
+            <Button size="sm" onClick={() => setOpen(true)}>
+              Leave feedback
+            </Button>
+            <Button size="sm" variant="ghost" render={<Link to={`/app/opportunities/${job.id}`} />} nativeButton={false}>
+              See the job
+            </Button>
+          </>
+        }
+      />
+      <FeedbackDialog
+        open={open}
+        onOpenChange={setOpen}
+        opportunityId={job.id}
+        role={job.role}
+        partner={job.business}
+        onSaved={onChanged}
+      />
+    </>
+  );
+}
+
 function SkeletonList() {
   return (
     <ActionList className="mt-6">
@@ -276,12 +311,13 @@ function Inbox() {
   const [open, setOpen] = useState(null);
 
   const load = useCallback(async () => {
-    const [endorsements, entries, mine] = await Promise.all([
+    const [endorsements, entries, mine, jobs] = await Promise.all([
       fetchEndorsementRequests().catch(() => []),
       fetchPortfolio("pending").catch(() => []),
       fetchOpportunities({ view: "mine" }).catch(() => []),
+      fetchFeedbackWaiting().catch(() => []),
     ]);
-    setData({ endorsements, entries, mine });
+    setData({ endorsements, entries, mine, jobs });
     refreshEndorsementActions?.();
   }, [refreshEndorsementActions]);
 
@@ -291,8 +327,9 @@ function Inbox() {
       fetchEndorsementRequests().catch(() => []),
       fetchPortfolio("pending").catch(() => []),
       fetchOpportunities({ view: "mine" }).catch(() => []),
-    ]).then(([endorsements, entries, mine]) => {
-      if (live) setData({ endorsements, entries, mine });
+      fetchFeedbackWaiting().catch(() => []),
+    ]).then(([endorsements, entries, mine, jobs]) => {
+      if (live) setData({ endorsements, entries, mine, jobs });
     });
     return () => {
       live = false;
@@ -327,6 +364,9 @@ function Inbox() {
       const row = { key: `p${p.id}`, at: p.createdAt, node: <PastWorkRow key={`p${p.id}`} entry={p} onChanged={load} /> };
       (p.proposedByYou ? waiting : you).push(row);
     }
+
+    for (const j of data.jobs)
+      you.push({ key: `f${j.id}`, at: j.closedAt, node: <FeedbackRow key={`f${j.id}`} job={j} onChanged={load} /> });
 
     for (const o of data.mine) {
       if (o.status !== "open" || o.replyCount === 0) continue;

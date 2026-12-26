@@ -78,16 +78,6 @@ function chooseReply(id, replyId) {
   return post(`/opportunities/${id}/pick`, { replyId });
 }
 
-// The poster's review of the business they chose. Resolves to
-// { opportunity } once saved, or { toneIssue } when the tone check wants it
-// reworded (send postAnyway: true to save it for ABRI to check instead).
-function reviewOpportunity(id, { rating, comment, postAnyway = false }) {
-  return apiFetch(`/opportunities/${id}/review`, {
-    method: "POST",
-    body: { rating, comment, postAnyway },
-  });
-}
-
 // The poster marks the work done.
 function completeOpportunity(id) {
   return post(`/opportunities/${id}/complete`);
@@ -110,6 +100,5 @@ export {
   withdrawReply,
   chooseReply,
   completeOpportunity,
-  reviewOpportunity,
   closeOpportunity,
 };

@@ -11,7 +11,17 @@ import { isValidCategory, isValidLocation } from "../lib/businessVocab.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { deleteObject, documentStoreReady, getObjectStream, putObject } from "../lib/documentStore.js";
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
-import { checkReviewTone } from "../lib/reviewTone.js";
+import { checkFeedbackTone } from "../lib/feedbackTone.js";
+import {
+  COMMENT_MAX,
+  PROBLEM_REASONS,
+  TAGS,
+  TAGS_MAX,
+  TAGS_MIN,
+  jobNumberFor,
+  serializeMine,
+  sidesOf,
+} from "../lib/feedback.js";
 import { alreadySpent, spend } from "../lib/limits.js";
 import { requireVerified } from "../lib/verificationGate.js";
 
@@ -44,8 +54,7 @@ const TITLE_MAX = 120;
 const DETAIL_MAX = 2000;
 const MESSAGE_MAX = 1000;
 const CONTACT_METHODS = new Set(["whatsapp", "phone", "email"]);
-const REVIEW_MIN = 10;
-const REVIEW_MAX = 500;
+const REPORT_NOTE_MAX = 1000;
 const FACT_MAX = 60;
 // A reply's proof of work: up to three of the replier's confirmed portfolio
 // entries and up to three files.
@@ -132,7 +141,8 @@ function cleanText(value, label, max, { required = true } = {}) {
 
 const DETAIL_INCLUDE = {
   postedBy: { select: BUSINESS_SELECT },
-  review: true,
+  feedback: true,
+  problemReports: { select: { fromBusinessId: true, createdAt: true } },
   replies: {
     include: { business: { select: BUSINESS_SELECT }, attachments: { orderBy: { createdAt: "asc" } } },
     orderBy: { createdAt: "asc" },
@@ -191,12 +201,13 @@ function serializeReply(r) {
 }
 
 // Everything the detail page needs, cut to what this viewer may see.
-// `endorsement` is the poster's endorsement of the business they chose, if
-// they've started one: a finished post asks them to until they have.
+// `endorsement` is the viewer's own endorsement of the other business on a
+// completed job, if they've started one; until then the page may suggest it.
 function serializeDetail(o, viewerBusinessId, endorsement = null) {
   const isPoster = viewerBusinessId === o.postedById;
   const mine = o.replies.find((r) => r.businessId === viewerBusinessId) ?? null;
   const chosen = o.replies.find((r) => r.status === "picked") ?? null;
+  const sides = sidesOf(o, viewerBusinessId);
   const seesChosen = isPoster || (chosen && chosen.businessId === viewerBusinessId);
 
   return {
@@ -216,24 +227,30 @@ function serializeDetail(o, viewerBusinessId, endorsement = null) {
     replies: isPoster ? o.replies.map(serializeReply) : null,
     canReply: !!viewerBusinessId && !isPoster && !mine && o.status === "open",
     chosen: seesChosen && chosen ? { business: withLogoUrl(chosen.business), pickedAt: chosen.pickedAt } : null,
-    // The poster's review of the business they chose: the poster sees it in
-    // any state; the chosen business once it's published.
-    review:
-      o.review && (isPoster || (seesChosen && o.review.status === "published"))
-        ? { rating: o.review.rating, comment: o.review.comment, status: o.review.status, createdAt: o.review.createdAt }
-        : null,
-    endorsement: isPoster && endorsement ? { id: endorsement.id, status: endorsement.status } : null,
+    // For the two businesses on the job only: who the other is, what each
+    // said, and whether this one has told ABRI about a problem. Feedback that
+    // is held or was removed is known only to its writer. That a report
+    // exists is never revealed to the business it's about.
+    partner: sides ? { role: sides.role, business: withLogoUrl(sides.other) } : null,
+    myFeedback: sides ? serializeMine(o.feedback.find((f) => f.fromBusinessId === viewerBusinessId)) : null,
+    theirFeedback: sides
+      ? serializeMine(
+          o.feedback.find((f) => f.toBusinessId === viewerBusinessId && ["published", "disputed"].includes(f.status)),
+        )
+      : null,
+    problemReported: Boolean(sides && o.problemReports.some((r) => r.fromBusinessId === viewerBusinessId)),
+    endorsement: sides && endorsement ? { id: endorsement.id, status: endorsement.status } : null,
   };
 }
 
-// The detail for this viewer, with the poster's endorsement of the business
-// they chose looked up once the work is completed.
+// The detail for this viewer, with their endorsement of the other business
+// looked up once the work is completed.
 async function detailFor(opportunity, viewerBusinessId) {
   let endorsement = null;
-  const chosen = opportunity.replies.find((r) => r.status === "picked");
-  if (opportunity.status === "completed" && chosen && viewerBusinessId === opportunity.postedById) {
+  const sides = sidesOf(opportunity, viewerBusinessId);
+  if (opportunity.status === "completed" && sides) {
     endorsement = await prisma.endorsement.findUnique({
-      where: { fromBusinessId_toBusinessId: { fromBusinessId: viewerBusinessId, toBusinessId: chosen.businessId } },
+      where: { fromBusinessId_toBusinessId: { fromBusinessId: viewerBusinessId, toBusinessId: sides.otherId } },
       select: { id: true, status: true },
     });
   }
@@ -457,8 +474,8 @@ router.post(
   }),
 );
 
-// The poster marks the work done. The client then asks them to endorse the
-// business they chose.
+// The poster marks the work done. Both sides are then asked for feedback: the
+// poster on the page, the chosen business by this notification and its Inbox.
 router.post(
   "/:id/complete",
   requireAuth,
@@ -486,57 +503,84 @@ router.post(
   }),
 );
 
-// The poster reviews the business they chose, once the work is completed:
-// 1 to 5 stars and a comment. One per opportunity. The tone check runs first
-// (lib/reviewTone.js); a flagged review isn't saved and comes back as
-// { toneIssue } for the writer to reword, unless they post anyway
-// (postAnyway: true), which saves it held for an admin.
+// How a completed job went, from either side: two or three tags and a short
+// comment. One each per job, on any plan. A comment the tone check flags isn't
+// saved and comes back as { toneIssue } to reword, unless they send it anyway
+// (postAnyway: true), which holds it for an admin.
 router.post(
-  "/:id/review",
+  "/:id/feedback",
   requireAuth,
   rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many tries. Wait a few minutes and try again." }),
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
     const opportunity = await loadOpportunity(req.params.id);
-    if (opportunity.postedById !== own.id) fail(403, "Only the business that posted this can review it.");
-    const chosen = opportunity.replies.find((r) => r.status === "picked");
-    if (opportunity.status !== "completed" || !chosen) fail(400, "Mark the work completed before reviewing it.");
-    if (opportunity.review) fail(409, "You've already reviewed this job.");
+    const sides = sidesOf(opportunity, own.id);
+    if (!sides) fail(403, "Only the two businesses on this job can leave feedback.");
+    if (opportunity.status !== "completed") fail(400, "Feedback opens once the work is marked completed.");
+    if (opportunity.feedback.some((f) => f.fromBusinessId === own.id)) fail(409, "You've already left feedback on this job.");
 
-    const rating = Number(req.body?.rating);
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail(400, "Pick 1 to 5 stars.");
-    const comment = cleanText(req.body?.comment, "Your review", REVIEW_MAX);
-    if (comment.length < REVIEW_MIN) fail(400, "Add a sentence about how the work went.");
+    const tags = Array.isArray(req.body?.tags) ? [...new Set(req.body.tags)] : [];
+    if (tags.some((t) => !TAGS[sides.role].includes(t))) fail(400, "Pick from the list.");
+    if (tags.length < TAGS_MIN || tags.length > TAGS_MAX) fail(400, "Pick two or three.");
+    const comment = cleanText(req.body?.comment, "Your comment", COMMENT_MAX);
 
-    const tone = await checkReviewTone({ rating, comment, job: opportunity.title });
+    const tone = await checkFeedbackTone({ comment, job: opportunity.title });
     if (!tone.ok && req.body?.postAnyway !== true) return res.json({ toneIssue: tone.reason });
-    const held = !tone.ok;
+    const held = !tone.ok || Boolean(tone.unchecked);
 
     try {
       await prisma.$transaction(async (tx) => {
-        await tx.review.create({
+        await tx.feedback.create({
           data: {
             opportunityId: opportunity.id,
             fromBusinessId: own.id,
-            toBusinessId: chosen.businessId,
-            rating,
+            toBusinessId: sides.otherId,
+            fromRole: sides.role,
+            jobNumber: await jobNumberFor(tx, opportunity, own.id, sides.otherId),
+            tags,
             comment,
             status: held ? "held" : "published",
-            toneNote: held ? tone.reason : null,
+            toneNote: held ? (tone.reason ?? "The check wasn't available, so nobody has read this yet.") : null,
           },
         });
-        // A held review tells them nothing until an admin publishes it.
+        // Held feedback tells them nothing until an admin publishes it.
         if (!held) {
           await createActivityEvent(tx, {
-            businessId: chosen.businessId,
+            businessId: sides.otherId,
             actorBusinessId: own.id,
-            type: "review_received",
+            type: "feedback_received",
             opportunityId: opportunity.id,
           });
         }
       });
     } catch (err) {
-      if (err.code === "P2002") fail(409, "You've already reviewed this job.");
+      if (err.code === "P2002") fail(409, "You've already left feedback on this job.");
+      throw err;
+    }
+    res.status(201).json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
+  }),
+);
+
+// Something went wrong: told to ABRI's admins and nobody else. Either side,
+// any time after a business was chosen. No notification to the other side.
+router.post(
+  "/:id/problem",
+  requireAuth,
+  rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: "Too many tries. Wait a few minutes and try again." }),
+  asyncHandler(async (req, res) => {
+    const own = await loadOwnBusiness(req);
+    const opportunity = await loadOpportunity(req.params.id);
+    const sides = sidesOf(opportunity, own.id);
+    if (!sides) fail(403, "Only the two businesses on this job can report a problem with it.");
+    const reason = String(req.body?.reason ?? "");
+    if (!PROBLEM_REASONS.has(reason)) fail(400, "Pick what went wrong.");
+    const note = cleanText(req.body?.note, "What happened", REPORT_NOTE_MAX);
+    try {
+      await prisma.problemReport.create({
+        data: { opportunityId: opportunity.id, fromBusinessId: own.id, againstBusinessId: sides.otherId, reason, note },
+      });
+    } catch (err) {
+      if (err.code === "P2002") fail(409, "You've already told ABRI about this job.");
       throw err;
     }
     res.status(201).json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
@@ -665,6 +709,35 @@ router.get(
       else res.destroy();
     });
     stream.pipe(res);
+  }),
+);
+
+// Jobs completed in the last 30 days that the caller hasn't left feedback on,
+// from either side: the Inbox asks for it. After that it stops asking, though
+// the opportunity page still takes it.
+const ASK_FEEDBACK_MS = 30 * 24 * 60 * 60 * 1000;
+router.get(
+  "/feedback/waiting",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const own = await loadOwnBusiness(req);
+    const rows = await prisma.opportunity.findMany({
+      where: {
+        status: "completed",
+        closedAt: { gte: new Date(Date.now() - ASK_FEEDBACK_MS) },
+        feedback: { none: { fromBusinessId: own.id } },
+        problemReports: { none: { fromBusinessId: own.id } },
+        OR: [{ postedById: own.id }, { replies: { some: { businessId: own.id, status: "picked" } } }],
+      },
+      include: { postedBy: { select: BUSINESS_SELECT }, replies: { where: { status: "picked" }, include: { business: { select: BUSINESS_SELECT } } } },
+      orderBy: { closedAt: "desc" },
+    });
+    res.json({
+      jobs: rows
+        .map((o) => ({ o, sides: sidesOf(o, own.id) }))
+        .filter((x) => x.sides)
+        .map(({ o, sides }) => ({ id: o.id, title: o.title, closedAt: o.closedAt, role: sides.role, business: withLogoUrl(sides.other) })),
+    });
   }),
 );
 

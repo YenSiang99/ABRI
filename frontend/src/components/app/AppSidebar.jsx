@@ -16,7 +16,8 @@ import {
   Briefcase,
   PanelLeftClose,
   PanelLeftOpen,
-  Star,
+  MessageSquare,
+  TriangleAlert,
   History,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -73,8 +74,10 @@ const CLAIMANT_ITEMS = [
 const ADMIN_ITEMS = [
   { title: "Claims review", url: "/app/admin", icon: ClipboardCheck },
   { title: "Endorsement review", url: "/app/admin/endorsement-reviews", icon: Flag },
-  // Client reviews held by the tone check or reported by the business.
-  { title: "Client reviews", url: "/app/admin/reviews", icon: Star },
+  // Feedback on jobs, held by the tone check or disputed by the business.
+  { title: "Feedback", url: "/app/admin/feedback", icon: MessageSquare },
+  // Jobs that went wrong, told to ABRI in private.
+  { title: "Problem reports", url: "/app/admin/problem-reports", icon: TriangleAlert },
   // A third queue, and the one that makes L2 real: until it existed an
   // admin granted SSM-Verified from the claims screen with no number in front
   // of them. See pages/admin/AdminSsmReviews.jsx.

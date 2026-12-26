@@ -1456,81 +1456,141 @@ router.post(
   }),
 );
 
-// ── Reviews ────────────────────────────────────────────────────────────────
-// The queue: reviews the tone check flagged and the writer posted anyway
-// ("held", not public yet), and published reviews the reviewed business
-// reported (still public). An admin publishes or removes each.
-const REVIEW_SELECT_BUSINESS = { select: { id: true, name: true } };
+// ── Feedback ───────────────────────────────────────────────────────────────
+// The queue: feedback the tone check flagged and the writer sent anyway, or
+// couldn't read ("held"), and feedback the business it's about disputed. Neither is public
+// while it waits. An admin publishes or removes each.
+const NAME_ONLY = { select: { id: true, name: true } };
 
 router.get(
-  "/reviews",
+  "/feedback",
   asyncHandler(async (req, res) => {
-    const rows = await prisma.review.findMany({
-      where: {
-        OR: [{ status: "held" }, { status: "published", reportedAt: { not: null }, decidedAt: null }],
-      },
+    const rows = await prisma.feedback.findMany({
+      where: { status: { in: ["held", "disputed"] } },
       include: {
-        fromBusiness: REVIEW_SELECT_BUSINESS,
-        toBusiness: REVIEW_SELECT_BUSINESS,
+        fromBusiness: NAME_ONLY,
+        toBusiness: NAME_ONLY,
         opportunity: { select: { id: true, title: true } },
       },
       orderBy: { createdAt: "asc" },
     });
     res.json({
-      reviews: rows.map((r) => ({
+      feedback: rows.map((f) => ({
+        id: f.id,
+        status: f.status,
+        tags: f.tags,
+        comment: f.comment,
+        toneNote: f.toneNote,
+        disputeReason: f.disputeReason,
+        disputeNote: f.disputeNote,
+        createdAt: f.createdAt,
+        fromBusiness: f.fromBusiness,
+        toBusiness: f.toBusiness,
+        opportunity: f.opportunity,
+      })),
+    });
+  }),
+);
+
+// { decision: "publish" | "remove" }. The writer isn't told: the page shows
+// them where their feedback stands.
+router.post(
+  "/feedback/:id/decide",
+  asyncHandler(async (req, res) => {
+    const decision = req.body?.decision;
+    if (!["publish", "remove"].includes(decision)) {
+      return res.status(400).json({ error: "Decide publish or remove." });
+    }
+    const feedback = await prisma.feedback.findUnique({ where: { id: req.params.id }, include: { toBusiness: NAME_ONLY } });
+    if (!feedback || !["held", "disputed"].includes(feedback.status)) {
+      return res.status(404).json({ error: "This feedback isn't waiting for a decision." });
+    }
+    const status = decision === "publish" ? "published" : "removed";
+    const wasDisputed = feedback.status === "disputed";
+    await prisma.$transaction(async (tx) => {
+      await tx.feedback.update({
+        where: { id: feedback.id },
+        data: {
+          status,
+          // Only a ruling on a dispute counts as the one ruling: publishing
+          // held feedback mustn't cost its subject the right to dispute it.
+          ...(wasDisputed || decision === "remove" ? { decidedAt: new Date(), decidedById: req.account.id } : {}),
+        },
+      });
+      await audit(tx, {
+        actor: req.account,
+        action: decision === "publish" ? "feedback.published" : "feedback.removed",
+        business: feedback.toBusiness,
+        changes: diff(feedback, { status }, ["status"]),
+      });
+      const type = wasDisputed
+        ? decision === "publish"
+          ? "feedback_kept"
+          : "feedback_removed"
+        : decision === "publish"
+          ? "feedback_received"
+          : null;
+      if (type) {
+        await createActivityEvent(tx, {
+          businessId: feedback.toBusinessId,
+          actorBusinessId: feedback.fromBusinessId,
+          type,
+          opportunityId: feedback.opportunityId,
+        });
+      }
+    });
+    res.json({ ok: true });
+  }),
+);
+
+// ── Problem reports ────────────────────────────────────────────────────────
+// Jobs that went wrong, told to ABRI in private. `againstTotal` is how many
+// reports that business has in all, so a pattern shows.
+router.get(
+  "/problem-reports",
+  asyncHandler(async (req, res) => {
+    const rows = await prisma.problemReport.findMany({
+      where: req.query.status === "closed" ? { status: "closed" } : { status: "open" },
+      include: {
+        fromBusiness: NAME_ONLY,
+        againstBusiness: { select: { id: true, name: true, _count: { select: { problemReportsReceived: true } } } },
+        opportunity: { select: { id: true, title: true, status: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    res.json({
+      reports: rows.map(({ againstBusiness: { _count, ...against }, ...r }) => ({
         id: r.id,
+        reason: r.reason,
+        note: r.note,
         status: r.status,
-        rating: r.rating,
-        comment: r.comment,
-        toneNote: r.toneNote,
-        reportedAt: r.reportedAt,
-        reportReason: r.reportReason,
+        adminNote: r.adminNote,
         createdAt: r.createdAt,
+        closedAt: r.closedAt,
         fromBusiness: r.fromBusiness,
-        toBusiness: r.toBusiness,
+        againstBusiness: against,
+        againstTotal: _count.problemReportsReceived,
         opportunity: r.opportunity,
       })),
     });
   }),
 );
 
-// { decision: "publish" | "remove" }. Publishing a held review tells the
-// reviewed business it's there; publishing a reported one keeps it up.
+// Close with a note of what was done. The note is for admins only.
 router.post(
-  "/reviews/:id/decide",
+  "/problem-reports/:id/close",
   asyncHandler(async (req, res) => {
-    const decision = req.body?.decision;
-    if (!["publish", "remove"].includes(decision)) {
-      return res.status(400).json({ error: "Decide publish or remove." });
-    }
-    const review = await prisma.review.findUnique({
-      where: { id: req.params.id },
-      include: { toBusiness: REVIEW_SELECT_BUSINESS },
-    });
-    if (!review || review.status === "removed") return res.status(404).json({ error: "Review not found." });
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
+    if (!note) return res.status(400).json({ error: "Add a note of what you did." });
+    const report = await prisma.problemReport.findUnique({ where: { id: req.params.id }, include: { againstBusiness: NAME_ONLY } });
+    if (!report || report.status !== "open") return res.status(404).json({ error: "This report isn't open." });
     await prisma.$transaction(async (tx) => {
-      await tx.review.update({
-        where: { id: review.id },
-        data: {
-          status: decision === "publish" ? "published" : "removed",
-          decidedAt: new Date(),
-          decidedById: req.account.id,
-        },
+      await tx.problemReport.update({
+        where: { id: report.id },
+        data: { status: "closed", adminNote: note, closedAt: new Date(), closedById: req.account.id },
       });
-      await audit(tx, {
-        actor: req.account,
-        action: decision === "publish" ? "review.published" : "review.removed",
-        business: review.toBusiness,
-        changes: diff(review, { status: decision === "publish" ? "published" : "removed" }, ["status"]),
-      });
-      if (decision === "publish" && review.status === "held") {
-        await createActivityEvent(tx, {
-          businessId: review.toBusinessId,
-          actorBusinessId: review.fromBusinessId,
-          type: "review_received",
-          opportunityId: review.opportunityId,
-        });
-      }
+      await audit(tx, { actor: req.account, action: "problem.closed", business: report.againstBusiness, reason: note });
     });
     res.json({ ok: true });
   }),

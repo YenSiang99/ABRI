@@ -105,8 +105,14 @@ const ACTIVITY_MESSAGES = {
   // No longer written (progress updates were retired Dec 2026); kept so old
   // notifications still read.
   project_update: (actorName) => `${actorName} posted a progress update on your project.`,
-  project_completed: (actorName) => `${actorName} marked the work they chose you for as completed.`,
+  project_completed: (actorName) => `${actorName} marked the work they chose you for as completed. Leave them feedback.`,
   project_cancelled: (actorName) => `${actorName} closed the opportunity they chose you for.`,
+  feedback_received: (actorName) => `${actorName} left feedback on a job you did together.`,
+  // ABRI's decision on feedback the reader disputed.
+  feedback_kept: () => "ABRI checked the feedback you disputed and kept it. You can still hide it.",
+  feedback_removed: () => "ABRI took down the feedback you disputed.",
+  // No longer written (Feedback replaced star reviews, Dec 2026); kept so old
+  // notifications still read.
   review_received: (actorName) => `${actorName} left a review of the work you did for them.`,
 };
 
