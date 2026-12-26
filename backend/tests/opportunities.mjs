@@ -37,6 +37,7 @@ const allIds = Object.values(ids);
 
 // Last run's rows. Opportunities cascade to replies.
 await db.opportunity.deleteMany({ where: { postedById: { in: allIds } } });
+await db.portfolioEntry.deleteMany({ where: { OR: [{ businessAId: { in: allIds } }, { businessBId: { in: allIds } }] } });
 await db.activityEvent.deleteMany({ where: { OR: [{ businessId: { in: allIds } }, { actorBusinessId: { in: allIds } }] } });
 await db.endorsement.deleteMany({ where: { fromBusinessId: { in: allIds } } });
 await db.account.deleteMany({ where: { email: { startsWith: P } } });
@@ -164,7 +165,7 @@ ok("only the poster completes; the chosen business is told; the poster's endorse
 // ── Feedback on the job, from each side ──────────────────────────────────
 const leave = (c, body, id = oppId) => c(`/opportunities/${id}/feedback`, { method: "POST", body });
 const good = { tags: ["on_time", "quality"], comment: "Agreement was clear and back in a week." };
-const waiting = async (c) => (await c("/opportunities/feedback/waiting")).data.jobs;
+const waiting = async (c) => (await c("/portfolio/feedback/waiting")).data.jobs;
 assert.equal((await waiting(poster))[0].business.id, ids.one);
 assert.equal((await waiting(one))[0].business.id, ids.poster);
 assert.equal((await waiting(outsider)).length, 0);
@@ -196,14 +197,23 @@ const seen = (await outsider(`/opportunities/${oppId}`)).data.opportunity;
 assert.deepEqual([seen.partner, seen.myFeedback, seen.theirFeedback, seen.problemReported], [null, null, null, false]);
 ok("one each per job, from both sides; nobody else sees it on the post");
 
-const feedbackOn = async (c, id) => (await c(`/feedback?businessId=${id}`)).data;
+// Read with the job it's about, as the profile shows it.
+const feedbackOn = async (c, id) => {
+  const { topTags, work } = (await c(`/portfolio/for/${id}`)).data;
+  const jobs = work.filter((w) => w.received);
+  return { count: jobs.filter((w) => !w.received.hidden && w.received.status === "published").length, topTags, work, feedback: jobs.map((w) => w.received) };
+};
 let onProfile = await feedbackOn(anon, ids.one);
 assert.equal(onProfile.count, 1);
 assert.deepEqual(onProfile.topTags.map((t) => t.tag).sort(), ["on_time", "quality"]);
-assert.equal(onProfile.feedback[0].job, "Need a contract lawyer for a supplier deal");
-assert.equal(onProfile.feedback[0].mine, undefined, "a stranger gets no buttons");
+const [jobShown] = onProfile.work;
+assert.equal(jobShown.title, "Need a contract lawyer for a supplier deal");
+assert.deepEqual([jobShown.onAbri, jobShown.role, jobShown.other.id], [true, "vendor", ids.poster]);
+assert.equal(jobShown.given.comment, "Knew exactly what they needed.", "what they said back shows with it");
+assert.equal(jobShown.received.canDispute, undefined, "a stranger gets no buttons");
+assert.equal(jobShown.opportunityId, undefined, "nor the post");
 assert.equal((await feedbackOn(anon, ids.poster)).count, 1, "the customer's profile has the vendor's");
-ok("it's on each profile straight away, with the job and what they're most praised for");
+ok("the job is past work on both profiles straight away, with the job and what they're most praised for");
 
 // ── Hide and dispute ─────────────────────────────────────────────────────
 const fid = onProfile.feedback[0].id;

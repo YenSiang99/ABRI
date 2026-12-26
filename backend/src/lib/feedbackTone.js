@@ -28,24 +28,25 @@ function feedbackToneConfigured() {
 }
 
 // { ok: true } | { ok: false, reason } | { ok: true, unchecked: true }
-async function checkFeedbackTone({ comment, job }) {
+// `canReport` is false for work done outside ABRI, which has no private route.
+async function checkFeedbackTone({ comment, job, canReport = true }) {
   if (!feedbackToneConfigured()) return { ok: true };
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, attempt * 1000));
-    const verdict = await askModel({ comment, job });
+    const verdict = await askModel({ comment, job, canReport });
     if (verdict) return verdict;
   }
   return { ok: true, unchecked: true };
 }
 
 // One try. Null when it couldn't answer.
-async function askModel({ comment, job }) {
+async function askModel({ comment, job, canReport }) {
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+        systemInstruction: { parts: [{ text: canReport ? INSTRUCTIONS : `${INSTRUCTIONS}\n\nThis job was done outside ABRI, so do NOT mention telling ABRI. For a complaint, say feedback is public and should say what went well.` }] },
         contents: [
           {
             role: "user",

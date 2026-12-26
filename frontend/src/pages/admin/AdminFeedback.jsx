@@ -79,9 +79,13 @@ function AdminFeedback() {
                   {f.toBusiness.name}
                 </Link>
                 , for{" "}
-                <Link to={`/app/opportunities/${f.opportunity.id}`} className="underline">
-                  {f.opportunity.title}
-                </Link>
+                {f.opportunityId ? (
+                  <Link to={`/app/opportunities/${f.opportunityId}`} className="underline">
+                    {f.job}
+                  </Link>
+                ) : (
+                  f.job
+                )}
               </div>
               <p className="mt-3 text-sm text-foreground">{f.comment}</p>
               <FeedbackTags tags={f.tags} className="mt-2" />

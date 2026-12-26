@@ -13,11 +13,17 @@ The quick reference. Checked against the code on 26 Dec 2026. The server enforce
 | Reply | Write it, can't send | 2 a month | 20 a month | Unlimited |
 | Post | Write it, can't post | 1 open at a time | Unlimited | Unlimited |
 | Choose, complete, close | Yes | Yes | Yes | Yes |
-| **Feedback on a completed job** | | | | |
+| **Past work** | | | | |
+| Jobs completed on ABRI, added automatically | Yes | Yes | Yes | Yes |
+| Add your own, for the other business to confirm | Yes | Yes | Yes | Yes |
+| Invite a business that isn't on ABRI, by email | 10 a month | 10 a month | 10 a month | 10 a month |
+| Photos, per job | 4 | 4 | 4 | 4 |
+| Hide a job from your own profile | Yes | Yes | Yes | Yes |
+| **Feedback on past work** | | | | |
 | Give (once per job, each side) | Yes | Yes | Yes | Yes |
 | Receive; visitors can read it | Yes | Yes | Yes | Yes |
 | Hide or dispute | Yes | Yes | Yes | Yes |
-| Report a problem to ABRI, privately | Yes | Yes | Yes | Yes |
+| Report a problem to ABRI, privately (jobs done on ABRI) | Yes | Yes | Yes | Yes |
 | **Connections** | | | | |
 | Send a request | No | 5 a month | Unlimited | Unlimited |
 | Accept a request | Yes | Yes | Yes | Yes |
@@ -44,7 +50,9 @@ The quick reference. Checked against the code on 26 Dec 2026. The server enforce
 - **Founding members** are on Pro from the day their claim is approved, before they are verified. Paid plans start once verified. Replying, posting, requests, endorsing and the card still wait for ABRI Verified either way.
 - **No approved business yet:** the claim page, the directory and profiles only.
 - **Enterprise:** as Pro, with 100 endorsements per 30 days.
-- **Feedback isn't an endorsement.** Feedback is per completed job, shows straight away and doesn't count towards the endorsement total. An endorsement is once per business and is accepted first.
+- **Past work is public only once the other business confirms it.** Until then only the business that added it sees it. Requests lapse after 14 days, or 30 when the other business has to join first.
+- An invited business must join and claim before it can confirm, and the job then shows the name it claimed, not the one typed. It gets one reminder after a week and can stop the emails. Several jobs with the same email use one invitation.
+- **Feedback isn't an endorsement.** Feedback is per job, shows straight away and doesn't count towards the endorsement total. An endorsement is once per business and is accepted first.
 - Feedback that reads as a complaint, or that the automatic check couldn't read, waits for an admin before it shows. Disputed feedback is off the profile until an admin decides.
 - Monthly limits restart on the 1st, Malaysia time. A withdrawn reply still counts.
 - An endorsement nobody answers closes after 14 days, including a Free member's 3rd.

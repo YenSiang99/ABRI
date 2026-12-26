@@ -13,6 +13,7 @@ import { Directory } from "@/pages/Directory";
 import { BusinessProfile } from "@/pages/BusinessProfile";
 import { CardTap } from "@/pages/CardTap";
 import { Register } from "@/pages/auth/Register";
+import { WorkInvite } from "@/pages/WorkInvite";
 import { VerifyClaimLink } from "@/pages/auth/VerifyClaimLink";
 import { AppLayout } from "@/pages/app/AppLayout";
 import { Dashboard } from "@/pages/app/Dashboard";
@@ -99,6 +100,7 @@ function App() {
           <Route path="/check" element={<Navigate to="/directory" replace />} />
           <Route path="/register" element={<Register />} />
           <Route path="/verify-claim/:token" element={<VerifyClaimLink />} />
+          <Route path="/work/:token" element={<WorkInvite />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/faq" element={<Faq />} />

@@ -14,19 +14,15 @@ const GIVEN_TAB_TYPES = new Set([
   "endorsement_expired",
 ]);
 
-// Portfolio entries. All four land on the Inbox tab rather than a specific row, for
-// the structural reason this file already states about endorsements:
-// ActivityEvent carries a type and an actor and no subject id, so there is
-// nothing to deep-link to.
-//
-// `portfolio_proposed` goes to the tab that can CLEAR it. The other three name
-// something already settled — confirmed, declined or lapsed — and there is no
-// work left, but the same tab is still where the record is, so they share it.
-const PORTFOLIO_TYPES = new Set([
-  "portfolio_proposed",
+// Past work. A request to confirm goes to the Inbox, which can answer it; the
+// rest is settled, and so is feedback on work done outside ABRI.
+const PAST_WORK_TYPES = new Set([
   "portfolio_confirmed",
   "portfolio_declined",
   "portfolio_expired",
+  "feedback_received",
+  "feedback_kept",
+  "feedback_removed",
 ]);
 
 // Connection events that name something already SETTLED. Both land on the
@@ -63,7 +59,8 @@ function activityLink(event) {
     return event.actorId ? `/app/business/${event.actorId}` : null;
   }
 
-  if (PORTFOLIO_TYPES.has(event.type)) return "/app/inbox";
+  if (event.type === "portfolio_proposed") return "/app/inbox";
+  if (PAST_WORK_TYPES.has(event.type)) return "/app/profile/past-work";
 
   if (GIVEN_TAB_TYPES.has(event.type)) return "/app/network/endorsements?tab=given";
 

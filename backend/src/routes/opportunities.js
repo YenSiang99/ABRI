@@ -11,17 +11,8 @@ import { isValidCategory, isValidLocation } from "../lib/businessVocab.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { deleteObject, documentStoreReady, getObjectStream, putObject } from "../lib/documentStore.js";
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
-import { checkFeedbackTone } from "../lib/feedbackTone.js";
-import {
-  COMMENT_MAX,
-  PROBLEM_REASONS,
-  TAGS,
-  TAGS_MAX,
-  TAGS_MIN,
-  jobNumberFor,
-  serializeMine,
-  sidesOf,
-} from "../lib/feedback.js";
+import { PROBLEM_REASONS, leaveFeedback, serializeMine, sidesOf } from "../lib/feedback.js";
+import { recordCompletedJob, titleOf } from "../lib/portfolio.js";
 import { alreadySpent, spend } from "../lib/limits.js";
 import { requireVerified } from "../lib/verificationGate.js";
 
@@ -151,6 +142,7 @@ const DETAIL_INCLUDE = {
 
 const PORTFOLIO_SELECT = {
   id: true,
+  title: true,
   service: true,
   occurredOn: true,
   serviceProvidedById: true,
@@ -175,7 +167,7 @@ async function loadOpportunity(id) {
 // A portfolio entry as a reply shows it: the work, and who it was for.
 function serializeProof(entry, replierId) {
   const client = entry.businessA.id === replierId ? entry.businessB : entry.businessA;
-  return { id: entry.id, service: entry.service, occurredOn: entry.occurredOn, client };
+  return { id: entry.id, title: titleOf(entry), service: entry.service, occurredOn: entry.occurredOn, client };
 }
 
 function serializeReply(r) {
@@ -492,6 +484,7 @@ router.post(
         where: { id: opportunity.id },
         data: { status: "completed", closedAt: now, lastActivityAt: now },
       });
+      await recordCompletedJob(tx, opportunity, chosen.businessId, now);
       await createActivityEvent(tx, {
         businessId: chosen.businessId,
         actorBusinessId: own.id,
@@ -503,10 +496,7 @@ router.post(
   }),
 );
 
-// How a completed job went, from either side: two or three tags and a short
-// comment. One each per job, on any plan. A comment the tone check flags isn't
-// saved and comes back as { toneIssue } to reword, unless they send it anyway
-// (postAnyway: true), which holds it for an admin.
+// How a completed job went, from either side: see leaveFeedback.
 router.post(
   "/:id/feedback",
   requireAuth,
@@ -517,46 +507,11 @@ router.post(
     const sides = sidesOf(opportunity, own.id);
     if (!sides) fail(403, "Only the two businesses on this job can leave feedback.");
     if (opportunity.status !== "completed") fail(400, "Feedback opens once the work is marked completed.");
-    if (opportunity.feedback.some((f) => f.fromBusinessId === own.id)) fail(409, "You've already left feedback on this job.");
-
-    const tags = Array.isArray(req.body?.tags) ? [...new Set(req.body.tags)] : [];
-    if (tags.some((t) => !TAGS[sides.role].includes(t))) fail(400, "Pick from the list.");
-    if (tags.length < TAGS_MIN || tags.length > TAGS_MAX) fail(400, "Pick two or three.");
-    const comment = cleanText(req.body?.comment, "Your comment", COMMENT_MAX);
-
-    const tone = await checkFeedbackTone({ comment, job: opportunity.title });
-    if (!tone.ok && req.body?.postAnyway !== true) return res.json({ toneIssue: tone.reason });
-    const held = !tone.ok || Boolean(tone.unchecked);
-
-    try {
-      await prisma.$transaction(async (tx) => {
-        await tx.feedback.create({
-          data: {
-            opportunityId: opportunity.id,
-            fromBusinessId: own.id,
-            toBusinessId: sides.otherId,
-            fromRole: sides.role,
-            jobNumber: await jobNumberFor(tx, opportunity, own.id, sides.otherId),
-            tags,
-            comment,
-            status: held ? "held" : "published",
-            toneNote: held ? (tone.reason ?? "The check wasn't available, so nobody has read this yet.") : null,
-          },
-        });
-        // Held feedback tells them nothing until an admin publishes it.
-        if (!held) {
-          await createActivityEvent(tx, {
-            businessId: sides.otherId,
-            actorBusinessId: own.id,
-            type: "feedback_received",
-            opportunityId: opportunity.id,
-          });
-        }
-      });
-    } catch (err) {
-      if (err.code === "P2002") fail(409, "You've already left feedback on this job.");
-      throw err;
-    }
+    // Normally there already; this covers a job completed mid-deploy.
+    const vendorId = sides.role === "vendor" ? own.id : sides.otherId;
+    const entry = await recordCompletedJob(prisma, opportunity, vendorId, opportunity.closedAt);
+    const result = await leaveFeedback({ entry, businessId: own.id, body: req.body });
+    if (result.toneIssue) return res.json(result);
     res.status(201).json({ opportunity: await detailFor(await loadOpportunity(opportunity.id), own.id) });
   }),
 );
@@ -709,35 +664,6 @@ router.get(
       else res.destroy();
     });
     stream.pipe(res);
-  }),
-);
-
-// Jobs completed in the last 30 days that the caller hasn't left feedback on,
-// from either side: the Inbox asks for it. After that it stops asking, though
-// the opportunity page still takes it.
-const ASK_FEEDBACK_MS = 30 * 24 * 60 * 60 * 1000;
-router.get(
-  "/feedback/waiting",
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const own = await loadOwnBusiness(req);
-    const rows = await prisma.opportunity.findMany({
-      where: {
-        status: "completed",
-        closedAt: { gte: new Date(Date.now() - ASK_FEEDBACK_MS) },
-        feedback: { none: { fromBusinessId: own.id } },
-        problemReports: { none: { fromBusinessId: own.id } },
-        OR: [{ postedById: own.id }, { replies: { some: { businessId: own.id, status: "picked" } } }],
-      },
-      include: { postedBy: { select: BUSINESS_SELECT }, replies: { where: { status: "picked" }, include: { business: { select: BUSINESS_SELECT } } } },
-      orderBy: { closedAt: "desc" },
-    });
-    res.json({
-      jobs: rows
-        .map((o) => ({ o, sides: sidesOf(o, own.id) }))
-        .filter((x) => x.sides)
-        .map(({ o, sides }) => ({ id: o.id, title: o.title, closedAt: o.closedAt, role: sides.role, business: withLogoUrl(sides.other) })),
-    });
   }),
 );
 

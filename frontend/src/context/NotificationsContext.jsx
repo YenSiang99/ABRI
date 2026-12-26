@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/activity";
 import { fetchEndorsementRequests } from "@/lib/api/endorsements";
 import { fetchPortfolio } from "@/lib/api/portfolio";
+import { claimRememberedInvite } from "@/lib/workInvite";
 import { useAuth } from "./AuthContext";
 
 // The two numbers the sidebar puts on nav items: unread activity, and endorsements
@@ -56,7 +57,8 @@ function NotificationsProvider({ children }) {
       // waiting on the other side, and counting it would nag them about work
       // that is not theirs — the same rule the endorsement count applies with
       // waitingOn, and the reason the Sent connection tab has no badge.
-      fetchPortfolio("pending")
+      claimRememberedInvite()
+        .then(() => fetchPortfolio("pending"))
         .then((rows) => rows.filter((e) => !e.proposedByYou).length)
         .catch(() => 0),
     ]).then(([unread, endorsementActions, portfolioActions]) => {

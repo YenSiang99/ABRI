@@ -1,3 +1,6 @@
+// A business asked by email has no name we can give until it confirms.
+const invitee = (name) => (name === "Someone" ? "The business you invited" : name);
+
 // Message text per ActivityEvent.type, generated server-side so new event
 // types just add a map entry rather than needing frontend changes. Keyed
 // by type; each fn takes the actor business's name.
@@ -7,17 +10,17 @@ const ACTIVITY_MESSAGES = {
   // has been made about them which they are being asked to agree with, not
   // that a record already exists.
   portfolio_proposed: (actorName) => `${actorName} says you worked together.`,
-  portfolio_confirmed: (actorName) => `${actorName} confirmed you worked together.`,
+  portfolio_confirmed: (actorName) => `${actorName} confirmed the work you did together.`,
   // Proposer only, and it names the decision because there was one — somebody
   // actively said this did not happen, which the proposer is entitled to know.
-  portfolio_declined: (actorName) => `${actorName} says you didn't work together.`,
+  portfolio_declined: (actorName) => `${invitee(actorName)} says you didn't work together.`,
   // Proposer only, and worded so it names no culprit. Nobody declined this; it
   // sat for 14 days and lapsed. Same distinction endorsement_expired exists for:
   // without a separate type the proposer is told they were refused by a
   // business that never did anything. "14 days" mirrors EXPIRY_DAYS in
   // lib/portfolio.js and cannot be imported (that module imports this one).
   portfolio_expired: (actorName) =>
-    `Your work record with ${actorName} lapsed after 14 days without a reply.`,
+    `${invitee(actorName)} didn't confirm your past work in time, so it was taken off your list.`,
   endorsement_submitted: (actorName) => `${actorName} sent you an endorsement to review.`,
   endorsement_published: (actorName) => `${actorName} accepted your endorsement.`,
   endorsement_cancelled: (actorName) => `${actorName} cancelled your endorsement.`,

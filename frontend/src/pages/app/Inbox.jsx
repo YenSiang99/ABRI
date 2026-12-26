@@ -17,6 +17,7 @@ import {
   withdrawPortfolioEntry,
 } from "@/lib/api/portfolio";
 import { fetchFeedbackWaiting } from "@/lib/api/feedback";
+import { monthYear } from "@/lib/feedback";
 import { fetchOpportunities } from "@/lib/api/opportunities";
 import { FeedbackDialog } from "@/pages/app/opportunities/FeedbackDialog";
 import { canAccept, isUnderReview } from "@/lib/endorsementRules";
@@ -50,10 +51,6 @@ function useBusy(explain) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- explain only sets state
   }, []);
   return [busy, run];
-}
-
-function monthYear(iso) {
-  return iso ? new Date(iso).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "";
 }
 
 function bizDetail(b) {
@@ -177,13 +174,13 @@ function EndorsementRow({ endorsement, onOpen, onChanged }) {
 function PastWorkRow({ entry, onChanged }) {
   const [busy, run] = useBusy();
   const b = entry.counterparty;
-  const what = [entry.service, monthYear(entry.occurredOn)].filter(Boolean).join(", ");
+  const what = [entry.title, entry.service !== entry.title && entry.service, monthYear(entry.occurredOn)].filter(Boolean).join(" · ");
 
   if (entry.proposedByYou) {
     return (
       <ActionRow
         business={b}
-        title={<>You said you worked with <BusinessName business={b} />. Waiting for them to confirm.</>}
+        title={<>You asked <BusinessName business={b} /> to confirm past work</>}
         detail={what}
         meta={timeAgo(entry.createdAt)}
         actions={
@@ -259,13 +256,18 @@ function FeedbackRow({ job, onChanged }) {
         business={job.business}
         title={<>How was it working with <BusinessName business={job.business} />?</>}
         detail={job.title}
-        meta={`Completed ${timeAgo(job.closedAt)}`}
+        meta={`${job.opportunityId ? "Completed" : "Confirmed"} ${timeAgo(job.confirmedAt)}`}
         actions={
           <>
             <Button size="sm" onClick={() => setOpen(true)}>
               Leave feedback
             </Button>
-            <Button size="sm" variant="ghost" render={<Link to={`/app/opportunities/${job.id}`} />} nativeButton={false}>
+            <Button
+              size="sm"
+              variant="ghost"
+              render={<Link to={job.opportunityId ? `/app/opportunities/${job.opportunityId}` : "/app/profile/past-work"} />}
+              nativeButton={false}
+            >
               See the job
             </Button>
           </>
@@ -274,7 +276,8 @@ function FeedbackRow({ job, onChanged }) {
       <FeedbackDialog
         open={open}
         onOpenChange={setOpen}
-        opportunityId={job.id}
+        entryId={job.id}
+        opportunityId={job.opportunityId}
         role={job.role}
         partner={job.business}
         onSaved={onChanged}

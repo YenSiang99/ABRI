@@ -82,6 +82,9 @@ const SUITES = [
   // Post → reply → pick → project → timeline → complete/close. Its own
   // e2e-opp-* businesses and accounts; clears last run's at its start.
   "opportunities.mjs",
+  // Adding past work, email invitations, photos. Its own e2e-work-* businesses
+  // and accounts; clears last run's at its start.
+  "past-work.mjs",
   // The logo route and an owner's upload / removal. Its own e2e-logo-*
   // business; clears last run's at its start.
   "logos.mjs",

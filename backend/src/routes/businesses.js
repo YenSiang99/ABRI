@@ -300,7 +300,7 @@ router.get(
           service: canonicalServiceFilter,
           OR: [{ businessAId: { in: candidateIds } }, { businessBId: { in: candidateIds } }],
         },
-        select: { businessAId: true, businessBId: true, serviceProvidedById: true },
+        select: { businessAId: true, businessBId: true, serviceProvidedById: true, hiddenFor: true },
       });
 
       // A portfolio entry touches two businesses and only one of them is the
@@ -317,10 +317,10 @@ router.get(
       const counterparties = new Map(candidateIds.map((id) => [id, new Set()]));
       for (const e of entries) {
         const provider = e.serviceProvidedById;
-        if (counterparties.has(e.businessAId) && (!provider || provider === e.businessAId)) {
+        if (counterparties.has(e.businessAId) && !e.hiddenFor.includes(e.businessAId) && (!provider || provider === e.businessAId)) {
           counterparties.get(e.businessAId).add(e.businessBId);
         }
-        if (counterparties.has(e.businessBId) && (!provider || provider === e.businessBId)) {
+        if (counterparties.has(e.businessBId) && !e.hiddenFor.includes(e.businessBId) && (!provider || provider === e.businessBId)) {
           counterparties.get(e.businessBId).add(e.businessAId);
         }
       }

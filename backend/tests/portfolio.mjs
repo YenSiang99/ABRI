@@ -68,7 +68,7 @@ const LAST_MONTH = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().get
   .toISOString();
 
 console.log("\n1. Propose a job");
-let r = await a2("/portfolio", { method: "POST", body: {
+let r = await a2("/portfolio", { method: "POST", body: { title: "E2E job",
   businessId: `${P}a3`, service: SERVICE, note: "Quarterly books for two entities.",
   occurredOn: LAST_MONTH,
 }});
@@ -127,7 +127,7 @@ const groupFor = async (businessId) => {
 
 console.log("\n7. Repeat work with the same business is a SECOND row");
 const beforeRepeat = await groupFor(`${P}a3`);
-r = await a2("/portfolio", { method: "POST", body: {
+r = await a2("/portfolio", { method: "POST", body: { title: "E2E job",
   businessId: `${P}a3`, service: SERVICE, occurredOn: LAST_MONTH,
 }});
 assert.equal(r.status, 201, JSON.stringify(r.data));
@@ -149,7 +149,7 @@ ok("same counterparty: jobs +1, counterparties +0");
 
 console.log("\n9. A different counterparty moves the number that matters");
 const beforeNew = await groupFor(`${P}a3`);
-r = await a4("/portfolio", { method: "POST", body: {
+r = await a4("/portfolio", { method: "POST", body: { title: "E2E job",
   businessId: `${P}a3`, service: SERVICE, occurredOn: LAST_MONTH,
 }});
 assert.equal(r.status, 201, JSON.stringify(r.data));
@@ -164,7 +164,7 @@ assert.equal(
 ok("different counterparty: jobs +1, counterparties +1");
 
 console.log("\n10. A decline is terminal and invisible to everyone else");
-r = await a2("/portfolio", { method: "POST", body: {
+r = await a2("/portfolio", { method: "POST", body: { title: "E2E job",
   businessId: `${P}a4`, service: SERVICE, occurredOn: LAST_MONTH,
 }});
 const declined = r.data.entry.id;
@@ -179,18 +179,18 @@ assert.ok(r.data.entries.some((e) => e.id === declined), "the proposer can see t
 ok("declined: public to nobody, visible to the two parties");
 
 console.log("\n11. Rejections that keep the record honest");
-r = await a2("/portfolio", { method: "POST", body: { businessId: `${P}a2`, occurredOn: LAST_MONTH }});
+r = await a2("/portfolio", { method: "POST", body: { title: "E2E job", businessId: `${P}a2`, occurredOn: LAST_MONTH }});
 assert.equal(r.status, 400, "self-logged work must be refused");
-r = await a2("/portfolio", { method: "POST", body: {
+r = await a2("/portfolio", { method: "POST", body: { title: "E2E job",
   businessId: `${P}a3`, service: "cheap bookkeeping", occurredOn: LAST_MONTH }});
 assert.equal(r.status, 400, "a non-canonical service must be refused");
 const future = new Date(Date.UTC(new Date().getUTCFullYear() + 1, 0, 1)).toISOString();
-r = await a2("/portfolio", { method: "POST", body: { businessId: `${P}a3`, occurredOn: future }});
+r = await a2("/portfolio", { method: "POST", body: { title: "E2E job", businessId: `${P}a3`, occurredOn: future }});
 assert.equal(r.status, 400, "a future month must be refused");
 ok("self-logged work, non-canonical service and future dates all refused");
 
 console.log("\n12. Withdrawing removes a pending proposal entirely");
-r = await a2("/portfolio", { method: "POST", body: { businessId: `${P}a3`, occurredOn: LAST_MONTH }});
+r = await a2("/portfolio", { method: "POST", body: { title: "E2E job", businessId: `${P}a3`, occurredOn: LAST_MONTH }});
 const pending = r.data.entry.id;
 r = await a3(`/portfolio/${pending}`, { method: "DELETE" });
 assert.equal(r.status, 403, "only the proposer may withdraw");

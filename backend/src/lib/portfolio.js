@@ -2,6 +2,7 @@ import { prisma } from "../prisma.js";
 import { createActivityEvent } from "./activityEvents.js";
 import { orderedPair } from "./connections.js";
 import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
+import { INVITE_EXPIRY_DAYS } from "./workInvites.js";
 
 // Confirmed work records. Read the PortfolioEntry model in schema.prisma first —
 // this file implements the rules that comment states.
@@ -26,11 +27,44 @@ const PORTFOLIO_BUSINESS_SELECT = {
 const PORTFOLIO_INCLUDE = {
   businessA: { select: PORTFOLIO_BUSINESS_SELECT },
   businessB: { select: PORTFOLIO_BUSINESS_SELECT },
+  opportunity: { select: { category: true } },
+  photos: { orderBy: { createdAt: "asc" } },
 };
+
+// One side's pictures. Each business shows its own on its own profile, so
+// neither can put a picture on the other's.
+const photosOf = (entry, businessId) =>
+  entry.photos.filter((p) => p.businessId === businessId).map((p) => ({ id: p.id, url: `/portfolio/photos/${p.id}` }));
+
+const isParty = (entry, businessId) =>
+  Boolean(businessId) && (entry.businessAId === businessId || entry.businessBId === businessId);
+
+// The record of a job completed on ABRI, confirmed from the start: the vendor
+// offered by replying, the customer chose them and marked it done. No service
+// is named, because the customer must not be able to credit the vendor with one.
+function recordCompletedJob(client, opportunity, vendorId, at) {
+  return client.portfolioEntry.upsert({
+    where: { opportunityId: opportunity.id },
+    update: {},
+    create: {
+      ...orderedPair(opportunity.postedById, vendorId),
+      status: PUBLIC_STATUS,
+      proposedById: opportunity.postedById,
+      serviceProvidedById: vendorId,
+      title: opportunity.title,
+      opportunityId: opportunity.id,
+      occurredOn: new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)),
+      confirmedAt: at,
+      lastActionAt: at,
+    },
+  });
+}
 
 function isExpired(entry) {
   if (entry.status !== "pending") return false;
-  return entry.lastActionAt.getTime() < Date.now() - EXPIRY_DAYS * 24 * 60 * 60 * 1000;
+  // Somebody who has to join first gets longer.
+  const days = entry.inviteToken ? INVITE_EXPIRY_DAYS : EXPIRY_DAYS;
+  return entry.lastActionAt.getTime() < Date.now() - days * 24 * 60 * 60 * 1000;
 }
 
 // Lapses a pending portfolio entry nobody answered. Returns the row either way, so
@@ -52,7 +86,7 @@ async function applyExpiryIfNeeded(entry) {
     }),
     createActivityEvent(prisma, {
       businessId: entry.proposedById,
-      actorBusinessId: counterpartyIdOf(entry, entry.proposedById),
+      actorBusinessId: entry.inviteToken ? null : counterpartyIdOf(entry, entry.proposedById),
       type: "portfolio_expired",
     }),
   ]);
@@ -68,30 +102,41 @@ function counterpartyIdOf(entry, viewerBusinessId) {
     : entry.businessAId;
 }
 
+const titleOf = (entry) => entry.title ?? entry.service ?? "Worked together";
+
 // Mirrors serializeConnection: `counterparty` is resolved server-side so the
 // client never works out which end of the pair it is.
 //
 // `yours` is what the UI branches on — only the non-proposer may confirm or
 // decline, and only the proposer may withdraw.
 function serializePortfolioEntry(entry, viewerBusinessId = null) {
+  const proposer = viewerBusinessId !== null && entry.proposedById === viewerBusinessId;
+  // Until an invited business confirms, the proposer sees the name they typed
+  // and not who turned out to own that inbox.
+  const invited = Boolean(entry.inviteToken) && entry.status !== PUBLIC_STATUS;
   const counterparty =
-    entry.businessAId === viewerBusinessId ? entry.businessB : entry.businessA;
+    invited && proposer
+      ? { id: null, name: entry.inviteName }
+      : withLogoUrl(entry.businessAId === viewerBusinessId ? entry.businessB : entry.businessA);
 
   return {
     id: entry.id,
     status: entry.status,
+    title: titleOf(entry),
+    invited: invited && proposer,
     service: entry.service,
     // Which end delivered it, so the client can label the record instead of
     // implying both sides do this work. Null means nobody recorded it.
     serviceProvidedById: entry.serviceProvidedById,
     note: entry.note,
+    onAbri: Boolean(entry.opportunityId),
+    photos: photosOf(entry, entry.proposedById),
     occurredOn: entry.occurredOn,
     createdAt: entry.createdAt,
     confirmedAt: entry.confirmedAt,
-    counterparty: viewerBusinessId ? withLogoUrl(counterparty) : null,
-    businessA: withLogoUrl(entry.businessA),
-    businessB: withLogoUrl(entry.businessB),
-    proposedByYou: viewerBusinessId ? entry.proposedById === viewerBusinessId : null,
+    counterparty: viewerBusinessId ? counterparty : null,
+    ...(invited && proposer ? {} : { businessA: withLogoUrl(entry.businessA), businessB: withLogoUrl(entry.businessB) }),
+    proposedByYou: viewerBusinessId ? proposer : null,
   };
 }
 
@@ -103,6 +148,7 @@ async function confirmedPortfolioFor(businessId, { limit = 50 } = {}) {
     where: {
       status: PUBLIC_STATUS,
       OR: [{ businessAId: businessId }, { businessBId: businessId }],
+      NOT: { hiddenFor: { has: businessId } },
     },
     include: PORTFOLIO_INCLUDE,
     orderBy: [{ occurredOn: "desc" }, { id: "desc" }],
@@ -125,6 +171,7 @@ async function portfolioSummaryFor(businessId) {
     where: {
       status: PUBLIC_STATUS,
       OR: [{ businessAId: businessId }, { businessBId: businessId }],
+      NOT: { hiddenFor: { has: businessId } },
     },
     select: {
       service: true,
@@ -194,6 +241,10 @@ export {
   applyExpiryIfNeeded,
   counterpartyIdOf,
   serializePortfolioEntry,
+  photosOf,
+  isParty,
+  recordCompletedJob,
+  titleOf,
   confirmedPortfolioFor,
   portfolioSummaryFor,
   orderedPair,

@@ -1,3 +1,4 @@
+import { titleOf } from "../lib/portfolio.js";
 import { Router } from "express";
 
 import { prisma } from "../prisma.js";
@@ -1470,7 +1471,7 @@ router.get(
       include: {
         fromBusiness: NAME_ONLY,
         toBusiness: NAME_ONLY,
-        opportunity: { select: { id: true, title: true } },
+        entry: { select: { title: true, service: true } },
       },
       orderBy: { createdAt: "asc" },
     });
@@ -1486,7 +1487,8 @@ router.get(
         createdAt: f.createdAt,
         fromBusiness: f.fromBusiness,
         toBusiness: f.toBusiness,
-        opportunity: f.opportunity,
+        job: titleOf(f.entry),
+        opportunityId: f.opportunityId,
       })),
     });
   }),

@@ -73,6 +73,7 @@ function ActionRow({ business, title, detail, quote, actions, meta, className })
 // A business name inside a row's sentence, linking to their profile.
 function BusinessName({ business }) {
   if (!business) return null;
+  if (!business.id) return <span className="font-semibold text-foreground">{business.name}</span>;
   return (
     <Link
       to={`/app/business/${encodeURIComponent(business.id)}`}

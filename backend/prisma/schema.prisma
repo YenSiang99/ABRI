@@ -92,10 +92,10 @@ model Business {
   // matchesBusinessDomain). This one is free text the owner types: not
   // unique, not verified, and it must never be read by anything that
   // authenticates or auto-approves a claim.
-  phone        String?
-  whatsapp     String?
-  email        String?
-  website      String?
+  phone    String?
+  whatsapp String?
+  email    String?
+  website  String?
 
   // The business's logo, fetched from its own website by
   // scripts/fetch-logos.mjs (never from an image search). logoKey is the
@@ -107,22 +107,22 @@ model Business {
   logoKey       String?
   logoSource    String?
   logoCheckedAt DateTime?
-  address      String?
+  address       String?
   // Where the pin goes on the profile map. Public, like address. Filled from
   // the seed source's own point (Overture, OSM) — never geocoded from the
   // address text, so a row without one simply has no map. Not editable by
   // the member; PATCH /me clears both when the address changes, because a
   // source's old pin next to a new address is worse than no pin.
-  lat          Float?
-  lng          Float?
+  lat           Float?
+  lng           Float?
   // The directory's browse order for today — see lib/directoryOrder.js.
   // Recomputed for every row once a day; never read for anything else.
-  directoryKey Int?
+  directoryKey  Int?
   // One free-text string, deliberately not Json and not String[] — nothing
   // queries or computes on opening hours (no "open now", no filter, no
   // booking), and the real answers include "By appointment only", which a
   // day-map can't hold without a free-text escape hatch anyway.
-  openingHours String?
+  openingHours  String?
 
   // Social profiles, as full https URLs on the platform's own domain
   // (lib/contactFields.js normalises a bare handle into one). Public, like
@@ -195,21 +195,21 @@ model Business {
   // steady state this is back to one — but the relation has to allow many
   // to support both that transient dispute window AND (later) multiple
   // legitimate team members under one business.
-  accounts             Account[]
-  endorsementsReceived      Endorsement[]              @relation("EndorsementTarget")
-  endorsementsGiven         Endorsement[]              @relation("EndorsementSource")
-  connectionsAsA       Connection[]         @relation("ConnectionA")
-  connectionsAsB       Connection[]         @relation("ConnectionB")
-  connectionsRequested Connection[]         @relation("ConnectionRequester")
-  following            Follow[]             @relation("FollowFrom")
-  followers            Follow[]             @relation("FollowTo")
-  deferredConnections  DeferredConnection[]
-  flagsRaised          EndorsementFlag[]          @relation("FlagRaisedBy")
-  flagsAgainst         EndorsementFlag[]          @relation("FlagAgainst")
-  activityEvents       ActivityEvent[]      @relation("ActivityEventOwner")
-  activityAsActor      ActivityEvent[]      @relation("ActivityEventActor")
-  endorsementRevisions       EndorsementRevision[]      @relation("EndorsementRevisionAuthor")
-  endorsementActionsAsActor  EndorsementAction[]        @relation("EndorsementActionActor")
+  accounts                  Account[]
+  endorsementsReceived      Endorsement[]         @relation("EndorsementTarget")
+  endorsementsGiven         Endorsement[]         @relation("EndorsementSource")
+  connectionsAsA            Connection[]          @relation("ConnectionA")
+  connectionsAsB            Connection[]          @relation("ConnectionB")
+  connectionsRequested      Connection[]          @relation("ConnectionRequester")
+  following                 Follow[]              @relation("FollowFrom")
+  followers                 Follow[]              @relation("FollowTo")
+  deferredConnections       DeferredConnection[]
+  flagsRaised               EndorsementFlag[]     @relation("FlagRaisedBy")
+  flagsAgainst              EndorsementFlag[]     @relation("FlagAgainst")
+  activityEvents            ActivityEvent[]       @relation("ActivityEventOwner")
+  activityAsActor           ActivityEvent[]       @relation("ActivityEventActor")
+  endorsementRevisions      EndorsementRevision[] @relation("EndorsementRevisionAuthor")
+  endorsementActionsAsActor EndorsementAction[]   @relation("EndorsementActionActor")
 
   // The network feed. Two relations for the same reason ActivityEvent needs
   // two: an event is ABOUT one business and was DONE BY another, and the feed
@@ -273,6 +273,19 @@ model Business {
   projectParticipation ProjectParticipant[] @relation("ProjectParticipantBusiness")
   projectUpdates       ProjectUpdate[]      @relation("ProjectUpdateAuthor")
 
+  reviewsGiven    Review[] @relation("ReviewFrom")
+  reviewsReceived Review[] @relation("ReviewTo")
+
+  workPhotos             WorkPhoto[]
+  feedbackGiven          Feedback[]      @relation("FeedbackFrom")
+  feedbackReceived       Feedback[]      @relation("FeedbackTo")
+  problemReportsFiled    ProblemReport[] @relation("ProblemReportFrom")
+  problemReportsReceived ProblemReport[] @relation("ProblemReportAgainst")
+
+  usageEvents       UsageEvent[]
+  upgradeRequests   UpgradeRequest[]
+  membershipNotices MembershipNotice[]
+
   // The first indexes this model has ever carried, added with the
   // check-a-business lookup (GET /businesses/lookup) that queries both.
   //
@@ -291,41 +304,29 @@ model Business {
   @@index([ssmNormalized])
   @@index([domain])
   @@index([directoryKey, id])
-
-  reviewsGiven    Review[] @relation("ReviewFrom")
-  reviewsReceived Review[] @relation("ReviewTo")
-
-  feedbackGiven          Feedback[]      @relation("FeedbackFrom")
-  feedbackReceived       Feedback[]      @relation("FeedbackTo")
-  problemReportsFiled    ProblemReport[] @relation("ProblemReportFrom")
-  problemReportsReceived ProblemReport[] @relation("ProblemReportAgainst")
-
-  usageEvents       UsageEvent[]
-  upgradeRequests   UpgradeRequest[]
-  membershipNotices MembershipNotice[]
 }
 
 model Account {
-  id            String   @id @default(cuid())
-  email         String   @unique
-  phone         String
-  name          String
-  role          String
+  id              String    @id @default(cuid())
+  email           String    @unique
+  phone           String
+  name            String
+  role            String
   // Real hash (bcrypt/argon2), never plaintext — the mock store keeps
   // plaintext passwords, which is fine for a localStorage demo and not fine
   // for a real database.
-  passwordHash  String
-  emailVerified Boolean  @default(false)
-  phoneVerified Boolean  @default(false)
+  passwordHash    String
+  emailVerified   Boolean   @default(false)
+  phoneVerified   Boolean   @default(false)
   // Grants access to /admin/* routes (see middleware/requireAdmin.js).
   // Replaces the old ADMIN_EMAILS env-var allowlist — flip this directly in
   // the DB (there's no admin UI for it yet) rather than editing env config.
-  isAdmin       Boolean  @default(false)
+  isAdmin         Boolean   @default(false)
   // The member's own photo, the person on their ABRI card. Not the business's
   // logo (Business.logoKey). A document-store key that never leaves the
   // server; see lib/accountPhoto.js for who can fetch it.
-  photoKey       String?
-  photoUpdatedAt DateTime?
+  photoKey        String?
+  photoUpdatedAt  DateTime?
   // The banner across the top of their name card, behind their photo, name
   // and role. Same rules as the photo. Null: the default ABRI banner.
   bannerKey       String?
@@ -354,7 +355,7 @@ model Account {
   mfaFailures       Int       @default(0)
   mfaLockedUntil    DateTime?
 
-  createdAt     DateTime @default(now())
+  createdAt DateTime @default(now())
 
   // Not unique — several accounts can point at the same business while
   // their claims are still pending/contested. A claim "wins" by reaching
@@ -384,17 +385,17 @@ model Account {
   // approved is verificationMethod.
   claimMatch         String?
 
-  deferredConnections DeferredConnection[]
+  deferredConnections       DeferredConnection[]
   // Admin-only back-relations: the endorsement interventions this account made and
   // the reports it ruled on. Empty for every non-admin account.
-  endorsementActionsAsAdmin EndorsementAction[]        @relation("EndorsementActionAdminActor")
-  endorsementFlagsResolved  EndorsementFlag[]          @relation("EndorsementFlagResolver")
-  claimCodes          ClaimCode[]
-  passwordResetTokens PasswordResetToken[]
-  sessions            Session[]
-  upgradeRequests     UpgradeRequest[]
-  cards               Card[]
-  ssmDocuments        SsmDocument[]
+  endorsementActionsAsAdmin EndorsementAction[]  @relation("EndorsementActionAdminActor")
+  endorsementFlagsResolved  EndorsementFlag[]    @relation("EndorsementFlagResolver")
+  claimCodes                ClaimCode[]
+  passwordResetTokens       PasswordResetToken[]
+  sessions                  Session[]
+  upgradeRequests           UpgradeRequest[]
+  cards                     Card[]
+  ssmDocuments              SsmDocument[]
 }
 
 // The endorsement feature is three tables, and which one a piece of text lives in
@@ -449,7 +450,7 @@ model Endorsement {
   // exactly where history went to die — a revise overwrote it in place, so
   // "what did revision 1 actually say" became unanswerable. Reads that
   // want the current text join through this.
-  currentRevisionId String?        @unique
+  currentRevisionId String?              @unique
   currentRevision   EndorsementRevision? @relation("CurrentRevision", fields: [currentRevisionId], references: [id])
 
   // Which submission cycle this row is on. Starts at 1 and increments
@@ -503,10 +504,10 @@ model Endorsement {
 // Never updated, only inserted — that invariant is the entire reason this
 // table exists, so nothing here should ever appear in an UPDATE.
 model EndorsementRevision {
-  id      String @id @default(cuid())
+  id            String      @id @default(cuid())
   endorsementId String
-  endorsement   Endorsement  @relation("EndorsementRevisions", fields: [endorsementId], references: [id])
-  attempt Int
+  endorsement   Endorsement @relation("EndorsementRevisions", fields: [endorsementId], references: [id])
+  attempt       Int
 
   // 1 = the attempt's original submission, 2.. = successive revisions.
   // 1-based because it's shown to users ("Revision 2 of 3"), and an
@@ -541,10 +542,10 @@ model EndorsementRevision {
 // from, the action that produced it. The giver's text is never here; that
 // belongs in EndorsementRevision, reachable via revisionId.
 model EndorsementAction {
-  id      String @id @default(cuid())
+  id            String      @id @default(cuid())
   endorsementId String
-  endorsement   Endorsement  @relation(fields: [endorsementId], references: [id])
-  attempt Int
+  endorsement   Endorsement @relation(fields: [endorsementId], references: [id])
+  attempt       Int
 
   // Giver:    "submit" | "revise"
   // Receiver: "accept" | "revert" | "cancel" | "flag"
@@ -596,9 +597,9 @@ model EndorsementAction {
 //     repeatedly.
 // See routes/admin.js for the review queue.
 model EndorsementFlag {
-  id      String @id @default(cuid())
+  id            String      @id @default(cuid())
   endorsementId String
-  endorsement   Endorsement  @relation(fields: [endorsementId], references: [id])
+  endorsement   Endorsement @relation(fields: [endorsementId], references: [id])
 
   raisedByBusinessId String
   raisedByBusiness   Business @relation("FlagRaisedBy", fields: [raisedByBusinessId], references: [id])
@@ -913,8 +914,10 @@ model PortfolioEntry {
   businessAId String
   businessA   Business @relation("PortfolioEntryA", fields: [businessAId], references: [id])
 
-  businessBId String
-  businessB   Business @relation("PortfolioEntryB", fields: [businessBId], references: [id])
+  // Null only while an invited business hasn't joined yet (see inviteEmail);
+  // the proposer is then businessA. A confirmed row always has both.
+  businessBId String?
+  businessB   Business? @relation("PortfolioEntryB", fields: [businessBId], references: [id], onDelete: Restrict)
 
   // Which end proposed. Not derivable from the ordered pair, and it decides
   // who may confirm (the other one) and who may withdraw (this one). Same role
@@ -955,10 +958,34 @@ model PortfolioEntry {
   serviceProvidedById String?
   serviceProvidedBy   Business? @relation("PortfolioEntryServiceProvider", fields: [serviceProvidedById], references: [id], onDelete: Restrict)
 
-  // Free text, optional, and deliberately inert — never matched, never
-  // aggregated, never searched. It exists so a reader can tell two portfolio entries
-  // for the same service apart.
+  // What the job was, as its owner would say it: "Office renovation". Null on
+  // rows from before Dec 2026; the service stands in.
+  title String?
+
+  // A few lines on the work. Never matched, aggregated or searched.
   note String?
+
+  // Set when the job was completed on ABRI. That row is written confirmed by
+  // POST /opportunities/:id/complete: the vendor offered by replying, the
+  // customer chose them and marked it done. It names no service, because
+  // neither side got to state one the other agreed to.
+  opportunityId String?      @unique
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  // Businesses that took this job off their own profile. The other side's
+  // profile is theirs to decide.
+  hiddenFor String[] @default([])
+
+  // The other business wasn't on ABRI: who the member said it was, and the
+  // email we asked. See lib/workInvites.js.
+  inviteName       String?
+  inviteEmail      String?
+  inviteToken      String?   @unique
+  inviteSentAt     DateTime?
+  inviteRemindedAt DateTime?
+
+  photos   WorkPhoto[]
+  feedback Feedback[]
 
   // When the WORK happened, not when the row was written. Stored as the first
   // of the month because that is the precision anyone can honestly remember,
@@ -980,6 +1007,29 @@ model PortfolioEntry {
   // Postgres does not index a foreign key for you, and the RESTRICT check on
   // a Business delete is otherwise a sequential scan.
   @@index([serviceProvidedById])
+  @@index([inviteEmail, status])
+}
+
+// Pictures of a job, added by either side for its own profile. Up to four each.
+model WorkPhoto {
+  id String @id @default(cuid())
+
+  entryId String
+  entry   PortfolioEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  storageKey String
+  createdAt  DateTime @default(now())
+
+  @@index([entryId, businessId])
+}
+
+// Addresses that asked not to be invited again.
+model EmailOptOut {
+  email     String   @id
+  createdAt DateTime @default(now())
 }
 
 model NetworkEvent {
@@ -1026,7 +1076,7 @@ model NetworkEvent {
   // nothing to unwind: delete the endorsement and the announcement is about
   // something that no longer exists.
   endorsementId String?
-  endorsement   Endorsement?  @relation(fields: [endorsementId], references: [id], onDelete: Cascade)
+  endorsement   Endorsement? @relation(fields: [endorsementId], references: [id], onDelete: Cascade)
 
   // The level REACHED, for the two level types. Stored because it is a fact
   // about the PAST, and Business.verificationLevel can no longer answer it
@@ -1231,7 +1281,7 @@ model Card {
   // account is gone; lib/cards.js falls back to the business's approved
   // owner, and with nobody at all the tap page shows the business alone.
   accountId String?
-  account   Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   deferredConnections DeferredConnection[]
 
@@ -1284,7 +1334,6 @@ model EmailVerificationToken {
   createdAt    DateTime @default(now())
   expiresAt    DateTime
 }
-
 
 // One record per business per public source that mentions it: a register
 // (MDEC, myProcurement, CIDB, JAKIM, MOTAC), an open dataset (data.gov.my,
@@ -1471,6 +1520,7 @@ model Opportunity {
   review         Review?
   feedback       Feedback[]
   problemReports ProblemReport[]
+  pastWork       PortfolioEntry?
   project        Project?
   activityEvents ActivityEvent[]
 
@@ -1637,7 +1687,7 @@ model Review {
   @@index([status])
 }
 
-// How one completed opportunity went, from each side of it: two or three
+// How one job went, from each side of it (PortfolioEntry): two or three
 // positive tags and a short comment. One per side per job, frozen once
 // written. See lib/feedback.js for how it differs from an Endorsement.
 //
@@ -1651,16 +1701,20 @@ model Review {
 model Feedback {
   id String @id @default(cuid())
 
-  opportunityId String
-  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  entryId String
+  entry   PortfolioEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  // Only for a job completed on ABRI.
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
 
   fromBusinessId String
   fromBusiness   Business @relation("FeedbackFrom", fields: [fromBusinessId], references: [id])
   toBusinessId   String
   toBusiness     Business @relation("FeedbackTo", fields: [toBusinessId], references: [id])
 
-  fromRole  String // "customer" (posted the job) | "vendor" (was chosen)
-  jobNumber Int    @default(1) // 2 = the second job they completed together
+  fromRole  String // "customer" | "vendor" | "partner" (nobody said who hired whom)
+  jobNumber Int      @default(1) // 2 = the second job they completed together
   tags      String[]
   comment   String
 
@@ -1677,7 +1731,8 @@ model Feedback {
 
   createdAt DateTime @default(now())
 
-  @@unique([opportunityId, fromBusinessId])
+  @@unique([entryId, fromBusinessId])
+  @@index([opportunityId])
   @@index([toBusinessId, status])
   @@index([status])
 }

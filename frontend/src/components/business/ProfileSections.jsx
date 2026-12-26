@@ -3,7 +3,7 @@ import { BadgeCheck, Clock, FileText, Globe, Mail, MapPin, MessageCircle, Phone,
 
 import { LockedFeature } from "@/components/app/LockedFeature";
 import { ContactRow, GatedContact, PinMap } from "@/components/business/ContactDetails";
-import { PortfolioList } from "@/components/business/PortfolioList";
+import { PastWork } from "@/components/business/PastWork";
 import { TIMELINE_COPY } from "@/components/business/VerificationTimeline";
 import { hostOf, linkClass } from "@/lib/contactDisplay";
 import { verificationLevelLabel } from "@/lib/trustLabels";
@@ -316,37 +316,10 @@ export function EndorsementsSection({ business, EndorsementCard }) {
   );
 }
 
-export function PortfolioSection({ business }) {
-  const entries = business.entries ?? [];
-  const top = business.portfolioSummary?.services?.slice(0, 3) ?? [];
+export function PastWorkSection({ business }) {
   return (
-    <Section title="Portfolio" subtitle="Work confirmed by the business on the other side, not self-reported.">
-      {entries.length === 0 ? (
-        <p className="text-sm text-grey-500 dark:text-muted-foreground">No confirmed work yet.</p>
-      ) : (
-        <>
-          {top.length > 0 && (
-            <ul className="space-y-1.5">
-              {top.map((g) => (
-                <li key={g.service} className="text-sm text-ink dark:text-foreground">
-                  <span className="font-semibold">{g.service}</span>
-                  <span className="text-grey-500 dark:text-muted-foreground">
-                    {" — "}
-                    {g.entries} {g.entries === 1 ? "job" : "jobs"} with {g.counterparties}{" "}
-                    {g.counterparties === 1 ? "business" : "different businesses"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <PortfolioList
-            entries={entries}
-            businessName={business.name}
-            businessId={business.id}
-            className="mt-4 border-t border-grey-200 pt-4 dark:border-border"
-          />
-        </>
-      )}
+    <Section title="Past work">
+      <PastWork business={business} />
     </Section>
   );
 }

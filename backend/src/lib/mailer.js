@@ -98,13 +98,14 @@ const FOOTER_TEXT =
 // rejections, password reset) shares this shape: a heading, a short message
 // and one button, with different copy. Heading and message are plain text
 // and escaped here, because they carry names people typed.
-function sendVerificationEmail({ to, subject, heading, message, link, buttonLabel }) {
+// `footer`: for the one email that goes to people who never used ABRI.
+function sendVerificationEmail({ to, subject, heading, message, link, buttonLabel, footer = FOOTER_TEXT }) {
   const label = buttonLabel ?? buttonLabelFor(link);
   const href = escapeHtml(link);
   return sendMail({
     to,
     subject,
-    text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${FOOTER_TEXT}\n`,
+    text: `${heading}\n\n${message}\n\n${label}:\n${link}\n\n--\n${footer}\n`,
     html: `
       <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #141413;">
         <p style="font-size: 18px; font-weight: bold; margin: 0 0 24px;">ABRI</p>
@@ -113,9 +114,24 @@ function sendVerificationEmail({ to, subject, heading, message, link, buttonLabe
         <p style="margin: 24px 0;"><a href="${href}" style="display: inline-block; padding: 12px 22px; background: #141413; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">${escapeHtml(label)}</a></p>
         <p style="color: #5e5d59; font-size: 13px; line-height: 1.5;">If the button doesn't work, copy this link into your browser:<br><a href="${href}" style="color: #5e5d59; word-break: break-all;">${href}</a></p>
         <hr style="border: none; border-top: 1px solid #e5e3dc; margin: 28px 0 16px;">
-        <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(FOOTER_TEXT)}</p>
+        <p style="color: #8a8984; font-size: 12px; line-height: 1.5;">${escapeHtml(footer)}</p>
       </div>
     `,
+  });
+}
+
+// "Did you work with them?", to someone who may never have heard of ABRI.
+// It carries the sender's business name and nothing else they typed, so it
+// can't be used to send a stranger a message.
+function sendWorkInviteEmail({ to, fromName, link, reminder = false }) {
+  return sendVerificationEmail({
+    to,
+    subject: `${reminder ? "Reminder: " : ""}${fromName} says you worked together`,
+    heading: "Did you work together?",
+    message: `${fromName} added a job they did with you to their profile on ABRI, Malaysia's verified business network. Have a look and tell us if it's right. It only shows if you confirm it.`,
+    link,
+    buttonLabel: "See the job",
+    footer: `You're receiving this because ${fromName} gave us this address for a business they worked with. To stop these emails, open the link above and choose "Don't email me again".`,
   });
 }
 
@@ -131,4 +147,4 @@ function devOnlyToken(token) {
   return showLinks ? token : undefined;
 }
 
-export { sendMail, sendVerificationEmail, devOnlyToken, recordMailEvent };
+export { sendMail, sendVerificationEmail, sendWorkInviteEmail, devOnlyToken, recordMailEvent };

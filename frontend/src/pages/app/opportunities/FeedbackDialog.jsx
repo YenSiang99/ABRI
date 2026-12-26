@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { leaveFeedback } from "@/lib/api/feedback";
+import { leaveFeedback, leaveWorkFeedback } from "@/lib/api/feedback";
 import { COMMENT_MAX, TAGS_FOR, TAGS_MAX, TAGS_MIN, TAG_LABEL } from "@/lib/feedback";
 import { ProblemDialog } from "./ProblemDialog";
 import { toast } from "@/lib/toast";
@@ -21,7 +21,9 @@ import { cn } from "@/lib/utils";
 // line. `role` is the writer's: the customer and the vendor pick from
 // different lists. The server's tone check may send it back to reword; they
 // can also send it anyway, and ABRI checks it before it shows.
-function FeedbackDialog({ open, onOpenChange, opportunityId, role, partner, onSaved }) {
+// `entryId` when it's opened from past work, where `opportunityId` is only
+// set for a job done on ABRI: those can go wrong privately, the rest can't.
+function FeedbackDialog({ open, onOpenChange, entryId, opportunityId, role, partner, onSaved }) {
   const [tags, setTags] = useState([]);
   const [comment, setComment] = useState("");
   const [toneIssue, setToneIssue] = useState(null);
@@ -36,9 +38,10 @@ function FeedbackDialog({ open, onOpenChange, opportunityId, role, partner, onSa
     if (!comment.trim()) return toast.error("Add a short comment.");
     setSaving(true);
     try {
-      const res = await leaveFeedback(opportunityId, { tags, comment: comment.trim(), postAnyway });
+      const body = { tags, comment: comment.trim(), postAnyway };
+      const res = entryId ? await leaveWorkFeedback(entryId, body) : await leaveFeedback(opportunityId, body);
       if (res.toneIssue) return setToneIssue(res.toneIssue);
-      const held = res.opportunity.myFeedback?.status === "held";
+      const held = (res.feedback ?? res.opportunity.myFeedback)?.status === "held";
       toast.success(held ? "Sent. ABRI will check it before it shows." : "Feedback sent. It's on their profile.");
       onOpenChange(false);
       onSaved?.(res.opportunity);
@@ -103,17 +106,19 @@ function FeedbackDialog({ open, onOpenChange, opportunityId, role, partner, onSa
                 <div>
                   {toneIssue}
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => {
-                        onOpenChange(false);
-                        setReporting(true);
-                      }}
-                      className="font-medium underline"
-                    >
-                      Tell ABRI privately
-                    </button>
+                    {opportunityId && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => {
+                          onOpenChange(false);
+                          setReporting(true);
+                        }}
+                        className="font-medium underline"
+                      >
+                        Tell ABRI privately
+                      </button>
+                    )}
                     <button type="button" disabled={saving} onClick={() => send(true)} className="underline">
                       Send it anyway, for ABRI to check first
                     </button>

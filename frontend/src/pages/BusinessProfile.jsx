@@ -16,12 +16,11 @@ import {
   CardSection,
   ClaimStrip,
   ContactSection,
-  PortfolioSection,
+  PastWorkSection,
   VerificationSection,
   EndorsementsSection,
 } from "@/components/business/ProfileSections";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
-import { FeedbackSection } from "@/components/business/FeedbackSection";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "@/lib/toast";
 import { UNCLAIMED } from "@/lib/verificationLevels";
@@ -328,10 +327,9 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
           there is. */}
       <ContactSection business={business} first hideClaim={Boolean(inApp && actingBusiness)} />
       <AboutSection business={business} />
+      <PastWorkSection business={business} />
       <VerificationSection business={business} />
-      <FeedbackSection business={business} />
       <EndorsementsSection business={business} EndorsementCard={EndorsementCard} />
-      <PortfolioSection business={business} />
       <CardSection business={business} />
     </>
   );

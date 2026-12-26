@@ -10,6 +10,7 @@ import { sendVerificationEmail } from "./mailer.js";
 import { foundingGrantForApproval } from "./founding.js";
 import { dropAccountImages } from "./accountPhoto.js";
 import { audit } from "./audit.js";
+import { attachInvites } from "./workInvites.js";
 
 // Resolves the Business a claim is being submitted against — an existing
 // listing, or a brand new one. Deliberately does NOT touch the verification level or set any
@@ -152,6 +153,9 @@ async function approveClaimAndRejectRivals({ accountId, businessId, verification
   // checked a counterparty, found only a bare listing, and asked to be told
   // the moment somebody stood behind it.
   await notifyWatchers(business.id, { fromLevel: UNCLAIMED, toLevel: CLAIMED });
+
+  // Past work somebody asked this inbox, or this listing, to confirm.
+  await attachInvites(business, { email: account.emailVerified ? account.email : null });
 
   for (const rival of rivals) await emailRejectedClaimant(rival, business.name);
 

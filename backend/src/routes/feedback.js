@@ -1,12 +1,13 @@
 import { Router } from "express";
 
 import { prisma } from "../prisma.js";
-import { optionalAuth, requireAuth } from "../middleware/auth.js";
+import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
-import { DISPUTE_REASONS, feedbackFor } from "../lib/feedback.js";
+import { DISPUTE_REASONS } from "../lib/feedback.js";
 
-// Feedback read on a profile, and what the business it's about can do with
-// it. It's written from the opportunity (POST /opportunities/:id/feedback).
+// What a business can do with feedback about it. It's read with the job it's
+// about (GET /portfolio/for/:businessId) and written from there or from the
+// opportunity (lib/feedback.js leaveFeedback).
 
 const router = Router();
 
@@ -16,17 +17,6 @@ function fail(status, message) {
 
 const ownsBusiness = (account, businessId) =>
   Boolean(account) && account.businessId === businessId && account.claimStatus === "approved";
-
-// GET /feedback?businessId= — public, like the profile it sits on.
-router.get(
-  "/",
-  optionalAuth,
-  asyncHandler(async (req, res) => {
-    const businessId = typeof req.query.businessId === "string" ? req.query.businessId : "";
-    if (!businessId) fail(400, "Which business?");
-    res.json(await feedbackFor(businessId, ownsBusiness(req.account, businessId)));
-  }),
-);
 
 async function loadReceived(req) {
   const feedback = await prisma.feedback.findUnique({ where: { id: req.params.id } });
@@ -44,7 +34,7 @@ for (const [path, hide] of [["hide", true], ["show", false]]) {
       const feedback = await loadReceived(req);
       if (feedback.status !== "published") fail(400, "This feedback isn't on your profile.");
       await prisma.feedback.update({ where: { id: feedback.id }, data: { hiddenAt: hide ? new Date() : null } });
-      res.json(await feedbackFor(feedback.toBusinessId, true));
+      res.json({ ok: true });
     }),
   );
 }
@@ -65,7 +55,7 @@ router.post(
       where: { id: feedback.id },
       data: { status: "disputed", disputedAt: new Date(), disputeReason: reason, disputeNote: note || null },
     });
-    res.json(await feedbackFor(feedback.toBusinessId, true));
+    res.json({ ok: true });
   }),
 );
 

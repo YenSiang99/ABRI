@@ -37,6 +37,7 @@ async function clear() {
   await db.endorsement.deleteMany({ where: { id: { in: theirs } } });
   await db.card.deleteMany({ where: { businessId: mine } });
   await db.opportunity.deleteMany({ where: { postedById: mine } });
+  await db.portfolioEntry.deleteMany({ where: { OR: [{ businessAId: mine }, { businessBId: mine }] } });
   await db.connection.deleteMany({ where: { OR: [{ businessAId: mine }, { businessBId: mine }] } });
   await db.activityEvent.deleteMany({ where: { OR: [{ businessId: mine }, { actorBusinessId: mine }] } });
   await db.networkEvent.deleteMany({ where: { subjectBusinessId: mine } });

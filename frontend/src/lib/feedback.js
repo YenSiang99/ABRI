@@ -13,6 +13,7 @@ const TAG_LABEL = {
 const TAGS_FOR = {
   customer: ["on_time", "quality", "fair_price", "responsive", "great_to_work_with"],
   vendor: ["pays_on_time", "clear_brief", "responsive", "great_to_work_with"],
+  partner: ["on_time", "quality", "responsive", "great_to_work_with"],
 };
 const TAGS_MIN = 2;
 const TAGS_MAX = 3;
@@ -44,6 +45,9 @@ const PROBLEM_REASONS = [
   ["other", "Something else"],
 ];
 
+// "March 2026": past work is dated by month.
+const monthYear = (iso) => new Date(iso).toLocaleDateString("en-MY", { month: "long", year: "numeric", timeZone: "UTC" });
+
 const labelIn = (list, value) => list.find(([v]) => v === value)?.[1] ?? value;
 
 export {
@@ -55,5 +59,6 @@ export {
   TAGS_MIN,
   TAG_LABEL,
   labelIn,
+  monthYear,
   relationshipLine,
 };

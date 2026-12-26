@@ -1,7 +1,12 @@
 import { prisma } from "../prisma.js";
-import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
+import { createActivityEvent } from "./activityEvents.js";
+import { checkFeedbackTone } from "./feedbackTone.js";
 
-// FEEDBACK: how one completed job went, from each side of it (model
+function fail(status, message) {
+  throw Object.assign(new Error(message), { status });
+}
+
+// FEEDBACK: how one job went, from each side of it (model
 // Feedback). Not an endorsement: that vouches for a business once and is
 // accepted first; this is per job, shows straight away, and never counts
 // towards the endorsement total or level. No scores and no negative tags: a
@@ -12,6 +17,7 @@ import { LOGO_SELECT, withLogoUrl } from "./logoUrl.js";
 const TAGS = {
   customer: ["on_time", "quality", "fair_price", "responsive", "great_to_work_with"],
   vendor: ["pays_on_time", "clear_brief", "responsive", "great_to_work_with"],
+  partner: ["on_time", "quality", "responsive", "great_to_work_with"],
 };
 const TAGS_MIN = 2;
 const TAGS_MAX = 3;
@@ -38,22 +44,88 @@ function sidesOf(opportunity, businessId) {
   return null;
 }
 
+// The same for any past work: the customer hired, the vendor delivered.
+// "partner" when nobody said which was which (records from before Dec 2026).
+function sidesOfWork(entry, businessId) {
+  if (!businessId || (entry.businessAId !== businessId && entry.businessBId !== businessId)) return null;
+  const otherIsA = entry.businessBId === businessId;
+  const role = !entry.serviceProvidedById ? "partner" : entry.serviceProvidedById === businessId ? "vendor" : "customer";
+  return {
+    role,
+    otherId: otherIsA ? entry.businessAId : entry.businessBId,
+    other: otherIsA ? entry.businessA : entry.businessB,
+  };
+}
+
 // Which job this is between the two of them, whichever way round: 1 for the
-// first they completed together.
-function jobNumberFor(client, opportunity, aId, bId) {
-  const between = (poster, vendor) => ({
-    postedById: poster,
-    replies: { some: { businessId: vendor, status: "picked" } },
-  });
-  return client.opportunity
+// first they have on record together.
+function jobNumberFor(client, entry) {
+  return client.portfolioEntry
     .count({
       where: {
-        status: "completed",
-        closedAt: { lte: opportunity.closedAt },
-        OR: [between(aId, bId), between(bId, aId)],
+        status: "confirmed",
+        businessAId: entry.businessAId,
+        businessBId: entry.businessBId,
+        confirmedAt: { lte: entry.confirmedAt },
       },
     })
     .then((n) => Math.max(1, n));
+}
+
+// How one job went, from one side of it: two or three tags and a short
+// comment, once, on any plan. Returns { toneIssue } when the tone check wants
+// it reworded; sending it anyway (postAnyway) holds it for an admin.
+async function leaveFeedback({ entry, businessId, body }) {
+  const sides = sidesOfWork(entry, businessId);
+  const tags = Array.isArray(body?.tags) ? [...new Set(body.tags)] : [];
+  if (tags.some((t) => !TAGS[sides.role].includes(t))) fail(400, "Pick from the list.");
+  if (tags.length < TAGS_MIN || tags.length > TAGS_MAX) fail(400, "Pick two or three.");
+  const comment = typeof body?.comment === "string" ? body.comment.trim() : "";
+  if (!comment) fail(400, "Your comment can't be empty.");
+  if (comment.length > COMMENT_MAX) fail(400, `Your comment is too long (max ${COMMENT_MAX} characters).`);
+  const taken = () => fail(409, "You've already left feedback on this job.");
+  const where = { entryId_fromBusinessId: { entryId: entry.id, fromBusinessId: businessId } };
+  if (await prisma.feedback.findUnique({ where })) taken();
+
+  const tone = await checkFeedbackTone({
+    comment,
+    job: entry.title ?? entry.service ?? "Past work",
+    canReport: Boolean(entry.opportunityId),
+  });
+  if (!tone.ok && body?.postAnyway !== true) return { toneIssue: tone.reason };
+  const held = !tone.ok || Boolean(tone.unchecked);
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const feedback = await tx.feedback.create({
+        data: {
+          entryId: entry.id,
+          opportunityId: entry.opportunityId,
+          fromBusinessId: businessId,
+          toBusinessId: sides.otherId,
+          fromRole: sides.role,
+          jobNumber: await jobNumberFor(tx, entry),
+          tags,
+          comment,
+          status: held ? "held" : "published",
+          toneNote: held ? (tone.reason ?? "The check wasn't available, so nobody has read this yet.") : null,
+        },
+      });
+      // Held feedback tells them nothing until an admin publishes it.
+      if (!held) {
+        await createActivityEvent(tx, {
+          businessId: sides.otherId,
+          actorBusinessId: businessId,
+          type: "feedback_received",
+          opportunityId: entry.opportunityId,
+        });
+      }
+      return { feedback: serializeMine(feedback) };
+    });
+  } catch (err) {
+    if (err.code === "P2002") taken();
+    throw err;
+  }
 }
 
 // "Most praised for": the tags most often picked, over everything visible.
@@ -82,57 +154,13 @@ function serializeMine(f) {
   };
 }
 
-const FROM_SELECT = { select: { id: true, name: true, category: true, verificationLevel: true, ...LOGO_SELECT } };
-
-// A business's feedback, newest first. The business itself also gets what
-// isn't public (hidden, disputed), and the buttons for it.
-async function feedbackFor(businessId, isOwner) {
-  const where = isOwner
-    ? { toBusinessId: businessId, status: { in: ["published", "disputed"] } }
-    : { toBusinessId: businessId, ...VISIBLE };
-  const [rows, visible] = await Promise.all([
-    prisma.feedback.findMany({
-      where,
-      include: { fromBusiness: FROM_SELECT, opportunity: { select: { title: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    }),
-    prisma.feedback.findMany({ where: { toBusinessId: businessId, ...VISIBLE }, select: { tags: true } }),
-  ]);
-  return {
-    count: visible.length,
-    topTags: topTags(visible),
-    feedback: rows.map((f) => ({
-      id: f.id,
-      fromRole: f.fromRole,
-      jobNumber: f.jobNumber,
-      tags: f.tags,
-      comment: f.comment,
-      createdAt: f.createdAt,
-      job: f.opportunity.title,
-      fromBusiness: withLogoUrl(f.fromBusiness),
-      ...(isOwner
-        ? {
-            mine: true,
-            hidden: Boolean(f.hiddenAt),
-            disputed: f.status === "disputed",
-            // One ruling per piece of feedback; after that they can hide it.
-            canDispute: f.status === "published" && !f.decidedAt,
-          }
-        : {}),
-    })),
-  };
-}
-
 export {
-  COMMENT_MAX,
   DISPUTE_REASONS,
   PROBLEM_REASONS,
-  TAGS,
-  TAGS_MAX,
-  TAGS_MIN,
-  feedbackFor,
-  jobNumberFor,
+  VISIBLE,
+  leaveFeedback,
   serializeMine,
   sidesOf,
+  sidesOfWork,
+  topTags,
 };

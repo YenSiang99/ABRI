@@ -81,19 +81,25 @@ function Privacy() {
         If you claim a listing that already has an email address on file, we can send a one-time
         code to that address so the business can confirm the claim. We also send emails to
         confirm your address, to tell you the outcome of a claim, and about activity on your
-        account. Emails are delivered through an email service provider acting on our behalf.
+        account. If a member tells us they worked with your business, they can give us your email
+        so we can ask you to confirm it. We use it for that invitation and one reminder, and every
+        invitation links to a page where you can stop them. Emails are delivered through an email service provider acting on our behalf.
       </p>
 
       <h2>4. What you do on ABRI</h2>
       <p>
         We record activity that the product is built on: endorsements you give and receive and their
-        testimonials, feedback on jobs completed through ABRI, connections and follows, businesses you check or watch, and which
+        testimonials, past work you add with its photos, feedback on that work, connections and follows, businesses you check or watch, and which
         businesses open your profile. Some of this is visible to others by design:
       </p>
       <ul>
         <li>published endorsements and testimonials appear on both businesses&rsquo; profiles;</li>
         <li>
-          feedback on a completed job appears on the other business&rsquo;s profile, unless they hide
+          past work appears on both businesses&rsquo; profiles once both have agreed to it, and
+          either can hide it from their own;
+        </li>
+        <li>
+          feedback on past work appears on the other business&rsquo;s profile, unless they hide
           or dispute it. A problem you report to us about a job is seen only by our team;
         </li>
         <li>

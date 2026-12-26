@@ -1,4 +1,5 @@
-import { apiFetch } from "./client";
+import { cropToBlob, loadImage } from "@/lib/photo";
+import { API_URL, apiFetch } from "./client";
 
 // "We worked together" records, confirmed by both sides.
 //
@@ -8,15 +9,55 @@ import { apiFetch } from "./client";
 // Confirm/Decline when it is false, Withdraw when it is true. Rendering
 // Confirm to a proposer produces a button that always 403s.
 
-// Propose one. `service` must be a catalogue value (see api/serviceCatalogue),
-// `occurredOn` any date in the month the work happened — the server floors it
-// to the first of that month.
-function proposePortfolioEntry({ businessId, service, note, occurredOn }) {
-  return apiFetch("/portfolio", {
-    method: "POST",
-    body: { businessId, service, note, occurredOn },
-  }).then((d) => d.entry);
+// { topTags: [{ tag, count }], work } — a profile's past work, newest first,
+// each with its photos and what both sides said. The business itself also
+// gets what visitors don't (pending, hidden).
+const fetchPastWork = (businessId) => apiFetch(`/portfolio/for/${encodeURIComponent(businessId)}`);
+
+// { title, note, service, occurredOn, serviceProvidedById } and who it was
+// with: businessId, or inviteName, plus inviteEmail when they haven't joined.
+const proposePastWork = (body) => apiFetch("/portfolio", { method: "POST", body }).then((d) => d.entry);
+
+const hidePastWork = (id) => apiFetch(`/portfolio/${id}/hide`, { method: "POST" });
+const showPastWork = (id) => apiFetch(`/portfolio/${id}/show`, { method: "POST" });
+
+const PHOTOS_MAX = 4;
+const PHOTO_MAX_BYTES = 1024 * 1024;
+
+// Shrunk to at most 1600 px on its longer side before it's sent.
+async function addWorkPhoto(id, file) {
+  const { img, url } = await loadImage(file);
+  let blob;
+  try {
+    const aspect = img.naturalWidth / img.naturalHeight;
+    blob = await cropToBlob(img, { cx: 0.5, cy: 0.5, zoom: 1 }, aspect, 1600 * Math.min(1, aspect), 0, PHOTO_MAX_BYTES);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  let res;
+  try {
+    res = await fetch(`${API_URL}/portfolio/${id}/photos`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: blob,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error ?? "That photo couldn't be uploaded. Please try again.");
+  return data.photo;
 }
+
+const removeWorkPhoto = (photoId) => apiFetch(`/portfolio/photos/${photoId}`, { method: "DELETE" });
+
+// The link in an invitation email. See pages/WorkInvite.jsx.
+const invitePath = (token) => `/portfolio/invite/${encodeURIComponent(token)}`;
+const fetchWorkInvite = (token) => apiFetch(invitePath(token)).then((d) => d.invite);
+const attachWorkInvite = (token) => apiFetch(`${invitePath(token)}/attach`, { method: "POST" });
+const declineWorkInvite = (token) => apiFetch(`${invitePath(token)}/decline`, { method: "POST" });
+const stopWorkInvites = (token) => apiFetch(`${invitePath(token)}/stop`, { method: "POST" });
 
 function confirmPortfolioEntry(id) {
   return apiFetch(`/portfolio/${id}/confirm`, { method: "POST" }).then((d) => d.entry);
@@ -43,7 +84,17 @@ function fetchPortfolio(status) {
 }
 
 export {
-  proposePortfolioEntry,
+  PHOTOS_MAX,
+  addWorkPhoto,
+  attachWorkInvite,
+  declineWorkInvite,
+  fetchPastWork,
+  fetchWorkInvite,
+  hidePastWork,
+  proposePastWork,
+  removeWorkPhoto,
+  showPastWork,
+  stopWorkInvites,
   confirmPortfolioEntry,
   declinePortfolioEntry,
   withdrawPortfolioEntry,

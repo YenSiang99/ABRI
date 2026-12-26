@@ -160,7 +160,7 @@ router.get("/share/business/:id", asyncHandler(async (req, res) => {
 
 router.get("/robots.txt", (_req, res) => {
   const origin = siteOrigin();
-  res.type("text/plain").send(`User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /admin/\nDisallow: /login\nDisallow: /register\nDisallow: /forgot-password\nDisallow: /reset-password/\nDisallow: /verify-claim/\n\nSitemap: ${origin}/sitemap.xml\n`);
+  res.type("text/plain").send(`User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /admin/\nDisallow: /login\nDisallow: /register\nDisallow: /forgot-password\nDisallow: /reset-password/\nDisallow: /verify-claim/\nDisallow: /work/\n\nSitemap: ${origin}/sitemap.xml\n`);
 });
 
 export { router as seoRouter, siteOrigin };

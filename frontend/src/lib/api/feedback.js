@@ -1,13 +1,11 @@
 import { apiFetch } from "./client";
 
 // Mirrors backend/src/routes/feedback.js, and the feedback and problem routes
-// in backend/src/routes/opportunities.js.
+// in backend/src/routes/opportunities.js and portfolio.js.
 
 const post = (path, body = {}) => apiFetch(path, { method: "POST", body });
 
-// { count, topTags: [{ tag, count }], feedback }. The business itself also
-// gets what isn't public. The three below resolve to the same, fresh.
-const fetchFeedback = (businessId) => apiFetch(`/feedback?businessId=${encodeURIComponent(businessId)}`);
+// What the business it's about can do with it.
 const hideFeedback = (id) => post(`/feedback/${id}/hide`);
 const showFeedback = (id) => post(`/feedback/${id}/show`);
 const disputeFeedback = (id, { reason, note }) => post(`/feedback/${id}/dispute`, { reason, note });
@@ -17,8 +15,13 @@ const disputeFeedback = (id, { reason, note }) => post(`/feedback/${id}/dispute`
 const leaveFeedback = (opportunityId, { tags, comment, postAnyway = false }) =>
   post(`/opportunities/${opportunityId}/feedback`, { tags, comment, postAnyway });
 
-// Completed jobs the caller hasn't left feedback on: [{ id, title, closedAt, role, business }]
-const fetchFeedbackWaiting = () => apiFetch("/opportunities/feedback/waiting").then((d) => d.jobs);
+// The same, for any past work: resolves to { feedback } or { toneIssue }.
+const leaveWorkFeedback = (entryId, { tags, comment, postAnyway = false }) =>
+  post(`/portfolio/${entryId}/feedback`, { tags, comment, postAnyway });
+
+// Past work the caller hasn't left feedback on:
+// [{ id, opportunityId, title, confirmedAt, role, business }]
+const fetchFeedbackWaiting = () => apiFetch("/portfolio/feedback/waiting").then((d) => d.jobs);
 
 // Private to ABRI. Resolves to the opportunity.
 const reportProblem = (opportunityId, { reason, note }) =>
@@ -26,10 +29,10 @@ const reportProblem = (opportunityId, { reason, note }) =>
 
 export {
   disputeFeedback,
-  fetchFeedback,
   fetchFeedbackWaiting,
   hideFeedback,
   leaveFeedback,
+  leaveWorkFeedback,
   reportProblem,
   showFeedback,
 };

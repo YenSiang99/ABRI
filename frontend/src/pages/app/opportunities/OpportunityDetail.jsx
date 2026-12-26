@@ -235,7 +235,7 @@ function ProofRow({ entry }) {
     <div className="flex items-start gap-2.5">
       <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
       <div className="min-w-0 text-sm">
-        <div className="font-medium text-foreground">{entry.service || "Work together"}</div>
+        <div className="font-medium text-foreground">{entry.title}</div>
         <div className="text-xs text-muted-foreground">
           For{" "}
           <Link to={`/app/business/${entry.client.id}`} className="hover:underline">
@@ -527,7 +527,7 @@ function ReplyBox({ opportunity, busy, run }) {
                       {on && <Check className="h-3 w-3" />}
                     </span>
                     <span className="min-w-0 text-sm">
-                      <span className="block font-medium text-foreground">{e.service || "Work together"}</span>
+                      <span className="block font-medium text-foreground">{e.title}</span>
                       <span className="block text-xs text-muted-foreground">
                         For {e.client.name} · {monthYear(e.occurredOn)} · confirmed
                       </span>

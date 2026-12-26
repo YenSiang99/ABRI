@@ -22,6 +22,9 @@ const LIMITS = {
   replies: { free: 2, plus: 20, pro: null, enterprise: null },
   openPosts: { free: 1, plus: null, pro: null, enterprise: null },
   requests: { free: 5, plus: null, pro: null, enterprise: null },
+  // Emails asking someone outside ABRI to confirm past work. The same on
+  // every plan: it stops spam, it isn't something to sell.
+  workInvites: { free: 10, plus: 10, pro: 10, enterprise: 10 },
   acceptedEndorsements: { free: 2, plus: null, pro: null, enterprise: null },
 };
 
@@ -76,6 +79,9 @@ function limitMessage(kind, tier, max, next) {
   }
   if (kind === "acceptedEndorsements") {
     return `You've accepted ${plural(max, "endorsement", "endorsements")}, the most on ${TIER_NAME[tier]}.${upsell}`;
+  }
+  if (kind === "workInvites") {
+    return `You've sent ${max} invitations this month, the most we allow. You can send more from ${resetDay()}.`;
   }
   const what = kind === "replies" ? ["reply", "replies"] : ["connection request", "connection requests"];
   return `You've used your ${max} ${free}${what[max === 1 ? 0 : 1]} this month.${upsell} Yours start again on ${resetDay()}.`;

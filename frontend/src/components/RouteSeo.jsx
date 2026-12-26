@@ -64,7 +64,7 @@ const PAGE_META = {
 function RouteSeo() {
   const { pathname } = useLocation();
   const privatePath = pathname.startsWith("/app") || pathname.startsWith("/admin");
-  const utilityPath = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-claim", "/m/"].some(
+  const utilityPath = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-claim", "/work/", "/m/"].some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 

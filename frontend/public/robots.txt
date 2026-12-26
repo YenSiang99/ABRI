@@ -7,5 +7,6 @@ Disallow: /register
 Disallow: /forgot-password
 Disallow: /reset-password/
 Disallow: /verify-claim/
+Disallow: /work/
 
 Sitemap: https://abri.asia/sitemap.xml
