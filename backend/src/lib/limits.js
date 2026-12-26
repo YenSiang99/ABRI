@@ -12,13 +12,21 @@ import { MEMBERSHIP_TIER_RANK } from "./entitlements.js";
 // somebody: accepting a request, a card tap, choosing a business, marking
 // work completed, reviewing, withdrawing, closing and reporting.
 //
+// acceptedEndorsements is a total, not a monthly allowance: how many can be
+// published on the profile at once. One more still arrives and can be read,
+// declined or reported. A business that drops to Free keeps what it has.
+//
 // null is no limit. The pricing table repeats these numbers
 // (frontend/src/lib/membershipTiers.js); change both together.
 const LIMITS = {
   replies: { free: 2, plus: 20, pro: null, enterprise: null },
   openPosts: { free: 1, plus: null, pro: null, enterprise: null },
   requests: { free: 5, plus: null, pro: null, enterprise: null },
+  acceptedEndorsements: { free: 2, plus: null, pro: null, enterprise: null },
 };
+
+// Counted from their own rows; the rest are monthly, from UsageEvent.
+const STANDING = new Set(["openPosts", "acceptedEndorsements"]);
 
 const TIER_NAME = { free: "Free", plus: "Plus", pro: "Pro", enterprise: "Enterprise" };
 
@@ -48,8 +56,14 @@ function countUsed(client, businessId, kind) {
   if (kind === "openPosts") {
     return client.opportunity.count({ where: { postedById: businessId, status: "open" } });
   }
+  if (kind === "acceptedEndorsements") {
+    return client.endorsement.count({ where: { toBusinessId: businessId, status: "published" } });
+  }
   return client.usageEvent.count({ where: { businessId, kind, createdAt: { gte: monthBounds().start } } });
 }
+
+const resetDay = () =>
+  monthBounds().next.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" });
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -60,8 +74,11 @@ function limitMessage(kind, tier, max, next) {
   if (kind === "openPosts") {
     return `You can have ${plural(max, "post", "posts")} open at a time on ${TIER_NAME[tier]}. Close it or choose a business first.${upsell}`;
   }
+  if (kind === "acceptedEndorsements") {
+    return `You've accepted ${plural(max, "endorsement", "endorsements")}, the most on ${TIER_NAME[tier]}.${upsell}`;
+  }
   const what = kind === "replies" ? ["reply", "replies"] : ["connection request", "connection requests"];
-  return `You've used your ${max} ${free}${what[max === 1 ? 0 : 1]} this month.${upsell}`;
+  return `You've used your ${max} ${free}${what[max === 1 ? 0 : 1]} this month.${upsell} Yours start again on ${resetDay()}.`;
 }
 
 // What a business at its limit is told, and the first plan that gives more.
@@ -73,6 +90,11 @@ function blockedBy(business, kind, max) {
       (LIMITS[kind][t] === null || LIMITS[kind][t] > max),
   );
   return { message: limitMessage(kind, tier, max, next), requiredMembershipTier: next };
+}
+
+function refuse(business, kind, max) {
+  const { message, requiredMembershipTier } = blockedBy(business, kind, max);
+  throw Object.assign(new Error(message), { status: 402, requiredMembershipTier });
 }
 
 // Whether this business already spent one on that subject this month, so
@@ -96,13 +118,18 @@ async function spend(tx, business, kind, subjectId = null) {
   const max = limitFor(business, kind);
   if (max !== null) await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${business.id} FOR NO KEY UPDATE`;
 
-  const metered = kind !== "openPosts";
+  const metered = !STANDING.has(kind);
   if (metered && (await alreadySpent(tx, business.id, kind, subjectId))) return;
   if (max !== null && (await countUsed(tx, business.id, kind)) >= max) {
-    const { message, requiredMembershipTier } = blockedBy(business, kind, max);
-    throw Object.assign(new Error(message), { status: 402, requiredMembershipTier });
+    refuse(business, kind, max);
   }
   if (metered) await tx.usageEvent.create({ data: { businessId: business.id, kind, subjectId } });
+}
+
+// The same refusal without spending anything.
+async function assertRoom(business, kind) {
+  const max = limitFor(business, kind);
+  if (max !== null && (await countUsed(prisma, business.id, kind)) >= max) refuse(business, kind, max);
 }
 
 // What the owner's own screens show: { replies: { used, max, blocked }, … ,
@@ -122,4 +149,4 @@ async function usageFor(business) {
   };
 }
 
-export { LIMITS, spend, alreadySpent, usageFor, monthBounds };
+export { LIMITS, TIER_NAME, spend, assertRoom, alreadySpent, usageFor, monthBounds };

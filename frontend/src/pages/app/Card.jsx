@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { Radio, ArrowUpRight, Copy, Check } from "lucide-react";
 import { fetchMyCard, reissueMyCard } from "@/lib/api/cards";
 import { toast } from "@/lib/toast";
-import { LockedFeature } from "@/components/app/LockedFeature";
+import { useBlocked } from "@/components/app/Blocked";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { membershipTierAllows } from "@/lib/membershipTiers";
 import { CLAIMED } from "@/lib/verificationLevels";
@@ -119,7 +120,7 @@ function CardLink() {
 //
 // `preview` changes exactly one thing: the bottom-right legend. "TAP TO
 // VERIFY" describes a card that exists and is in someone's hand, which is
-// false for a Free member — and the card face is the part most likely to be
+// false until it is printed — and the card face is the part most likely to be
 // screenshotted away from the caption explaining it. The label has to travel
 // with the image.
 function CardFace({ business, preview = false }) {
@@ -148,7 +149,13 @@ function CardFace({ business, preview = false }) {
         </div>
       </div>
       <div className="absolute right-8 bottom-6 left-8 flex items-end justify-between font-mono text-[10px] opacity-70">
-        <span>SSM {business.ssm}</span>
+        <span>
+          {business.verificationLevel !== CLAIMED
+            ? `SSM ${business.ssm}`
+            : business.ssm
+              ? "SSM BEING CHECKED"
+              : "SSM NOT ADDED YET"}
+        </span>
         {preview ? (
           <span>PREVIEW · NOT YET PRINTED</span>
         ) : (
@@ -161,9 +168,35 @@ function CardFace({ business, preview = false }) {
   );
 }
 
-// Shown by all three states of this page — verification lock, plan lock,
-// and the real thing — so a member who can't use the card still reads what
-// the card is for rather than landing on a bare panel.
+function GetCard() {
+  const { refreshAccount } = useAuth();
+  const blocked = useBlocked();
+  const [busy, setBusy] = useState(false);
+
+  async function get() {
+    setBusy(true);
+    try {
+      await fetchMyCard();
+      // It went through: they were verified or upgraded since this loaded.
+      await refreshAccount();
+    } catch (err) {
+      if (!blocked.explain(err)) toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button className="mt-5" onClick={get} disabled={busy}>
+        Get my card
+      </Button>
+      {blocked.dialog}
+    </>
+  );
+}
+
+// Shared by the preview and the real thing.
 function CardFrame({ children }) {
   return (
     <PageFrame title="NFC card" description="Tap it on a phone to share your details and show you're a verified business.">
@@ -175,59 +208,18 @@ function CardFrame({ children }) {
 function Card() {
   const { business } = useAuth();
 
-  // Verification lock first, and it wins when both apply — same precedence
-  // as the endorsements tab in BusinessProfile.jsx. "Finish getting verified" is
-  // more useful to someone who can't use the feature either way than "this
-  // is on a paid plan", which would only be true after they had.
-  if (business.verificationLevel === CLAIMED) {
-    return (
-      <CardFrame>
-        <div>
-          <LockedFeature
-            title="NFC card unlocks after ABRI verification"
-            description="Once our team has verified your business, your card shows here, with your verified details on it."
-          />
-        </div>
-      </CardFrame>
-    );
-  }
-
-  // Free members get the card SHOWN to them rather than a locked panel — the
-  // artwork with their own name on it is a better argument for Plus than a
-  // description of it ever was. Same principle as the endorsement buttons in
-  // components/app/UpgradePrompt.jsx: don't hide the thing you're selling.
-  //
-  // Note the ordering: the T1 check above wins, so this preview is only ever
-  // reached by a verified business. A T1 member has no public `ssm`, and the
-  // card face would render "SSM null".
-  if (!membershipTierAllows(business.membershipTier, "nfcCard")) {
+  // Not verified yet, or on Free: the card is SHOWN, with their own details on
+  // it, and "Get my card" says what's missing. The server decides which reason
+  // applies (backend routes/cards.js) and mints no link until neither does.
+  if (business.verificationLevel === CLAIMED || !membershipTierAllows(business.membershipTier, "nfcCard")) {
     return (
       <CardFrame>
         <div className="max-w-xl">
           <CardFace business={business} preview />
-
           <p className="mt-6 text-sm text-muted-foreground">
-            This is your card, with your real details on it. Plus gets it printed and posted — one
-            tap opens your verified profile, badge and endorsement count first, for someone who has never
-            heard of ABRI.
+            Your card, with your real details. One tap opens your profile, badge and endorsements on their phone.
           </p>
-
-          {/* Same mono chip and "See tiers" link as
-              components/app/LockedFeature.jsx and UpgradePrompt.jsx. Not
-              LockedFeature itself: that renders a dashed panel around a lock
-              icon, which is the right shape for a shut door and the wrong one
-              here, where the point is that the door is see-through. */}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <span className="rounded-sm border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
-              Included in Plus
-            </span>
-            <Link
-              to="/app/settings/plan"
-              className="text-sm font-semibold text-foreground underline underline-offset-4"
-            >
-              See tiers →
-            </Link>
-          </div>
+          <GetCard />
         </div>
       </CardFrame>
     );

@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/app/ActionList";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
-import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
 import { useAuth } from "@/context/AuthContext";
 import { fetchFeed } from "@/lib/api/feed";
 import { FeedRow } from "./FeedCard";
@@ -21,9 +20,7 @@ function NetworkNews({ className }) {
   const [cursor, setCursor] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const { refreshAccount } = useAuth();
-  const endorsementGate = useUpgradeGate("giveEndorsement");
   const [endorsementTarget, setEndorsementTarget] = useState(null);
-  const openEndorsement = endorsementGate.guard((target) => setEndorsementTarget(target));
 
   useEffect(() => {
     let live = true;
@@ -94,7 +91,7 @@ function NetworkNews({ className }) {
         <>
           <ul className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card px-5">
             {events.map((event) => (
-              <FeedRow key={event.id} event={event} onEndorse={openEndorsement} />
+              <FeedRow key={event.id} event={event} onEndorse={setEndorsementTarget} />
             ))}
           </ul>
           {cursor && (
@@ -113,7 +110,6 @@ function NetworkNews({ className }) {
           await refreshAccount();
         }}
       />
-      <UpgradePrompt gate={endorsementGate} />
     </section>
   );
 }

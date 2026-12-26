@@ -1,0 +1,45 @@
+# Who can do what on ABRI
+
+The quick reference. Checked against the code on 25 Dec 2026. The server enforces these; the numbers live in `backend/src/lib/limits.js`, `endorsementCap.js`, `entitlements.js` and `verificationGate.js`. Change them there, then here and in `frontend/src/lib/membershipTiers.js`.
+
+**The rule:** everyone sees the real screens and can fill in the forms. The message about verification or plan appears when they press the final button.
+
+"Not verified" is a claimed business that isn't ABRI Verified yet, on any plan. The other columns are for verified businesses.
+
+| | Not verified | Free | Plus | Pro |
+|---|---|---|---|---|
+| **Opportunities** | | | | |
+| Read them | Yes | Yes | Yes | Yes |
+| Reply | Write it, can't send | 2 a month | 20 a month | Unlimited |
+| Post | Write it, can't post | 1 open at a time | Unlimited | Unlimited |
+| Choose, complete, review, close | Yes | Yes | Yes | Yes |
+| **Connections** | | | | |
+| Send a request | No | 5 a month | Unlimited | Unlimited |
+| Accept a request | Yes | Yes | Yes | Yes |
+| Connect by tapping a card | Yes | Yes | Yes | Yes |
+| **Endorsements** | | | | |
+| Give | Write it, can't send | Write it, can't send | 20 per 30 days | 40 per 30 days |
+| Receive and read | No, others can't endorse them yet | Yes | Yes | Yes |
+| Accept onto their profile | No | 2 in total | Unlimited | Unlimited |
+| Decline or report | Yes | Yes | Yes | Yes |
+| Visitors can read the words | No | No, only the number | Yes | Yes |
+| **NFC card** | | | | |
+| See their card | Yes, preview | Yes, preview | Yes | Yes |
+| Card link | No | No | Yes | Yes |
+| **Insight** | | | | |
+| How many viewed them | Yes | Yes | Yes | Yes |
+| Who viewed them | No, plans start once verified | No | No | Yes |
+| Record of who they checked | No, plans start once verified | No | No | Yes |
+| Alerts on a business (the bell) | No, plans start once verified | No | No | Yes |
+| See endorsers they already know | No, plans start once verified | No | Yes | Yes |
+| **Always open** | | | | |
+| Directory, profiles, contact details | Yes | Yes | Yes | Yes |
+| Edit their own profile | Yes | Yes | Yes | Yes |
+
+- **Founding members** are on Pro.
+- **No approved business yet:** the claim page, the directory and profiles only.
+- **Enterprise:** as Pro, with 100 endorsements per 30 days.
+- Monthly limits restart on the 1st, Malaysia time. A withdrawn reply still counts.
+- An endorsement nobody answers closes after 14 days, including a Free member's 3rd.
+- Dropping to Free keeps existing connections, posts and accepted endorsements.
+- Card printing and posting isn't built yet: "Yes" is the link and preview.

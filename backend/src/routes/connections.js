@@ -15,6 +15,7 @@ import {
 import { UNCLAIMED } from "../lib/verificationLevels.js";
 import { resolveCard } from "../lib/cards.js";
 import { spend } from "../lib/limits.js";
+import { requireVerified } from "../lib/verificationGate.js";
 
 const router = Router();
 
@@ -143,8 +144,6 @@ router.post(
 
     const target = await prisma.business.findUnique({ where: { id: businessId } });
     if (!target) fail(404, "Business not found.");
-    // No caller-side tier check to match: an account only has a businessId
-    // at all by way of an approved claim, which sets T1.
     if (target.verificationLevel === UNCLAIMED) fail(400, "This business hasn't been claimed yet.");
 
     const pair = orderedPair(own.id, target.id);
@@ -183,6 +182,10 @@ router.post(
       }
       return respondWithConnection(res, existing.id, own.id);
     }
+
+    // Only a new request waits for verification. Answering one returned above,
+    // and a tap is the other business handing over their card.
+    if (!AUTO_ACCEPT_SOURCES.has(source)) requireVerified(own, "send connection requests");
 
     try {
       const connection = await prisma.$transaction(async (tx) => {

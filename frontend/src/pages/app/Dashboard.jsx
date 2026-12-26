@@ -114,7 +114,7 @@ function ProfileSetup({ account, business }) {
   );
 }
 
-function Reach({ views, endorsements, pending }) {
+function Reach({ views, endorsements }) {
   const count = views?.viewerCount;
   return (
     <div className={cn(CARD, "flex flex-col p-6 md:p-7")}>
@@ -125,14 +125,8 @@ function Reach({ views, endorsements, pending }) {
       </p>
       <div className="mt-auto flex items-center justify-between border-t border-border pt-4 text-sm">
         <span className="text-muted-foreground">
-          {pending ? (
-            "Endorsements open after verification"
-          ) : (
-            <>
-              <span className="font-semibold text-foreground">{endorsements}</span>{" "}
-              {endorsements === 1 ? "endorsement" : "endorsements"}
-            </>
-          )}
+          <span className="font-semibold text-foreground">{endorsements}</span>{" "}
+          {endorsements === 1 ? "endorsement" : "endorsements"}
         </span>
         <Link to="/app/profile/viewers" className="font-medium text-foreground underline-offset-4 hover:underline">
           See who
@@ -462,7 +456,7 @@ function Dashboard() {
         <div className="mt-6 space-y-3">
           {pending && business.ssm && (
             <Prompt to="/app/settings/verification" title="We're checking your business">
-              Usually done within a couple of working days. Endorsements and your NFC card open once it&rsquo;s done.
+              Usually done within a couple of working days. Look around meanwhile: you can send replies, posts and requests once it&rsquo;s done.
             </Prompt>
           )}
           {pending && !business.ssm && (
@@ -483,7 +477,7 @@ function Dashboard() {
         <div className="lg:col-span-2">
           <ProfileSetup account={account} business={business} />
         </div>
-        <Reach views={views} endorsements={business.endorsements?.length ?? 0} pending={pending} />
+        <Reach views={views} endorsements={business.endorsements?.length ?? 0} />
       </div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-2">

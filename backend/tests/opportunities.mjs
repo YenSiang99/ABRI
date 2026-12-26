@@ -46,7 +46,7 @@ await db.business.deleteMany({ where: { id: { in: allIds } } });
 
 const hash = await hashPassword(PASSWORD);
 for (const [key, id] of Object.entries(ids)) {
-  await db.business.create({ data: { id, name: `E2E Opp ${key}`, category: "Law", location: "Petaling Jaya", verificationLevel: "L1", membershipTier: "pro" } });
+  await db.business.create({ data: { id, name: `E2E Opp ${key}`, category: "Law", location: "Petaling Jaya", verificationLevel: "L2", membershipTier: "pro" } });
   await db.account.create({ data: { email: `${id}@e2e.test`, phone: "60100000000", name: `Opp ${key}`, role: "Director", passwordHash: hash, emailVerified: true, businessId: id, claimStatus: "approved", verificationMethod: "manual" } });
 }
 const poster = await login(`${ids.poster}@e2e.test`);

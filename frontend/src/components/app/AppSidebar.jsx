@@ -6,7 +6,6 @@ import {
   LogOut,
   X,
   ShieldCheck,
-  Lock,
   ClipboardCheck,
   Flag,
   Inbox,
@@ -29,7 +28,6 @@ import {
   membershipTierLabel,
   canUpgradeFromMembershipTier,
 } from "@/lib/membershipTiers";
-import { CLAIMED } from "@/lib/verificationLevels";
 import { AbriMark } from "@/components/layout/AbriMark";
 
 // SIX PAGES, NO GROUPS (Dec 2026). The menu used to be 13 rows in three
@@ -118,7 +116,6 @@ function NavRow({
   item,
   active,
   onNavigate,
-  locked = false,
   dimmed = false,
   depth = 0,
   collapsed = false,
@@ -142,7 +139,6 @@ function NavRow({
     >
       <item.icon className={depth === 0 ? "h-4 w-4" : "h-3.5 w-3.5"} />
       {!collapsed && <span className="flex-1">{item.title}</span>}
-      {locked && !collapsed && <Lock className="h-3.5 w-3.5 text-muted-foreground" />}
       {children}
     </Link>
   );
@@ -420,8 +416,6 @@ function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false, onToggleColl
   // contexts, matching how the other two counts arrive.
   const { incoming } = useConnections();
 
-  const locked = business?.verificationLevel === CLAIMED;
-
   // Navigates BEFORE flipping the auth flag, and the order is the whole
   // point. Letting ProtectedRoute do the redirect (which is what this used
   // to do) means it also records state.from = wherever you were standing —
@@ -454,7 +448,6 @@ function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false, onToggleColl
           business={business}
           claim={claim}
           isAdmin={isAdmin}
-          locked={locked}
           unreadCount={unreadCount}
           endorsementActionCount={endorsementActionCount}
           portfolioCount={portfolioCount}
@@ -484,7 +477,6 @@ function AppSidebar({ mobileOpen, onCloseMobile, collapsed = false, onToggleColl
               business={business}
           claim={claim}
               isAdmin={isAdmin}
-              locked={locked}
               unreadCount={unreadCount}
               endorsementActionCount={endorsementActionCount}
               portfolioCount={portfolioCount}

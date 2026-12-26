@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/dialog";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { EndorsementBadge } from "@/components/badge/EndorsementBadge";
-import { LockedFeature } from "@/components/app/LockedFeature";
 import { useAuth } from "@/context/AuthContext";
 import { updateMyBusiness, fetchBusinesses, uploadMyLogo, removeMyLogo } from "@/lib/api/businesses";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
@@ -43,7 +42,6 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { AtSign, Clock, FileText, Globe, ImagePlus, ListChecks, Mail, Phone } from "lucide-react";
 import { fetchServiceCatalogue } from "@/lib/api/serviceCatalogue";
-import { CLAIMED } from "@/lib/verificationLevels";
 import { SectionLayout, PageFrame } from "@/components/app/SectionLayout";
 
 function formatMemberSince(iso) {
@@ -1329,24 +1327,23 @@ function Profile() {
 
 function ProfileOverview() {
   const { business, refreshAccount } = useAuth();
-  const locked = business.verificationLevel === CLAIMED;
   // The owner always sees their own testimonials (/auth/me is ungated);
   // this is only about what VISITORS get on the public profile.
   const testimonialsHidden =
-    !locked && business.endorsementCount > 0 && !membershipTierAllows(business.membershipTier, "testimonials");
+    business.endorsementCount > 0 && !membershipTierAllows(business.membershipTier, "testimonials");
 
   return (
     <PageFrame title="Business" description="Your business page: what other businesses see when they find you on ABRI.">
       <div className="space-y-6">
         <ProfileCompletenessCard completeness={business.profileCompleteness} />
         {testimonialsHidden && (
-          <LockedFeature
-            requiredMembershipTier="plus"
-            title="Visitors can't read your endorsements"
-            description={`They can see you have ${business.endorsementCount} ${
-              business.endorsementCount === 1 ? "endorsement" : "endorsements"
-            }, but not what they say.`}
-          />
+          <p className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-sm text-foreground">
+            Visitors see that you have {business.endorsementCount}{" "}
+            {business.endorsementCount === 1 ? "endorsement" : "endorsements"}, but not the words. Plus shows them.{" "}
+            <Link to="/app/settings/plan" className="font-semibold underline underline-offset-4">
+              See Plus
+            </Link>
+          </p>
         )}
       <SectionCard
         title="About your business"

@@ -67,7 +67,7 @@ assert.match(token, /^[A-Za-z0-9_-]{22}$/, "22 url-safe characters (128 random b
 assert.ok(!token.includes(ids.owner), "nothing in it comes from the business id");
 assert.ok(r.data.card.url.endsWith(`/c/${token}`));
 assert.equal((await owner("/cards/me")).data.card.token, token, "asking again returns the same card");
-assert.equal((await free("/cards/me")).status, 403, "a plan without the card gets no link");
+assert.equal((await free("/cards/me")).status, 402, "a plan without the card gets no link");
 ok("one stable, random link per business, behind the plan gate");
 
 r = await anon(`/cards/${token}`);

@@ -187,7 +187,7 @@ const MEMBERSHIP_TIER_FEATURES = [
   //
   // Free is a dash, not "0 / mo". Zero-of-a-quantity invites the reader to
   // treat it as a small allowance that might be topped up; a dash says the
-  // feature starts at Plus, which is what the server enforces (`giveEndorsement`).
+  // feature starts at Plus, which is what the server enforces.
   {
     label: "Endorsements you can give",
     free: false,
@@ -195,18 +195,14 @@ const MEMBERSHIP_TIER_FEATURES = [
     pro: "40 / mo",
     enterprise: "100 / mo",
   },
-  // ENFORCED, by `acceptEndorsement` — and the row that describes the Free tier
-  // most honestly, so it sits next to the giving row rather than further
-  // down. A Free business still RECEIVES endorsement requests in full: the
-  // request lands, the notification fires, the card sits in their queue.
-  // What it can't do is publish one. Net effect, and the thing to say out
-  // loud rather than let a reader discover: a Free business has no endorsements.
+  // ENFORCED, by `acceptedEndorsements` in backend/src/lib/limits.js. A total,
+  // not a monthly number. One more still arrives and can be read.
   {
-    label: "Accept endorsements onto your profile",
-    free: false,
-    plus: true,
-    pro: true,
-    enterprise: true,
+    label: "Endorsements you can accept",
+    free: "2 in total",
+    plus: "Unlimited",
+    pro: "Unlimited",
+    enterprise: "Unlimited",
   },
   // ENFORCED, by FEATURE_MIN_MEMBERSHIP_TIER in backend/src/lib/entitlements.js —
   // GET /businesses/:id withholds the text itself, not just the UI.
@@ -313,18 +309,6 @@ const FEATURE_MIN_MEMBERSHIP_TIER = {
   // loses the one number that would make them want it.
   profileViewers: "pro",
   testimonials: "plus",
-  // Both server-enforced (POST /endorsements and POST /endorsements/:id/accept
-  // respectively, which answer 402 with an `requiredMembershipTier` plan). Unlike
-  // every other entry here, these two are read to decide whether a button
-  // OPENS ITS ACTION OR AN UPGRADE PROMPT — never whether it renders. The
-  // affordance staying visible is the whole mechanism: a Free member is
-  // meant to reach for the thing and be told what it costs, not to find an
-  // app with fewer buttons in it. See components/app/UpgradePrompt.jsx.
-  giveEndorsement: "plus",
-  // Covers reverting too — see the note on the same feature in
-  // backend/src/lib/entitlements.js. Cancel and flag are deliberately
-  // ungated on both sides.
-  acceptEndorsement: "plus",
   nfcCard: "plus",
 };
 

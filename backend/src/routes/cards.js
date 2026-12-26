@@ -5,6 +5,7 @@ import { asyncHandler } from "../lib/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { can } from "../lib/entitlements.js";
+import { requireVerified } from "../lib/verificationGate.js";
 import {
   activeCardFor,
   buildVCard,
@@ -38,8 +39,9 @@ async function loadOwnCardBusiness(req, res) {
     res.status(403).json({ error: "Your account isn't attached to a business yet." });
     return null;
   }
+  requireVerified(business, "get your card");
   if (!can(business, "nfcCard")) {
-    res.status(403).json({ error: "Your plan doesn't include an ABRI card." });
+    res.status(402).json({ error: "The printed card comes with Plus.", requiredMembershipTier: "plus" });
     return null;
   }
   return business;

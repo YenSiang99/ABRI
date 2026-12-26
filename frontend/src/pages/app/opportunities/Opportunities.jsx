@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import { VerificationBadge } from "@/components/badge/VerificationBadge";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
-import { LimitDialog } from "@/components/app/LimitDialog";
+import { useBlocked } from "@/components/app/Blocked";
+import { clearDraft, readDraft, saveDraft } from "@/lib/drafts";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { BUSINESS_CATEGORIES, BUSINESS_LOCATIONS } from "@/lib/businessVocab";
@@ -159,8 +160,9 @@ function Choice({ label, value, options, onChange }) {
 
 function PostOpportunityDialog({ open, onOpenChange }) {
   const navigate = useNavigate();
-  const { refreshAccount } = useAuth();
-  const [form, setForm] = useState(BLANK);
+  const { business, refreshAccount } = useAuth();
+  const blocked = useBlocked();
+  const [form, setForm] = useState(() => ({ ...BLANK, ...(business && readDraft(business.id, "post")) }));
   const [saving, setSaving] = useState(false);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const setValue = (key) => (v) => setForm((f) => ({ ...f, [key]: v }));
@@ -188,13 +190,18 @@ function PostOpportunityDialog({ open, onOpenChange }) {
         requirements: form.requirements.trim(),
         budget: form.budget.trim(),
       });
+      clearDraft(business.id, "post");
       refreshAccount();
       toast.success("Posted. Businesses that can help will reply here.");
       onOpenChange(false);
       setForm(BLANK);
       navigate(`/app/opportunities/${created.id}`);
     } catch (err) {
-      toast.error(err.message);
+      if (err.requiresVerification || err.requiredMembershipTier) {
+        blocked.explain(err, { kept: saveDraft(business.id, "post", form) });
+      } else {
+        toast.error(err.message);
+      }
     } finally {
       setSaving(false);
     }
@@ -359,6 +366,7 @@ function PostOpportunityDialog({ open, onOpenChange }) {
             {saving ? "Posting…" : "Post"}
           </Button>
         </DialogFooter>
+        {blocked.dialog}
       </DialogContent>
     </Dialog>
   );
@@ -559,7 +567,6 @@ function Opportunities() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { business: myBusiness } = useAuth();
-  const postsBlocked = myBusiness?.usage?.openPosts.blocked ?? null;
   const [searchParams] = useSearchParams();
   const requested = searchParams.get("tab");
   const tab = TABS.includes(requested) ? requested : "open";
@@ -864,14 +871,7 @@ function Opportunities() {
         </div>
       )}
 
-      {/* At the limit the button answers with what to do about it, not with
-          a form that would be refused at the end. */}
-      <LimitDialog
-        title="You already have a post open"
-        limit={posting ? postsBlocked : null}
-        onClose={() => setPosting(false)}
-      />
-      <PostOpportunityDialog open={posting && !postsBlocked} onOpenChange={setPosting} />
+      <PostOpportunityDialog open={posting} onOpenChange={setPosting} />
     </div>
   );
 }

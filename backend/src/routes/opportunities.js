@@ -13,6 +13,7 @@ import { deleteObject, documentStoreReady, getObjectStream, putObject } from "..
 import { MAX_DOCUMENT_BYTES, cleanFilename, sniffDocumentType } from "../lib/ssmDocuments.js";
 import { checkReviewTone } from "../lib/reviewTone.js";
 import { alreadySpent, spend } from "../lib/limits.js";
+import { requireVerified } from "../lib/verificationGate.js";
 
 // OPPORTUNITIES: a business posts a need, others reply with a pitch and how
 // to reach them, the poster talks to them off ABRI (WhatsApp, a call, email),
@@ -334,6 +335,7 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const own = await loadOwnBusiness(req);
+    requireVerified(own, "post this");
     const body = req.body ?? {};
     const title = cleanText(body.title, "Title", TITLE_MAX);
     const detail = cleanText(body.detail, "Details", DETAIL_MAX);
@@ -358,6 +360,7 @@ router.post(
     const opportunity = await loadOpportunity(req.params.id);
     if (opportunity.postedById === own.id) fail(400, "You can't reply to your own opportunity.");
     if (opportunity.status !== "open") fail(400, "This opportunity isn't taking replies any more.");
+    requireVerified(own, "send this reply");
     const message = cleanText(req.body?.message, "Your message", MESSAGE_MAX);
     const price = cleanText(req.body?.price, "Price", FACT_MAX, { required: false });
     const canStart = cleanText(req.body?.canStart, "When you can start", FACT_MAX, { required: false });

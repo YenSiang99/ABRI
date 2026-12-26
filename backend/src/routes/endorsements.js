@@ -5,7 +5,9 @@ import { Router } from "express";
 import { prisma } from "../prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../lib/asyncHandler.js";
-import { endorsementCapFor, endorsementCapWindowStart } from "../lib/endorsementCap.js";
+import { endorsementCapFor, endorsementCapWindowStart, nextEndorsementTier } from "../lib/endorsementCap.js";
+import { TIER_NAME, assertRoom, spend } from "../lib/limits.js";
+import { requireVerified } from "../lib/verificationGate.js";
 import { createActivityEvent } from "../lib/activityEvents.js";
 import { createNetworkEvent } from "../lib/networkEvents.js";
 import { applyExpiryIfNeeded } from "../lib/endorsementExpiry.js";
@@ -97,9 +99,7 @@ router.post(
     const { toBusinessId, testimonial } = req.body ?? {};
     const fromBusiness = await loadOwnBusiness(req);
 
-    if (!ENDORSABLE_VERIFICATION_LEVELS.has(fromBusiness.verificationLevel)) {
-      fail(403, "Your business must be ABRI Verified before you can endorse.");
-    }
+    requireVerified(fromBusiness, "send this endorsement");
 
     // Before the cap, not folded into it. Free's cap is 0, so the count
     // below would stop them anyway — but with the wrong words: "you've
@@ -127,7 +127,11 @@ router.post(
       },
     });
     if (submittedCount >= cap) {
-      fail(429, `You've reached your plan's endorsement limit (${cap} per 30 days).`);
+      const tier = effectiveMembershipTier(fromBusiness);
+      const next = nextEndorsementTier(tier);
+      const message = `You've given ${cap} endorsements in the last 30 days, the most on ${TIER_NAME[tier] ?? "your plan"}.`;
+      if (next) failUpgrade(next, `${message} ${TIER_NAME[next]} gives you ${endorsementCapFor(next)}.`);
+      fail(429, message);
     }
 
     if (!toBusinessId || toBusinessId === fromBusiness.id) {
@@ -303,18 +307,10 @@ router.post(
     if (!hasTurn(endorsement, business.id, "receiver")) {
       fail(400, "This endorsement isn't awaiting your review.");
     }
-    // Last of the three checks, and the order is the point: role, then turn,
-    // then price. A member who isn't the receiver, or whose turn it isn't,
-    // has nothing to buy here — pitching them an upgrade for an action that
-    // would still be unavailable afterwards is how a paywall becomes a lie.
-    if (!can(business, "acceptEndorsement")) {
-      failUpgrade(
-        "plus",
-        "Publishing an endorsement is part of Plus. Upgrade to accept this one onto your profile.",
-      );
-    }
-
     await prisma.$transaction(async (tx) => {
+      // After role and turn, so nobody is pitched a plan for an action that
+      // would still be refused. Throws the 402 at Free's limit.
+      await spend(tx, business, "acceptedEndorsements");
       await tx.endorsement.update({
         where: { id: endorsement.id },
         data: { status: "published", lastActionAt: new Date(), closedAt: new Date() },
@@ -371,16 +367,9 @@ router.post(
     if (!hasTurn(endorsement, business.id, "receiver")) {
       fail(400, "This endorsement isn't awaiting your review.");
     }
-    // Same gate as accept, and on purpose the same FEATURE: reverting is a
-    // step towards publishing and nothing else, so a member who can't
-    // publish has no use for it. Letting Free negotiate wording on an endorsement
-    // they can never accept would spend the giver's revisions on a dead end.
-    if (!can(business, "acceptEndorsement")) {
-      failUpgrade(
-        "plus",
-        "Reviewing an endorsement is part of Plus. Upgrade to send this one back for edits.",
-      );
-    }
+    // Same limit as accept: reverting is a step towards publishing, and
+    // rewording one they can't accept would waste the giver's revisions.
+    await assertRoom(business, "acceptedEndorsements");
     if (endorsement.revisionCount >= endorsement.maxRevisions) {
       fail(400, "This endorsement has already been revised the maximum number of times — accept or cancel it instead.");
     }

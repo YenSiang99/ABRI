@@ -13,33 +13,17 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { FEATURE_MIN_MEMBERSHIP_TIER, membershipTierAllows, membershipTierLabel } from "@/lib/membershipTiers";
 
-// The upgrade prompt, and the pattern every tier-gated ACTION in the app
-// goes through. Distinct from components/app/LockedFeature.jsx, which is
-// the other half of the same idea and answers a different question:
+// What a Plus or Pro extra is, shown when somebody presses it: the bell, a
+// hidden viewer, the example check. Anything that SENDS something uses
+// components/app/Blocked.jsx, which shows the server's own answer.
 //
-//   LockedFeature  — a whole SCREEN or panel is shut. The member arrives and
-//                    finds a description of what they're missing. Passive.
-//   UpgradePrompt  — a single BUTTON stays live and, on click, says what it
-//                    costs. The member reached for something specific and
-//                    gets an answer about that specific thing.
-//
-// The affordance staying visible is the mechanism, not an oversight. Hiding
-// a Free member's Accept button would leave them with an app that looks
-// finished and does less; leaving it in place and pricing it at the moment
-// they press it is what makes the limit legible. That does mean every gated
-// button here MUST be one the server also refuses — an upgrade prompt in
-// front of an ungated route is just a lie with a price on it.
-//
-// The client-side check is the UX, never the enforcement. The server answers
-// 402 with `requiredMembershipTier` on all of these (backend/src/routes/endorsements.js);
-// this only saves the member a round trip and a toast.
+// The button always stays visible and live; only the server enforces.
 
 // Per-feature copy, in one place so the same gate reads identically wherever
-// it's hit — a member who meets `giveEndorsement` on a profile page and again in
-// the endorsement dialog should be told the same thing, not two paraphrases.
+// it's hit.
 //
-// Each entry sells the OUTCOME rather than restating the lock. "Endorsing is
-// part of Plus" is the title's job; the description's job is why anyone
+// Each entry sells the OUTCOME rather than restating the lock. "X is part of
+// Pro" is the title's job; the description's job is why anyone
 // wants it.
 const UPGRADE_COPY = {
   // The viewer-side gates. Every other entry here sells something that makes
@@ -63,20 +47,13 @@ const UPGRADE_COPY = {
       "Keep a record of every business you've checked and what their standing was at the time, so you can show what you knew when you decided.",
   },
 
-  giveEndorsement: {
-    title: "Endorsing is part of Plus",
+  profileViewers: {
+    title: "Seeing who viewed you is part of Pro",
     description:
-      "Endorsing is how the network works — you stake your reputation on businesses you've actually worked with, and they do the same for you. Plus members can give up to 20 endorsements a month.",
+      "Pro shows the name, category and standing of each business that opened your profile, and which came back. Businesses browsing privately stay unnamed.",
   },
-  acceptEndorsement: {
-    title: "Publishing endorsements is part of Plus",
-    description:
-      "Someone has endorsed you. Plus is what puts it on your public profile, where it counts towards your endorsement level and is the first thing a visitor sees. Free accounts can receive endorsements but not publish them.",
-  },
-  // No `nfcCard` entry: nothing opens a dialog for it. /app/card sells the
-  // card by SHOWING it (see pages/app/Card.jsx), so its pitch lives inline
-  // on that page. A second copy here would be the drift this map exists to
-  // prevent. Add one only if a card ACTION ever needs pricing at click time.
+  // Endorsing, accepting, replying, posting, connecting and the card aren't
+  // here: the server refuses those and components/app/Blocked.jsx shows why.
 };
 
 // `feature` is a key of FEATURE_MIN_MEMBERSHIP_TIER. Returns everything a call site

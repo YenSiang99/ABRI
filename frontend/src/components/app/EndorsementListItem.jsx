@@ -15,7 +15,6 @@ import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { BusinessLogo } from "@/components/business/BusinessLogo";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
 import { EndorsementTimeline } from "@/components/app/EndorsementTimeline";
-import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
 import { useAuth } from "@/context/AuthContext";
 import { existingEndorsementTo } from "@/lib/endorsementRules";
 import { flagUnfairCancel } from "@/lib/api/endorsements";
@@ -96,12 +95,6 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
   const [endorsementAgainOpen, setEndorsementAgainOpen] = useState(false);
   const [flagOpen, setFlagOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  // Both remaining ways into a fresh endorsement from this screen: "Endorse back" on
-  // one you received, "Endorse again" on one that was cancelled. Same gate as
-  // the directory's Endorsement button and the Endorsements page's — a Free member can
-  // reach the pitch from wherever the thought occurs to them, and hears the
-  // same sentence each time (components/app/UpgradePrompt.jsx owns the copy).
-  const endorsementGate = useUpgradeGate("giveEndorsement");
 
   const other =
     endorsement.counterparty ??
@@ -187,7 +180,7 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
                 {reciprocal.status === "published" ? "You endorsed them too" : "Your endorsement is in progress"}
               </span>
             ) : (
-              <Button size="sm" className="ml-auto" onClick={endorsementGate.guard(() => setEndorsementBackOpen(true))}>
+              <Button size="sm" className="ml-auto" onClick={() => setEndorsementBackOpen(true)}>
                 Endorse back
               </Button>
             )}
@@ -195,7 +188,7 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
         )}
         {closed && (
           <>
-            <Button size="sm" className="ml-auto" onClick={endorsementGate.guard(() => setEndorsementAgainOpen(true))}>
+            <Button size="sm" className="ml-auto" onClick={() => setEndorsementAgainOpen(true)}>
               Endorse again
             </Button>
             {/* Only for an actual cancellation — there's nobody to hold
@@ -212,7 +205,6 @@ function EndorsementListItem({ endorsement, mode, onChanged }) {
       {mode === "received" && !reciprocal && (
         <EndorseDialog open={endorsementBackOpen} onOpenChange={setEndorsementBackOpen} targetBusiness={other} onSuccess={onChanged} />
       )}
-      <UpgradePrompt gate={endorsementGate} />
       {closed && (
         <>
           <EndorseDialog

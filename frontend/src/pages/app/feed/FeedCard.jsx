@@ -8,8 +8,7 @@ import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { useAuth } from "@/context/AuthContext";
 import { useConnections } from "@/context/ConnectionsContext";
 import { SOURCE_DIRECTORY } from "@/lib/connectionSources";
-import { isEndorsable, ENDORSABLE_VERIFICATION_LEVELS } from "@/lib/endorsementRules";
-import { CLAIMED } from "@/lib/verificationLevels";
+import { isEndorsable } from "@/lib/endorsementRules";
 import { verificationLevelLabel } from "@/lib/trustLabels";
 import { toast } from "@/lib/toast";
 
@@ -143,13 +142,9 @@ function FeedActions({ event, onEndorse }) {
   // row in the feed where it could only ever produce an error toast.
   if (!viewer || target.id === viewer.id) return null;
 
-  // isEndorsable checks only the TARGET (endorsementRules.js) — self, their level,
-  // and whether an endorsement already exists. The viewer's OWN level is a separate
-  // clause, exactly as BusinessProfile.jsx pairs them; relying on isEndorsable
-  // alone is the bug that makes the dashboard's suggestions wrong.
+  // Only about the pair. Whether the VIEWER may endorse yet is answered when
+  // they press Send (components/app/Blocked.jsx), never by hiding the button.
   const targetOk = isEndorsable(target, viewer);
-  const viewerVerified = ENDORSABLE_VERIFICATION_LEVELS.has(viewer.verificationLevel);
-  const awaitingVerification = viewer.verificationLevel === CLAIMED;
 
   const connectState = connectionStateWith(target.id).state;
 
@@ -175,27 +170,12 @@ function FeedActions({ event, onEndorse }) {
       {/* Nothing to sell and nothing to explain: you are looking at yourself,
           at somebody you have already endorsed, or at a business not yet
           verified enough to receive one. Facts about the pair hide the button.
-          Money never does — that asymmetry is the UpgradePrompt doctrine. */}
-      {targetOk &&
-        (awaitingVerification ? (
-          // A VERIFICATION gate, so no upgrade prompt: there is no plan that
-          // opens this door. Disabled rather than hidden, with the free next
-          // step named — the same treatment other empty states get on the
-          // board, and the same order the server checks in POST /endorsements.
-          <Button size="sm" variant="outline" disabled title="Endorsing unlocks once you're ABRI Verified">
-            Endorse
-          </Button>
-        ) : (
-          viewerVerified && (
-            // Fully styled on every plan, Free included. The click is what the
-            // gate intercepts, and this is where the feed actually converts:
-            // reaching for the button and being told the price beats watching
-            // endorsements you cannot give scroll past.
-            <Button size="sm" variant="outline" onClick={() => onEndorse(target)}>
-              Endorse them too
-            </Button>
-          )
-        ))}
+          The viewer's own plan or verification never does. */}
+      {targetOk && (
+        <Button size="sm" variant="outline" onClick={() => onEndorse(target)}>
+          Endorse them too
+        </Button>
+      )}
 
       {connectState === "none" && (
         <Button size="sm" variant="ghost" onClick={handleConnect} disabled={connectBusy}>

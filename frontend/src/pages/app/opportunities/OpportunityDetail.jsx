@@ -33,7 +33,9 @@ import {
   withdrawReply,
 } from "@/lib/api/opportunities";
 import { toast } from "@/lib/toast";
-import { LockedFeature } from "@/components/app/LockedFeature";
+import { useBlocked } from "@/components/app/Blocked";
+import { clearDraft, readDraft, saveDraft } from "@/lib/drafts";
+import { CLAIMED } from "@/lib/verificationLevels";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "./shared";
@@ -171,7 +173,7 @@ function BusinessLine({ business, suffix }) {
 function useAction(setOpportunity) {
   const { refreshAccount } = useAuth();
   const [busy, setBusy] = useState(null);
-  async function run(key, fn, success) {
+  async function run(key, fn, success, explain) {
     setBusy(key);
     try {
       const next = await fn();
@@ -181,7 +183,8 @@ function useAction(setOpportunity) {
       if (success) toast.success(success);
       return next;
     } catch (err) {
-      toast.error(err.message);
+      // explain: shows a refusal as a dialog and says whether it did.
+      if (!explain?.(err)) toast.error(err.message);
       return false;
     } finally {
       setBusy(null);
@@ -201,9 +204,6 @@ const MAX_FILES = 3;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic";
 
-// Malaysia time, like the allowance itself (backend lib/limits.js).
-const dayMonth = (d) =>
-  new Date(d).toLocaleDateString("en-MY", { day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" });
 const monthYear = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" });
 const fileSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -307,17 +307,22 @@ function PitchProof({ opportunityId, reply, onRemoveFile, busy }) {
 
 function ReplyBox({ opportunity, busy, run }) {
   const { account, business } = useAuth();
-  const [message, setMessage] = useState("");
-  const [contactMethod, setContactMethod] = useState("whatsapp");
+  const blocked = useBlocked();
+  const draftName = `reply.${opportunity.id}`;
+  // What they wrote last time, if something stopped them sending it.
+  const [draft] = useState(() => (business ? readDraft(business.id, draftName) : null));
+  const [message, setMessage] = useState(draft?.message ?? "");
+  const [contactMethod, setContactMethod] = useState(draft?.contactMethod ?? "whatsapp");
   const [contact, setContact] = useState(() => ({
     whatsapp: account?.phone ?? "",
     phone: account?.phone ?? "",
     email: account?.email ?? "",
+    ...draft?.contact,
   }));
   const contactValue = (contact[contactMethod] ?? "").trim();
-  const [price, setPrice] = useState("");
-  const [canStart, setCanStart] = useState("");
-  const [proof, setProof] = useState([]); // chosen portfolio entry ids
+  const [price, setPrice] = useState(draft?.price ?? "");
+  const [canStart, setCanStart] = useState(draft?.canStart ?? "");
+  const [proof, setProof] = useState(draft?.proof ?? []); // chosen portfolio entry ids
   const [files, setFiles] = useState([]); // File objects, uploaded after the reply
   const [myProof, setMyProof] = useState(null);
   const mine = opportunity.myReply;
@@ -431,20 +436,10 @@ function ReplyBox({ opportunity, busy, run }) {
 
   if (!opportunity.canReply) return null;
 
-  // Out of replies: say so before they write one, not after.
-  const allowance = business?.usage?.replies;
-  if (allowance?.blocked && !opportunity.replyCounted) {
-    return (
-      <Section id="reply" title="Can your business help?">
-        <LockedFeature
-          title="No replies left this month"
-          description={`${allowance.blocked.message} Yours start again on ${dayMonth(business.usage.resetsAt)}.`}
-          requiredMembershipTier={allowance.blocked.requiredMembershipTier}
-        />
-      </Section>
-    );
-  }
-  const left = allowance?.max != null && !opportunity.replyCounted ? allowance.max - allowance.used : null;
+  // Shown, never enforced here: the form stays open at the limit and Send
+  // explains. Left out before verification, when none can be sent anyway.
+  const allowance = business?.verificationLevel === CLAIMED ? null : business?.usage?.replies;
+  const left = allowance?.max != null && !opportunity.replyCounted ? Math.max(allowance.max - allowance.used, 0) : null;
 
   const toggleProof = (id) =>
     setProof((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_PROOF ? p : [...p, id]));
@@ -600,8 +595,16 @@ function ReplyBox({ opportunity, busy, run }) {
                 return (await uploadAll(files)) ?? sent;
               },
               "Reply sent",
+              (err) =>
+                blocked.explain(err, {
+                  kept:
+                    Boolean(err.requiresVerification || err.requiredMembershipTier) &&
+                    saveDraft(business.id, draftName, { message, contactMethod, contact, price, canStart, proof }),
+                  files: files.length > 0,
+                }),
             );
             if (ok) {
+              clearDraft(business.id, draftName);
               setMessage("");
               setFiles([]);
             }
@@ -614,6 +617,7 @@ function ReplyBox({ opportunity, busy, run }) {
             {left} of {allowance.max} replies left this month
           </p>
         )}
+        {blocked.dialog}
       </div>
     </Section>
   );

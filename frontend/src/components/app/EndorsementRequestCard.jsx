@@ -14,7 +14,7 @@ import {
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
 import { EndorsementTimeline } from "@/components/app/EndorsementTimeline";
-import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
+import { useBlocked } from "@/components/app/Blocked";
 import { acceptEndorsement, cancelEndorsement, flagEndorsement, revertEndorsement } from "@/lib/api/endorsements";
 import {
   revisionCapFor,
@@ -30,6 +30,7 @@ import { toast } from "@/lib/toast";
 // Send it back to be edited. Not a rejection — the endorsement stays alive and
 // the giver gets the note.
 function RevertDialog({ endorsement, open, onOpenChange, onSuccess }) {
+  const blocked = useBlocked();
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -53,7 +54,7 @@ function RevertDialog({ endorsement, open, onOpenChange, onSuccess }) {
       onOpenChange(false);
       onSuccess?.();
     } catch (err) {
-      toast.error(err.message);
+      if (!blocked.explain(err)) toast.error(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -79,6 +80,7 @@ function RevertDialog({ endorsement, open, onOpenChange, onSuccess }) {
             {submitting ? "Sending…" : "Send back"}
           </Button>
         </DialogFooter>
+        {blocked.dialog}
       </DialogContent>
     </Dialog>
   );
@@ -252,16 +254,10 @@ function EndorsementRequestCard({ endorsement, onChanged }) {
   const [revertOpen, setRevertOpen] = useState(false);
   const [flagOpen, setFlagOpen] = useState(false);
   const [reviseOpen, setReviseOpen] = useState(false);
-  // Covers Accept and Revert, which are one decision priced together — see
-  // the `acceptEndorsement` note in backend/src/lib/entitlements.js. Cancel and
-  // Flag stay open to every tier on purpose: a member must always be able to
-  // refuse an endorsement or report an abusive one without paying for the privilege.
-  //
-  // The card itself is never gated. A Free member sees the request, the
-  // testimonial, the timeline and whose turn it is — the whole thing, priced
-  // only at the moment they reach for it. That is the pitch, and hiding the
-  // card would be hiding the reason to upgrade.
-  const reviewGate = useUpgradeGate("acceptEndorsement");
+  // Accept and Revert share one limit on Free (backend lib/limits.js). The
+  // card itself is never gated: they read the whole request and are told
+  // when they press. Cancel and Flag are open to every plan.
+  const blocked = useBlocked();
 
   const other = endorsement.counterparty;
   if (!other) return null;
@@ -276,7 +272,7 @@ function EndorsementRequestCard({ endorsement, onChanged }) {
       toast.success(`Accepted ${other.name}'s endorsement`);
       onChanged?.();
     } catch (err) {
-      toast.error(err.message);
+      if (!blocked.explain(err)) toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -359,7 +355,7 @@ function EndorsementRequestCard({ endorsement, onChanged }) {
       {yourTurn ? (
         <div className="mt-4 flex flex-wrap gap-2">
           {canAccept(endorsement) && (
-            <Button size="sm" onClick={reviewGate.guard(accept)} disabled={busy}>
+            <Button size="sm" onClick={accept} disabled={busy}>
               Accept
             </Button>
           )}
@@ -367,7 +363,7 @@ function EndorsementRequestCard({ endorsement, onChanged }) {
             <Button
               size="sm"
               variant="secondary"
-              onClick={reviewGate.guard(() => setRevertOpen(true))}
+              onClick={() => setRevertOpen(true)}
               disabled={busy}
             >
               Revert
@@ -391,7 +387,7 @@ function EndorsementRequestCard({ endorsement, onChanged }) {
       <CancelDialog endorsement={endorsement} open={cancelOpen} onOpenChange={setCancelOpen} onSuccess={onChanged} />
       <RevertDialog endorsement={endorsement} open={revertOpen} onOpenChange={setRevertOpen} onSuccess={onChanged} />
       <FlagDialog endorsement={endorsement} open={flagOpen} onOpenChange={setFlagOpen} onSuccess={onChanged} />
-      <UpgradePrompt gate={reviewGate} />
+      {blocked.dialog}
       <EndorseDialog
         open={reviseOpen}
         onOpenChange={setReviseOpen}

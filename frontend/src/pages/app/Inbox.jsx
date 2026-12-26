@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { PageHeader, EmptyState } from "@/components/app/PageHeader";
 import { ActionList, ActionRow, BusinessName, Segmented } from "@/components/app/ActionList";
 import { EndorsementRequestCard } from "@/components/app/EndorsementRequestCard";
-import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
+import { useBlocked } from "@/components/app/Blocked";
 import { useConnections } from "@/context/ConnectionsContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { acceptEndorsement, fetchEndorsementRequests } from "@/lib/api/endorsements";
@@ -32,7 +32,8 @@ import { timeAgo } from "@/pages/app/opportunities/format";
 // endorsement's history, sending it back for edits, reporting it) opens in a
 // dialog with the full card, so there is still one implementation of each.
 
-function useBusy() {
+// explain: shows a refusal as a dialog and says whether it did (useBlocked).
+function useBusy(explain) {
   const [busy, setBusy] = useState(false);
   const run = useCallback(async (fn, ok) => {
     setBusy(true);
@@ -40,10 +41,11 @@ function useBusy() {
       await fn();
       if (ok) toast.success(ok);
     } catch (err) {
-      toast.error(err?.message ?? "Something went wrong. Try again.");
+      if (!explain?.(err)) toast.error(err?.message ?? "Something went wrong. Try again.");
     } finally {
       setBusy(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- explain only sets state
   }, []);
   return [busy, run];
 }
@@ -103,8 +105,8 @@ function ConnectionRow({ connection }) {
 }
 
 function EndorsementRow({ endorsement, onOpen, onChanged }) {
-  const [busy, run] = useBusy();
-  const gate = useUpgradeGate("acceptEndorsement");
+  const blocked = useBlocked();
+  const [busy, run] = useBusy(blocked.explain);
   const b = endorsement.counterparty;
   const yourTurn = endorsement.waitingOn === "you";
   const giver = endorsement.role === "giver";
@@ -122,12 +124,12 @@ function EndorsementRow({ endorsement, onOpen, onChanged }) {
           <Button
             size="sm"
             disabled={busy}
-            onClick={gate.guard(() =>
+            onClick={() =>
               run(async () => {
                 await acceptEndorsement(endorsement.id);
                 await onChanged();
-              }, `Accepted. It now shows on your profile.`),
-            )}
+              }, "Accepted. It now counts on your profile.")
+            }
           >
             Accept
           </Button>
@@ -165,7 +167,7 @@ function EndorsementRow({ endorsement, onOpen, onChanged }) {
           )
         }
       />
-      <UpgradePrompt gate={gate} />
+      {blocked.dialog}
     </>
   );
 }

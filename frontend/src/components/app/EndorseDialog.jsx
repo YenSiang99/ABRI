@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { isEndorsable } from "@/lib/endorsementRules";
 import { submitEndorsement, reviseEndorsement } from "@/lib/api/endorsements";
+import { useBlocked } from "@/components/app/Blocked";
+import { clearDraft, readDraft, saveDraft } from "@/lib/drafts";
 import { toast } from "@/lib/toast";
 
 // mode "create": submit a fresh endorsement (against a fixed targetBusiness, or
@@ -40,6 +42,9 @@ function EndorseDialog({
   const [selected, setSelected] = useState(null);
   const [testimonial, setTestimonial] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const blocked = useBlocked();
+  // One saved endorsement per business, or one for the "pick a business" form.
+  const draftName = `endorse.${targetBusiness?.id ?? "picked"}`;
 
   // Fields are reset on every open (not on close) so a dialog reused for
   // different endorsements — e.g. "Endorse back" pre-targeting a different
@@ -51,12 +56,13 @@ function EndorseDialog({
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setSelected(null);
-      setSearch("");
+      const draft = mode === "create" && business ? readDraft(business.id, draftName) : null;
+      setSelected(draft?.selected ?? null);
+      setSearch(draft?.selected?.name ?? "");
       // Seeded in both modes: "revise" starts from the text being changed,
       // and "Endorse again" on a closed endorsement starts from what was written
       // last time rather than a blank box.
-      setTestimonial(initialTestimonial ?? "");
+      setTestimonial(draft?.testimonial ?? initialTestimonial ?? "");
     }
   }
 
@@ -96,11 +102,18 @@ function EndorseDialog({
     setSubmitting(true);
     try {
       await submitEndorsement({ toBusinessId: active.id, testimonial: testimonial.trim() });
+      clearDraft(business.id, draftName);
       toast.success(`Endorsement sent to ${active.name} for review`);
       onOpenChange(false);
       onSuccess?.();
     } catch (err) {
-      toast.error(err.message);
+      if (err.requiresVerification || err.requiredMembershipTier) {
+        const picked = fixed ? null : { id: active.id, name: active.name, category: active.category };
+        const kept = saveDraft(business.id, draftName, { testimonial, selected: picked });
+        blocked.explain(err, { kept });
+      } else {
+        toast.error(err.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -205,6 +218,7 @@ function EndorseDialog({
             {submitting ? "Sending…" : mode === "revise" ? "Resend endorsement" : "Submit endorsement"}
           </Button>
         </DialogFooter>
+        {blocked.dialog}
       </DialogContent>
     </Dialog>
   );

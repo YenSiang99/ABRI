@@ -6,7 +6,7 @@ import {
   acceptConnection as apiAcceptConnection,
   removeConnection as apiRemoveConnection,
 } from "@/lib/api/connections";
-import { LimitDialog } from "@/components/app/LimitDialog";
+import { useBlocked } from "@/components/app/Blocked";
 import { useAuth } from "./AuthContext";
 
 // One copy of "who am I connected to, and who is waiting on whom", shared by
@@ -33,7 +33,7 @@ const ConnectionsContext = createContext(null);
 
 function ConnectionsProvider({ children }) {
   const { business, loading: authLoading, refreshAccount } = useAuth();
-  const [limit, setLimit] = useState(null);
+  const blocked = useBlocked();
   const [loaded, setLoaded] = useState({ businessId: null, connections: [], error: false });
 
   const businessId = business?.id ?? null;
@@ -181,10 +181,10 @@ function ConnectionsProvider({ children }) {
       // CardTap words its confirmation from it.
       return { ok: true, connection, created };
     } catch (err) {
-      // Out of requests for the month. Shown here, once, for every Connect
-      // button; `limited` tells the caller there is nothing left to toast.
-      if (err.status === 402) {
-        setLimit({ message: err.message, requiredMembershipTier: err.requiredMembershipTier });
+      // Not verified yet, or out of requests for the month. Shown here, once,
+      // for every Connect button; `limited` tells the caller there is nothing
+      // left to toast.
+      if (blocked.explain(err)) {
         return { ok: false, limited: true, error: err.message };
       }
       return { ok: false, error: err.message };
@@ -240,7 +240,7 @@ function ConnectionsProvider({ children }) {
   return (
     <ConnectionsContext.Provider value={value}>
       {children}
-      <LimitDialog title="No connection requests left this month" limit={limit} onClose={() => setLimit(null)} />
+      {blocked.dialog}
     </ConnectionsContext.Provider>
   );
 }

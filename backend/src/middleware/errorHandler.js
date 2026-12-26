@@ -36,6 +36,8 @@ function errorHandler(err, req, res, next) {
       // WHAT — the value was always a tier key.
       // Keyed off the field rather than off the status so a future 402 that
       // isn't a plan gate can't accidentally open a pricing dialog.
+      // Set by lib/verificationGate.js: the answer is to get verified, not to pay.
+      ...(err.requiresVerification ? { requiresVerification: true } : {}),
       ...(err.requiredMembershipTier ? { requiredMembershipTier: err.requiredMembershipTier } : {}),
     });
   }

@@ -5,7 +5,7 @@ import { useParams } from "react-router-dom";
 import { BackLink } from "@/components/routing/BackLink";
 import { Clock } from "lucide-react";
 
-import { isEndorsable, ENDORSABLE_VERIFICATION_LEVELS } from "@/lib/endorsementRules";
+import { isEndorsable } from "@/lib/endorsementRules";
 import { fetchBusiness } from "@/lib/api/businesses";
 import { useConnections } from "@/context/ConnectionsContext";
 import { SOURCE_DIRECTORY } from "@/lib/connectionSources";
@@ -22,7 +22,6 @@ import {
 } from "@/components/business/ProfileSections";
 import { EndorseDialog } from "@/components/app/EndorseDialog";
 import { ReviewsSection } from "@/components/business/ReviewsSection";
-import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "@/lib/toast";
 import { UNCLAIMED } from "@/lib/verificationLevels";
@@ -179,10 +178,9 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
   // `canEndorse` is a fact about the pair (wrong tier, own business, already
   // endorsed) that no amount of money changes, which is why those still hide
   // it. See components/app/UpgradePrompt.jsx.
-  const endorsementGate = useUpgradeGate("giveEndorsement");
   const canEndorse =
     inApp &&
-    ENDORSABLE_VERIFICATION_LEVELS.has(actingBusiness?.verificationLevel) &&
+    Boolean(actingBusiness) &&
     isEndorsable(business, actingBusiness);
   // Governs both buttons below: you have to be in the app, looking at
   // somebody else, and that somebody has to be claimed. An unclaimed listing
@@ -309,7 +307,7 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
         <Button
           size="sm"
           variant="outline"
-          onClick={endorsementGate.guard(() => setEndorsementOpen(true))}
+          onClick={() => setEndorsementOpen(true)}
         >
           Endorse
         </Button>
@@ -367,7 +365,6 @@ function BusinessProfile({ inApp = false, business: preloaded = null, footer = n
             targetBusiness={business}
             onSuccess={refetchBusiness}
           />
-          <UpgradePrompt gate={endorsementGate} />
         </>
       )}
 

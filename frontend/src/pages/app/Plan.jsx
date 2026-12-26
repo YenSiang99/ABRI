@@ -196,6 +196,7 @@ const USAGE_ROWS = [
   ["replies", "Replies to opportunities"],
   ["requests", "Connection requests"],
   ["openPosts", "Opportunities open"],
+  ["acceptedEndorsements", "Endorsements accepted"],
 ];
 
 // How much of a limited plan is used. Unlimited rows are left out, so Pro
@@ -211,10 +212,10 @@ function Usage({ usage }) {
   return (
     <section className="mt-6 max-w-2xl rounded-2xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">This month</h2>
-        <span className="text-xs text-muted-foreground">Starts again on {resets}</span>
+        <h2 className="text-sm font-semibold text-foreground">What you&rsquo;ve used</h2>
+        <span className="text-xs text-muted-foreground">Replies and requests start again on {resets}</span>
       </div>
-      <dl className="mt-4 grid gap-5 sm:grid-cols-3">
+      <dl className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {rows.map(([kind, label]) => {
           const { used, max } = usage[kind];
           return (

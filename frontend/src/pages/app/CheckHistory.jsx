@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Bell, Eye, EyeOff, Lock } from "lucide-react";
+import { AlertTriangle, Bell, Building2, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageFrame } from "@/components/app/SectionLayout";
 import { EmptyState } from "@/components/app/PageHeader";
 
-import { LockedFeature } from "@/components/app/LockedFeature";
+import { UpgradePrompt, useUpgradeGate } from "@/components/app/UpgradePrompt";
 import { AppVerificationBadge } from "@/components/badge/AppVerificationBadge";
 import { WatchButton } from "@/components/business/WatchButton";
 import { useAuth } from "@/context/AuthContext";
@@ -131,6 +131,62 @@ function ViewerRow({ entry }) {
         </div>
       </div>
     </li>
+  );
+}
+
+// Free and Plus: as many rows as there were viewers, with nothing in them
+// that the server didn't send. Pressing one says what Pro adds.
+const MAX_HIDDEN_ROWS = 5;
+function HiddenViewers({ count }) {
+  const gate = useUpgradeGate("profileViewers");
+  const rows = Math.min(count, MAX_HIDDEN_ROWS);
+  return (
+    <>
+      <ul className="mt-4 divide-y divide-border">
+        {Array.from({ length: rows }, (_, i) => (
+          <li key={i}>
+            <button
+              type="button"
+              onClick={() => gate.setOpen(true)}
+              className="flex w-full items-center gap-4 rounded-lg px-2 py-4 text-left hover:bg-secondary/50"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+                <Building2 className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1 text-sm font-medium text-foreground">A business viewed your profile</span>
+              <span className="shrink-0 text-sm font-medium text-muted-foreground">See who</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {count > rows && <p className="mt-2 px-2 text-sm text-muted-foreground">and {count - rows} more</p>}
+      <UpgradePrompt gate={gate} />
+    </>
+  );
+}
+
+// Below Pro: the shape of a saved check, marked as an example.
+function ExampleCheck() {
+  const gate = useUpgradeGate("checkHistory");
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => gate.setOpen(true)}
+        className="flex w-full items-start gap-4 rounded-2xl border border-border bg-card p-5 text-left hover:bg-secondary/50"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-foreground">A business you looked up</span>
+          <span className="mt-1 block text-sm text-muted-foreground">
+            Its category and location, the date you checked, and whether it was verified that day
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          Example
+        </span>
+      </button>
+      <UpgradePrompt gate={gate} />
+    </>
   );
 }
 
@@ -311,28 +367,9 @@ function ViewersPanel() {
         </p>
       )}
 
-      {/* The paid half. Shown as a priced door rather than an absence: the
-          member already knows the number, so hiding the panel entirely would
-          leave them with a fact and no way to act on it. */}
-      {lockedForUpgrade && data.viewerCount > 0 && (
-        <div className="mt-4">
-          <LockedFeature
-            requiredMembershipTier={data.requiredMembershipTier ?? "pro"}
-            title="See who they were"
-            description="Pro shows you the name, category and standing of every business that opened your profile — and which of them came back."
-          />
-        </div>
-      )}
-
-      {/* Locked AND nobody has looked. No upsell: selling the names of an
-          empty list is selling nothing, and a padlock on a screen with no
-          news reads as the product withholding rather than offering. */}
-      {lockedForUpgrade && data.viewerCount === 0 && (
-        <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Lock className="h-3.5 w-3.5" />
-          Pro shows you who they were, once someone visits.
-        </p>
-      )}
+      {/* The paid half: one row per real viewer with the name left out, and
+          Pro explained when one is pressed. */}
+      {lockedForUpgrade && data.viewerCount > 0 && <HiddenViewers count={data.viewerCount} />}
 
       {!data.identitiesLocked && data.viewers?.length > 0 && (
         <ul className="mt-4 divide-y divide-border">
@@ -382,11 +419,7 @@ function CheckedHistory() {
     >
       {!allowed && (
         <div>
-          <LockedFeature
-            requiredMembershipTier="pro"
-            title="Check history"
-            description="Every business you've checked, and what their standing was at the time — so you can show what you knew when you decided."
-          />
+          <ExampleCheck />
         </div>
       )}
 

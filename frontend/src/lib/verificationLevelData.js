@@ -38,7 +38,7 @@ function buildVerificationLevelData(account, business) {
         { id: "ssm", label: "Documents reviewed", done: ssmDone },
         { id: "director", label: "Business checked by our team", done: ssmDone },
       ],
-      unlocks: "The ABRI Verified badge, endorsements and your NFC card.",
+      unlocks: "The ABRI Verified badge, replying to and posting opportunities, connecting, endorsements and your NFC card.",
     },
     {
       verificationLevel: VERIFICATION_LEVELS[3],

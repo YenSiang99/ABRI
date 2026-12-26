@@ -36,12 +36,9 @@ const FEATURE_MIN_MEMBERSHIP_TIER = {
   // the words. See ABRI-feature-checklist.md's Free tier: "'12 endorsements' is
   // visible, the written words are not."
   //
-  // Looks dead now that `acceptEndorsement` stops a Free business ever publishing
-  // an endorsement — a Free profile has nothing for this to hide. It isn't. This is
-  // the DOWNGRADE path, and it's the only thing that makes a downgrade mean
-  // anything: a business that published 12 endorsements on Plus and then lapses
-  // to Free keeps the count on its page and loses the words. Without this
-  // gate, cancelling Plus would cost them nothing they could see.
+  // Free can publish 2, and visitors see that number without the words. It is
+  // also what a downgrade costs: a business that published 12 on Plus and
+  // lapses keeps the count on its page and loses the words.
   //
   // That path is one admin click away (POST /admin/businesses/:id/
   // membership-tier) and automatic since expiry is enforced
@@ -52,25 +49,9 @@ const FEATURE_MIN_MEMBERSHIP_TIER = {
   // half of the contact gate. Contact details now reach every logged-in
   // member whatever the owner's plan; lib/contactVisibility.js says why.
 
-  // The two halves of the endorsement paywall, and the shape of the Free tier.
-  // A Free business may RECEIVE an endorsement request in full — the row is
-  // created, the activity event fires, the card appears in their queue —
-  // and may not move it. That is deliberate: the request sitting there
-  // unanswerable is the pitch, and a gate that hid it would throw the pitch
-  // away to save the member a disappointment.
-  //
-  // Two features rather than one `endorsing`, because they are enforced at
-  // opposite ends of the state machine (POST /endorsements vs POST
-  // /endorsements/:id/accept) and each reads at its own call site as the
-  // question actually being asked.
-  //
-  // NOT gated, on purpose: cancel and flag. A member must always be able to
-  // get rid of an endorsement they don't want and to report an abusive one —
-  // paywalling either would make "pay us" the only way out of content
-  // somebody else put in front of you. `acceptEndorsement` covers revert too,
-  // since reverting is a step towards publishing and nothing else.
+  // Giving endorsements starts at Plus. ACCEPTING them is a number, not a yes
+  // or no: Free publishes 2 (acceptedEndorsements in lib/limits.js).
   giveEndorsement: "plus",
-  acceptEndorsement: "plus",
 
   // DECLARED HERE, ENFORCED ONLY IN THE UI — for now. There is no server
   // endpoint: the card screen reads frontend/src/data/appMockData.js, which

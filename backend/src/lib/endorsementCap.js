@@ -51,4 +51,10 @@ function endorsementCapWindowStart() {
   return new Date(Date.now() - ENDORSEMENT_CAP_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 }
 
-export { endorsementCapFor, endorsementCapWindowStart };
+// The first plan up that lets a business give more, if there is one.
+function nextEndorsementTier(tier) {
+  const cap = endorsementCapFor(tier);
+  return Object.keys(ENDORSEMENT_CAP_BY_MEMBERSHIP_TIER).find((t) => ENDORSEMENT_CAP_BY_MEMBERSHIP_TIER[t] > cap);
+}
+
+export { nextEndorsementTier, endorsementCapFor, endorsementCapWindowStart };
